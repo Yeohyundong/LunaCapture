@@ -12,7 +12,6 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 {
     static readonly float[] LineWidths = [2.5f, 4.5f, 8f];
     float _textSize = 24f;
-    static readonly int[] MosaicBlocks = [7, 12, 20];
     const uint CanvasBg = 0xFF1C1C20, ImageBorder = 0xFF3A3A44;
     const nuint StatusTimer = 1;
 
@@ -66,6 +65,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         _settingAction = settingAction;
         _openEntry = openEntry;
         _items.AddRange(doc.Items);
+        RestoreMaskView();
         var image = _base;
 
         _committed = new GdiSurface(image.Width, image.Height);
@@ -142,6 +142,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         _active = null;
         _marquee = null;
         _stripOpen = false;
+        RestoreMaskView();
         if (_panel != null) { _panel.CurrentId = doc.HistoryId; _panel.RevealCurrent(); }
         SetBase(_base);
         ShowStatus("기록에서 열었어요 · 고치면 원래 파일에 다시 저장돼요");
@@ -275,9 +276,15 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 return 0;
 
             case Win.WM_LBUTTONUP:
-                OnMouseUp();
+                if (_maskStrengthDraft.HasValue)
+                {
+                    TrackMaskStrength(Win.LoWord(lParam));
+                    EndMaskStrength(apply: true);
+                }
+                else OnMouseUp();
                 return 0;
             case 0x0215: // WM_CAPTURECHANGED
+                EndMaskStrength(apply: false, releaseCapture: false);
                 if (_dragging && _mode == DragMode.ObjectResize)
                 {
                     _dragging = false;
@@ -287,10 +294,12 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 return 0;
 
             case Win.WM_RBUTTONUP:
-                OnRightClick(Win.LoWord(lParam), Win.HiWord(lParam));
+                if (_maskStrengthDraft.HasValue) EndMaskStrength(apply: false);
+                else OnRightClick(Win.LoWord(lParam), Win.HiWord(lParam));
                 return 0;
 
             case Win.WM_KEYDOWN:
+                if ((int)wParam == MaskViewKey && ShowMaskViewControl && ((long)lParam & (1L << 30)) != 0) return 0;
                 OnKeyDown((int)wParam);
                 return 0;
 
@@ -339,6 +348,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
     void OnMouseMove(int x, int y)
     {
+        if (_maskStrengthDraft.HasValue) { TrackMaskStrength(x); return; }
         if (PanelShown && !_dragging && _panel!.SetHover(x, y)) Invalidate();
         int hover = y < _toolbar.Height && !_dragging ? _toolbar.HitTest(x, y) : -1;
         if (hover != _toolbar.HoverIndex)
@@ -379,7 +389,9 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         {
             case ArrowAnnotation a: a.To = p; break;
             case RectAnnotation r: r.B = p; break;
-            case MosaicAnnotation m: m.B = p; break;
+            case MosaicAnnotation m:
+                m.B = new(Math.Clamp(p.X, 0, _base.Width), Math.Clamp(p.Y, 0, _base.Height));
+                break;
             case NumberAnnotation n: n.End = p; n.HasBox = MathF.Abs(p.X - n.Center.X) > 4 && MathF.Abs(p.Y - n.Center.Y) > 4; break;
             case PenAnnotation pen: pen.Add(p); break;
         }
@@ -397,6 +409,11 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         }
         if (HitStrip(x, y) is var si and >= 0)
         {
+            if (StripMode == 5 && si is StrengthSlider or GlowSlider)
+            {
+                BeginMaskStrength(x, glow: si == GlowSlider);
+                return;
+            }
             OnStripClick(si);
             return;
         }
@@ -426,7 +443,10 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             OnSelectToolDown(x, y, p);
             return;
         }
-        if (TrySelectAt(x, y, p)) return;
+        var maskOptions = _tool == Tool.Mosaic ? CurrentMaskOptions : default;
+        // 바깥 가림에서는 겹치는 예외 영역도 바로 그릴 수 있다. 편집은 V로 전환한다.
+        if (maskOptions.Outside) ClearSelection();
+        else if (TrySelectAt(x, y, p)) return;
         // Canvas margins are not part of the image. Clicking them must not create invisible annotations.
         if (p.X < 0 || p.Y < 0 || p.X >= _base.Width || p.Y >= _base.Height) return;
 
@@ -446,7 +466,10 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 };
                 break;
             case Tool.Mosaic:
-                _active = new MosaicAnnotation { A = p, B = p, BlockSize = (int)(MosaicBlocks[_thickness] * _scale) };
+                // 기존 가림 객체에서 시작했으면 선택을 해제한 뒤에도 같은 설정으로 그린다.
+                RememberMaskMode(maskOptions);
+                if (maskOptions.Outside) _showMaskResult = false;
+                _active = NewMask(p, maskOptions);
                 break;
             case Tool.Pen:
             case Tool.Highlighter:
@@ -541,6 +564,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             id = Win.IDC_HAND;
         else if (PanelShown && _panel!.Contains(pt.X, pt.Y))
             id = Win.IDC_ARROW;
+        else if (OutsideMaskTool)
+            id = Win.IDC_CROSS;
         else if (_marquee != null && HitBar(pt.X, pt.Y) >= 0)
             id = Win.IDC_HAND;
         else if (_marquee != null && HitMarqueeHandle(pt.X, pt.Y) is var mh and >= 0)
@@ -586,11 +611,15 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             case ItemKind.Tool: SetTool((Tool)item.Value); break;
             case ItemKind.Color: OpenColorPalette(); break;
             case ItemKind.Thickness:
+                if (SetMaskThickness(item.Value)) break;
                 _thickness = item.Value;
                 if (Editing is RectAnnotation r) { r.Width = LineWidths[_thickness] * _scale; RenderActive(); }
                 RestyleSelected(color: false);
                 break;
-            case ItemKind.FontSize: if (item.Value != 0) ChangeTextSize(item.Value * 2); break;
+            case ItemKind.FontSize:
+                if (ShowMaskViewControl) ToggleMaskView();
+                else if (item.Value != 0) ChangeTextSize(item.Value * 2);
+                break;
             case ItemKind.Undo: Undo(); break;
             case ItemKind.Redo: Redo(); break;
             case ItemKind.Copy: CopySelectionOrImage(); break;
@@ -610,6 +639,11 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
     void OnKeyDown(int vk)
     {
+        if (_maskStrengthDraft.HasValue)
+        {
+            if (vk == Win.VK_ESCAPE) EndMaskStrength(apply: false);
+            return;
+        }
         if (_dragging && _mode == DragMode.ObjectResize)
         {
             if (vk == Win.VK_ESCAPE) CancelObjectResize();
@@ -665,6 +699,12 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 RenderActive();
             }
             return; // 나머지는 WM_CHAR / IME 에서 처리
+        }
+
+        if (vk == MaskViewKey && ShowMaskViewControl)
+        {
+            ToggleMaskView();
+            return;
         }
 
         if (_objectSelection.Count > 1)
@@ -724,12 +764,15 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             case 'B': SetTool(Tool.Bubble); break;
             case 'N': SetTool(Tool.Number); break;
             case 'S': SetTool(Tool.Sticker); break;
-            case '1': case '2': case '3': _thickness = vk - '1'; Invalidate(); break;
+            case '1': case '2': case '3':
+                if (!SetMaskThickness(vk - '1')) { _thickness = vk - '1'; Invalidate(); }
+                break;
         }
     }
 
     void SetTool(Tool tool)
     {
+        if (_tool != tool) _showMaskResult = true;
         if (StripMode != 0 && tool == StripTool)
         {
             _tool = tool;
@@ -819,14 +862,15 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             if (_selected is StickerAnnotation) return 1;
             if (_selected is BubbleAnnotation || _active is BubbleAnnotation) return 2;
             if (_selected is RectAnnotation || Editing is RectAnnotation) return 3;
+            if (_selected is MosaicAnnotation) return 5;
             if (_selected != null || Editing != null) return 0;
-            return _tool switch { Tool.Sticker => 1, Tool.Bubble => 2, Tool.Rect => 3, Tool.Number => 4, _ => 0 };
+            return _tool switch { Tool.Sticker => 1, Tool.Bubble => 2, Tool.Rect => 3, Tool.Number => 4, Tool.Mosaic => 5, _ => 0 };
         }
     }
 
     bool _stripOpen;
     bool HasStrip => _stripOpen && StripMode != 0;
-    Tool StripTool => StripMode switch { 1 => Tool.Sticker, 2 => Tool.Bubble, 4 => Tool.Number, _ => Tool.Rect };
+    Tool StripTool => StripMode switch { 1 => Tool.Sticker, 2 => Tool.Bubble, 4 => Tool.Number, 5 => Tool.Mosaic, _ => Tool.Rect };
     int StripCount => StripMode switch { 1 => Stickers.All.Length, 2 => Stickers.Tails.Length, 4 => 3, _ => ShapeStyles.Length };
     int StripSelected => StripMode switch
     {
@@ -846,6 +890,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         int columns = StripMode == 3 ? 3 : StripCount;
         int w = cell * columns + pad * 2, h = cell * (StripMode == 3 ? 3 : 1) + pad * 2;
         if (StripMode == 4) { w = (int)(220 * _scale); h = (int)(240 * _scale); }
+        if (StripMode == 5) { w = (int)(258 * _scale); h = (int)(MaskStripHeight * _scale); }
         int x = (int)(8 * _scale);
         var anchor = StripTool;
         foreach (var it in _toolbar.Items)
@@ -860,6 +905,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         if (!HasStrip) return -1;
         var r = StripRect();
         if (x < r.Left || x >= r.Right || y < r.Top || y >= r.Bottom) return -1;
+        if (StripMode == 5) return HitMaskStrip(r, x, y);
         int cell = (int)(40 * _scale), pad = (int)(6 * _scale);
         if (StripMode == 4)
         {
@@ -880,6 +926,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
     void OnStripClick(int i)
     {
+        if (StripMode == 5) { ChooseMaskOption(i); return; }
         if (StripMode != 4) _stripOpen = false;
         if (StripMode == 4 && i >= 10)
         {
@@ -936,6 +983,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         int cell = (int)(40 * _scale), pad = (int)(6 * _scale);
         g.FillRoundRect(0x33000000, r.Left, r.Top + 2 * _scale, r.Width, r.Height, 10 * _scale);
         g.FillRoundRect(0xF22A2A30, r.Left, r.Top, r.Width, r.Height, 10 * _scale);
+        if (StripMode == 5) { DrawMaskStrip(g, r); return; }
         int selected = StripSelected;
         if (StripMode == 4)
         {
@@ -1100,8 +1148,12 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         if (!_reEditing) PushUndo(); // 다시 편집이면 시작할 때 이미 저장해 둠
         _reEditing = false;
         _items.Add(a);
-        DrawOnto(_committed!, a);
-        Invalidate();
+        if (OutsideMask != null) RebuildCommitted();
+        else
+        {
+            DrawOnto(_committed!, a);
+            Invalidate();
+        }
     }
 
     List<Annotation> Snapshot() => _items.ConvertAll(a => a.Clone());
@@ -1118,6 +1170,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         _items.Clear();
         _items.AddRange(state.Items);
         ClearSelection();
+        RestoreMaskView();
         if (ReferenceEquals(state.Base, _base)) RebuildCommitted();
         else { _marquee = null; SetBase(state.Base); } // 자르기 되돌리기
     }
@@ -1509,7 +1562,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     /// <summary>툴바에서 색 또는 굵기를 누르면 선택한 주석에도 적용.</summary>
     void RestyleSelected(bool color)
     {
-        if (_selected == null) return;
+        if (RestyleOutsideMask(color)) return;
+        if (_selected == null || _selected is MosaicAnnotation) return;
         PushUndo();
         uint c = _color;
         float width = LineWidths[_thickness] * _scale * _selected.DetailScale;
@@ -1534,9 +1588,6 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 break;
             case StickerAnnotation st:
                 if (!color) st.Size = StickerSizes[_thickness] * _scale;
-                break;
-            case MosaicAnnotation m:
-                if (!color) m.BlockSize = (int)(MosaicBlocks[_thickness] * _scale);
                 break;
         }
         RebuildCommitted();
@@ -1592,6 +1643,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
     void RebuildCommitted()
     {
+        _maskPlacementReady = false;
         CopyBaseInto(_committed!);
         Composer.DrawAll(_committed!, _items);
         Invalidate();
@@ -1608,8 +1660,9 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     /// <summary>진행 중인 주석을 committed 위에 얹은 미리보기를 _work에 그린다.</summary>
     void RenderActive()
     {
-        if (_active != null && _work != null && _committed != null)
+        if (_active != null && !PreviewMask && _work != null && _committed != null)
         {
+            _maskPlacementReady = false;
             Gdi32.GdiFlush();
             Buffer.MemoryCopy(_committed.Bits, _work.Bits, (long)_work.Stride * _work.Height, (long)_work.Stride * _work.Height);
             DrawOnto(_work, _active);
@@ -1714,6 +1767,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         if (_closing) return;
         if (!FinishNumberEdit(true)) FinishNumberEdit(false);
         _closing = true;
+        EndMaskStrength(apply: false);
         _options?.Destroy();
         SaveWindowPlacement();
         if (_dragging) OnMouseUp();
@@ -1761,7 +1815,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             g.FillRect(ImageBorder, _imgX - 1, _imgY - 1, _dispW + 2, _dispH + 2);
         }
 
-        var src = _active != null ? _work : _committed;
+        var src = _maskStrengthPreview != null ? MaskStrengthSurface() :
+            MaskPlacementView ? MaskPlacementSurface() : _active != null && !PreviewMask ? _work : _committed;
         Gdi32.GdiFlush();
         if (_dispW == src.Width && _dispH == src.Height)
         {
@@ -1789,10 +1844,15 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
             _toolbar.CurrentTool = _tool;
             _toolbar.CurrentColor = _color;
-            _toolbar.ThicknessIndex = _thickness;
+            _toolbar.ShowMaskView = ShowMaskViewControl;
+            _toolbar.MaskResultVisible = _showMaskResult;
+            _toolbar.MaskThickness = UsesMaskThickness;
+            _toolbar.MaskThicknessEnabled = UsesMaskThickness && CurrentMaskOptions.Outside;
+            _toolbar.ThicknessIndex = UsesMaskThickness ? MaskStrokeIndex : _thickness;
             _toolbar.TextSize = CurrentTextSize;
             DrawSelection(g);
             DrawObjectSelection(g);
+            DrawMaskPreview(g);
             DrawNumberEdit(g);
             DrawMarquee(g);
             _toolbar.CanUndo = _undo.Count > 0 || Editing != null;

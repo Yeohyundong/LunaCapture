@@ -614,22 +614,43 @@ internal sealed class NumberAnnotation : Annotation
 
 internal sealed unsafe class MosaicAnnotation : Annotation
 {
+    public const int DefaultGlowStrength = 45;
     public PointF A, B;
     public int BlockSize = 12;
+    public int GlowStrength = DefaultGlowStrength;
+    public bool Blur, Outside, Highlight;
+    public RectF Box => Geo.FromPoints(A, B);
 
     public override bool IsMeaningful => MathF.Abs(A.X - B.X) > 3 && MathF.Abs(A.Y - B.Y) > 3;
 
-    public override RectF Bounds(Gfx g) => Geo.FromPoints(A, B);
+    public override RectF Bounds(Gfx g) => Box;
+    public override bool HitTest(PointF p, float tol, Gfx g) =>
+        Outside ? Geo.NearEdge(Box, p, tol + 2) : base.HitTest(p, tol, g);
     public override void Offset(float dx, float dy) { A = new(A.X + dx, A.Y + dy); B = new(B.X + dx, B.Y + dy); }
 
     public override void Draw(GdiSurface target, Gfx g)
     {
-        Gdi32.GdiFlush(); // 앞서 GDI+로 그린 내용이 픽셀에 반영되도록
-        int x0 = Math.Clamp((int)MathF.Min(A.X, B.X), 0, target.Width);
-        int y0 = Math.Clamp((int)MathF.Min(A.Y, B.Y), 0, target.Height);
-        int x1 = Math.Clamp((int)MathF.Ceiling(MathF.Max(A.X, B.X)), 0, target.Width);
-        int y1 = Math.Clamp((int)MathF.Ceiling(MathF.Max(A.Y, B.Y)), 0, target.Height);
-        int bs = Math.Max(2, BlockSize);
+        if (Outside) return; // Composer에서 여러 예외 영역을 한 번에 처리한다.
+        Apply(target, PixelBounds(target, Box), BlockSize, Blur);
+    }
+
+    public static RECT PixelBounds(GdiSurface target, RectF box) => new(
+        (int)Math.Clamp(MathF.Floor(box.X), 0, target.Width),
+        (int)Math.Clamp(MathF.Floor(box.Y), 0, target.Height),
+        (int)Math.Clamp(MathF.Ceiling(box.X + box.Width), 0, target.Width),
+        (int)Math.Clamp(MathF.Ceiling(box.Y + box.Height), 0, target.Height));
+
+    public static void Apply(GdiSurface target, RECT bounds, int blockSize, bool blur)
+    {
+        if (bounds.Width <= 0 || bounds.Height <= 0) return;
+        Gdi32.GdiFlush();
+        if (blur)
+        {
+            BlurFilter.Apply(target, bounds, Math.Clamp(blockSize, 2, 256));
+            return;
+        }
+        int x0 = bounds.Left, y0 = bounds.Top, x1 = bounds.Right, y1 = bounds.Bottom;
+        int bs = Math.Clamp(blockSize, 2, Math.Max(2, Math.Max(bounds.Width, bounds.Height)));
 
         for (int by = y0; by < y1; by += bs)
         {
@@ -655,6 +676,18 @@ internal sealed unsafe class MosaicAnnotation : Annotation
                 }
             }
         }
+    }
+
+    public void DrawHighlight(Gfx g)
+    {
+        var box = Box;
+        float width = MathF.Max(0.75f, Width);
+        float glow = Math.Clamp(GlowStrength, 0, 100) / 100f;
+        float radius = MathF.Min(2 * DetailScale, MathF.Min(box.Width, box.Height) / 2);
+        g.RoundRect(Color, width, box.X, box.Y, box.Width, box.Height, radius);
+        if (glow <= 0) return;
+        uint core = Stickers.Mix(Color, 0xFFFFFFFF, 0.42f + 0.44f * glow);
+        g.RoundRect(core, width * 0.48f, box.X, box.Y, box.Width, box.Height, radius);
     }
 }
 

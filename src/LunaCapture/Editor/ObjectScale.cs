@@ -34,7 +34,7 @@ internal static class ObjectScale
             if (item is TextAnnotation text) Include(text.FontSize, 8 * editorScale, 144 * editorScale);
             if (item is NumberAnnotation number) Include(number.EffectiveFontSize, 8 * editorScale, 144 * editorScale);
             if (item is StickerAnnotation sticker) Include(sticker.Size, 12 * editorScale);
-            if (item is MosaicAnnotation mosaic) Include(mosaic.BlockSize, 2);
+            if (item is MosaicAnnotation { Outside: false } mosaic) Include(mosaic.BlockSize, 2);
             Include(item.Width, 0.5f * editorScale);
         }
         return (minimum, maximum);
@@ -78,7 +78,8 @@ internal static class ObjectScale
                 break;
             case MosaicAnnotation mosaic:
                 mosaic.A = Map(mosaic.A); mosaic.B = Map(mosaic.B);
-                mosaic.BlockSize = (int)Math.Clamp(MathF.Round(mosaic.BlockSize * factor), 2, int.MaxValue);
+                if (!mosaic.Outside)
+                    mosaic.BlockSize = (int)Math.Clamp(Math.Round(mosaic.BlockSize * (double)factor), 2, int.MaxValue);
                 break;
             case ImageAnnotation image:
                 image.A = Map(image.A); image.B = Map(image.B);

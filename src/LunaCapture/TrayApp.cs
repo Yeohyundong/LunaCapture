@@ -89,6 +89,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
                 return 0;
 
             case Win.WM_DESTROY:
+                try { _editor?.Close(); } catch (Exception ex) { Log.Error(ex); }
                 // Explicit Exit/uninstall must stay closed, even when a helper is waiting.
                 if (!_applyingUpdate) CancelUpdateHelper();
                 User32.UnregisterHotKey(Handle, HotkeyCapture);

@@ -239,6 +239,16 @@ internal sealed unsafe partial class EditorWindow
             ObjectTransfer.FitInto(items, _base.Width, _base.Height, g);
             CommitText();
             PushUndo();
+            if ((OutsideMask ?? items.OfType<MosaicAnnotation>().FirstOrDefault(m => m.Outside)) is { } existingMask)
+            {
+                foreach (var mask in items.OfType<MosaicAnnotation>().Where(m => m.Outside))
+                {
+                    mask.Blur = existingMask.Blur;
+                    mask.BlockSize = existingMask.BlockSize;
+                    mask.Highlight = existingMask.Highlight;
+                    mask.GlowStrength = existingMask.GlowStrength;
+                }
+            }
             _items.AddRange(items);
             _tool = Tool.Objects;
             _marquee = null;

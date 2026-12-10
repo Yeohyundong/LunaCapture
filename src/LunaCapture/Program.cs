@@ -201,6 +201,8 @@ unsafe
         var expected = LunaCapture.Editor.Composer.Compose(orig, items);
         LunaCapture.Editor.ObjectTransferSelfTest.Run(orig, items);
         LunaCapture.Editor.ObjectScaleSelfTest.Run(orig, items);
+        LunaCapture.Editor.MaskSelfTest.Run();
+        log.AppendLine("영역 블러 · 복수 예외 · 기록 복원 · 범위 전환 · 네온 강조선 밝기와 퍼짐 검증 통과");
         log.AppendLine("멀티 선택 4개 모서리 · 글자·선·번호·말풍선 확대 · 복사·저장 모양 유지 통과");
         log.AppendLine("객체 복사 · 개별 편집 · 겹침 순서 · 반복 붙여넣기 · 상대 위치·크기 유지 통과");
 

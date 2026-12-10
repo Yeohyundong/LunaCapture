@@ -1,0 +1,180 @@
+# LunaCapture 인수인계
+
+- 문서 갱신일: 2026-12-10 (한국 시간)
+- 코드 기준 버전: **1.2.15** (`src/LunaCapture/LunaCapture.csproj`)
+- 1.2.15 공개 릴리스는 1.2.10 이후의 변경 사항을 모은다. 1.2.11~1.2.14의 작업 이력은 아래에 유지하고, 사용자용 CHANGELOG는 1.2.15 한 항목으로 통합했다.
+- 저장소: <https://github.com/Yeohyundong/LunaCapture> / 기본 브랜치 `main`
+- 시작할 때 Git 상태·현재 버전·요청 범위를 다시 확인한다. 아래 배포 결과는 이전 작업에서 확인한 사실이며 실시간 원격 조회 결과가 아니다.
+
+## 먼저 볼 문서
+
+| 문서 | 용도 |
+| --- | --- |
+| [AGENTS.md](../AGENTS.md) | 작업 규칙·데이터 보호·매 버전 문서 갱신 의무 |
+| [README.md](../README.md) | 앱 개요·설치·업데이트·개발·자동 배포 |
+| [사용법](../tools/사용법.txt) | 사용자 조작·단축키 |
+| [CHANGELOG.json](../CHANGELOG.json) | 과거부터 현재까지 확인 가능한 버전별 변경 사항 |
+| [서버 안내](../serverless/README.md) | 피드백 접수·관리자·서버 수정과 재배포 |
+
+## 앱 구조와 소스 지도
+
+Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, Win32 메시지 루프, GDI/GDI+를 사용하며 Native AOT 단일 EXE로 배포한다. WinForms/WPF 앱이 아니다. UI 글꼴은 실행 파일에 포함되고 배포 시 라이선스를 동봉한다.
+
+`Program.cs`가 진입점이며 `TrayApp` partial들이 트레이·편집·녹화 창 수명을 관리한다. 이미지 데이터는 `PixelImage`, 편집 단위는 `EditorDocument`(원본·주석·HistoryId·제안 파일명·저장 콜백)다. 편집 창은 문서를 바꿔 기록 사이를 이동한다. 새 캡처 때 창을 쌓지 않고 사용자 지정 위치·크기를 복원한다.
+
+아래 경로는 `src/LunaCapture/` 기준이다.
+
+| 영역 | 주요 소스 |
+| --- | --- |
+| 진입·트레이·창 관리 | `Program.cs`, `TrayApp.cs`, `TrayApp.History.cs`, `TrayApp.PrintScreen.cs` |
+| 캡처·파일명 | `Capture/RegionOverlay.cs`, `Capture/CaptureFileName.cs`, `Capture/CaptureFileNameMenu.cs` |
+| 편집 이벤트·렌더링·도구 | `Editor/EditorWindow.cs`, `Editor/Toolbar.cs` |
+| 이미지 영역 선택·자르기 | `Editor/EditorWindow.Region.cs` |
+| 객체 선택·이동·전송·크기 조절 | `Editor/EditorWindow.Objects.cs`, `Editor/ObjectTransfer.cs`, `Editor/ObjectScale.cs` |
+| 주석 모델·그리기·직렬화 | `Editor/Annotations.cs`, `Editor/Stickers.cs`, `Editor/AnnotationJson.cs`, `Editor/Composer.cs` |
+| 색상 | `Editor/EditorWindow.Palettes.cs`, `Editor/ColorPaletteWindow.cs`, `Editor/ColorPaletteSections.cs`, `Editor/ScreenColorPicker.cs` |
+| 기록 | `Services/HistoryStore.cs`, `Editor/HistoryPanel.cs`, `Editor/HistoryWindow.cs`, `Editor/HistoryDeleteButton.cs` |
+| 모자이크·블러·네온 강조선 | `Editor/EditorWindow.Masks.cs`, `Editor/Annotations.cs`, `Editor/BlurFilter.cs`, `Editor/MaskGlow.cs`, `Editor/Composer.cs` |
+| 설정 | `Services/AppSettings.cs`, `Editor/EditorWindow.Settings.cs` |
+| GIF·동영상 | `TrayApp.Recording.cs`, `Recording/`, `Gif/`, `Editor/GifTrimWindow.cs` |
+| 클립보드 | `Services/ClipboardService.cs` |
+| 설치·업데이트 | `Services/Installer.cs`, `Services/UpdateService.cs`, `Services/UpdateInstaller.cs`, `Services/ReleaseChannel.cs`, `TrayApp.Updates.cs` |
+| 업데이트 내역 | `Services/ReleaseNotes.cs`, `Editor/UpdateNotesWindow.cs`, 루트 `CHANGELOG.json` |
+| 앱 내 피드백 | `Editor/FeedbackWindow.cs`, `Services/FeedbackClient.cs`, `Services/ReleaseChannel.cs` |
+| 네이티브 API·메모리·그림 | `Interop/`, `Graphics/` |
+
+## 현재 기능과 보존할 UX
+
+- PrtSc 캡처, 캡처 화면 Tab 녹화 모드, Shift+PrtSc 기록 창. 편집 도구 모음에 저장 폴더 열기가 있다.
+- 사각형·둥근 사각형·원 × 외곽선·채움·반투명 3×3 메뉴. 텍스트·도형 안 글자·말풍선·번호의 폰트 크기를 조절한다.
+- 색상 버튼은 선택 색상 하나만 표시한다. 팝업은 My color·추천 컬러·기본 팔레트로 나뉜다. HEX/RGBA·색조·투명도·스포이드 상세 설정, 맞춤 색상 최근 24개, 추천 무드 9가지(각 6색), 마지막 설정 저장을 지원한다. 추천 RGB를 공식 PANTONE 측색값으로 간주하지 않는다.
+- 번호는 테두리 없는 원·사각형·광택 사각형이다. 광택 선의 바깥→안쪽 순서는 **그림자→흰색→선택 색상**이다.
+- 번호 클릭은 배지, 드래그는 영역 박스다. 시작 꼭짓점 주변 4사분면을 고르면 드래그 방향에 따라 반전한다. 폰트에 맞춰 여러 자리 배지 크기를 계산하고 마지막 설정을 기억한다.
+- 배지를 직접 드래그해 박스와 독립된 위치로 옮기며 수동 위치를 저장한다. 박스는 네 모서리로 조절한다. 배지 더블클릭은 팝업 없이 내부 입력, Enter 확정·Esc 취소다. 중복 번호를 허용하고 다음 번호는 현재 이미지의 유효한 최대 번호+1이다. 삭제 후 오래된 증가 카운터를 사용하지 않는다.
+- 보조 메뉴는 옵션 선택·이미지 클릭·도구 버튼·Esc로 접힌다. 이미지 위를 계속 가리는 동작을 다시 도입하지 않는다.
+- 파일명은 앱 이름 우선 / 날짜·시간 우선 / Luna 고정 3가지다. 타임스탬프는 `yyyyMMdd_HHmmss_fff`, 전체 화면·앱 판별 실패는 Luna 대체. 금지 문자 치환과 앱 이름 길이 제한을 적용한다.
+
+## 최근 변경 사항
+
+### 1.2.7 — 말풍선 몸통·꼬리 분리
+
+클릭한 위치에서 글자 입력이 시작되도록 몸통을 배치한다. 몸통 배치 후 꼬리 시작점·끝점·시작 폭을 각각 드래그한다. `BubbleAnnotation`의 `BodyPosition`, `TailTip`, `TailSide`, `TailPosition`, `TailWidth`와 DTO 필드를 확인한다. 이전 기록은 꼬리 기준 배치를 유지하고 `AnchorBody`로 위치를 고정한 뒤 새 편집을 적용한다. `BubbleSelfTest`가 클릭 위치·꼬리 독립 조절·과거 기록 호환을 검증한다.
+
+### 1.2.8 — 객체 멀티 선택·이미지 간 복사
+
+- 객체 선택 도구 **V**, 이미지 영역 선택 **E**. V에서 빈 곳 드래그는 완전히 포함된 객체를 선택한다. Shift+클릭 추가·해제, 선택 객체 드래그로 함께 이동한다.
+- 우클릭의 추가한 객체 모두 선택, V 상태 Ctrl+A, 복사·붙여넣기·삭제를 제공한다. 다른 도구의 Ctrl+A는 기존 이미지 영역 선택 의미를 유지한다.
+- `_selected`는 단일 선택, `_objectSelection`은 멀티 선택이다. `SelectedObjects()`는 `_items` 순서를 유지한다. `ClearSelection()`으로 상태를 정리해 오래된 선택 참조가 남지 않게 한다.
+- 전용 클립보드 형식은 `LunaCapture.EditableObjects.v1`. JSON 객체와 이미지 미리보기를 함께 넣고 다른 이미지에 붙여도 각각 수정할 수 있다. `ObjectTransfer`가 스키마·좌표·용량을 검증한다.
+- 캡처·자동 저장·녹화의 클립보드 갱신은 `preserveObjects`로 복사 객체를 유지한다. 명시적인 이미지 복사는 일반 클립보드 동작으로 대체한다.
+- 붙여넣기는 상대 위치·크기·겹침 순서를 유지하고 대상 이미지에 맞춰 위치를 보정한다. 자동 크기 축소는 하지 않는다. 픽셀 이미지도 전송 후 원본과 독립적으로 복원한다.
+
+### 1.2.9 — 멀티 선택 비율 유지 크기 조절
+
+네 모서리 손잡이 드래그 시 반대쪽 모서리를 고정하고 비율을 유지한다. 글자·번호·선 굵기·스티커·말풍선 몸통과 꼬리·강조 테두리도 함께 조절한다. 이후 개별 편집을 유지한다.
+
+`ObjectScale.FromPointer`는 대각선에 드래그 변화량을 투영한다. `_objectResizeSource`의 시작 스냅샷에서 매번 재계산해 오차 누적을 피한다. 전체 그룹에 공통 최소·최대 배율을 적용해 반전과 개별 제한으로 인한 왜곡을 막는다. 폰트 제한은 편집기 배율 기준 8~144이며 모자이크 블록은 정수로 반올림한다.
+
+`Annotation.DetailScale`과 DTO 기본값 1이 고정 장식 배율을 보존한다. `ObjectScale.Apply`는 복제본을 변환하고 펜 좌표 목록을 원본과 공유하지 않는다. Esc 조절 취소, Ctrl+Z 드래그 한 번 되돌리기. `ObjectScaleSelfTest`는 네 모서리·최소 크기·꼬리·번호·펜·확대/축소 후 직렬화·100% 모양 유지를 검증한다.
+
+### 1.2.10 — 기록 휴지통·삭제 확인
+
+`HistoryPanel`과 별도 `HistoryWindow`의 각 항목 오른쪽 아래에 작은 휴지통이 있다. `HistoryDeleteButton`이 아이콘·클릭 영역·확인창을 공유한다. 별도 창의 Delete 키와 우클릭 삭제도 같은 확인창을 거치며 기본 선택은 아니요다.
+
+확인 후 `{id}.json`, `{id}.orig.png`, `{id}.thumb.png`를 삭제하고 별도 저장 PNG·GIF·MP4는 유지한다. `HistoryStore.Delete`가 성공 여부를 반환하며 실패를 알린다. 현재 편집 중인 기록을 삭제해도 편집 이미지는 메모리에 남고, `UpdateImage`는 삭제된 기록을 재생성하지 않는다. selftest가 삭제 범위·저장 파일 보존·기록 재생성 방지를 검증한다.
+
+### 1.2.11~1.2.15 — 영역 블러와 바깥 가림
+
+M 메뉴에서 가림 방식(모자이크·블러), 적용 범위(안쪽·바깥쪽), 강조선을 따로 설정한다. 모드 숫자는 기존 설정 파일과 호환되며 UI에서는 방식과 범위를 따로 다룬다. 바깥쪽에서 남길 영역을 드래그한다. V로 예외를 선택해 옮기거나 크기를 조절하며 마지막 예외를 삭제하면 바깥 가림이 제거된다. 강조선을 켜면 현재 색상으로 선과 은은한 빛을 그린다.
+
+1.2.12부터 M 바깥쪽의 영역 지정 화면에서는 바깥 가림 적용 전 합성과 보라색 안내 테두리를 표시한다. 상단 ‘결과 보기’·‘영역 추가’ 버튼 또는 Space로 두 화면을 전환한다. 버튼은 이 도구에서 글자 크기 자리를 사용하므로 사진을 덮지 않는다. `MaskPlacementSurface`는 `_work`에 표시용 합성을 캐시하고, `_committed`는 저장과 복사에 쓸 가림 결과를 유지한다. 안내 테두리와 보기 상태는 출력이나 저장에 포함되지 않는다.
+
+M 메뉴의 적용 강도 슬라이더(이미지 픽셀 4~40, 기본 12)가 모자이크 블록 크기 또는 블러 반경을 바꾼다. 마지막 강도와 강조선 굵기 선택은 앱 설정에 별도로 저장한다. 상단 굵기 버튼과 1/2/3은 바깥쪽 강조선 두께(2/4/7 × DPI 배율)를 조절한다. 강조선 체크박스는 표시 여부를, 상단 색상 팔레트는 선 색상을 담당한다. 기존 기록의 가림 강도와 선 두께는 저장 값대로 읽는다.
+
+1.2.14부터 트레이 종료 시 `EditorWindow.Close`를 호출해 열린 기록 변경을 저장한다. 기록은 저장된 가림 범위와 합성 결과부터 복원하며, 남길 영역을 새로 그릴 때 영역 지정 화면으로 전환한다. 적용 범위를 바꾸면 기존 영역의 `Outside`를 변경한다. 바깥 그룹은 항상 함께 전환하며, 안쪽 객체를 선택했으면 그 객체만, 없으면 안쪽 영역 전체를 대상으로 한다. 슬라이더는 드래그 동안 대상의 복제본을 `_work`에 실시간 합성하고 놓을 때 원본 객체에 적용해 Undo 한 건을 만든다. Esc·캡처 상실은 미리보기를 취소하며 저장·복사는 확정 결과를 사용한다.
+
+1.2.15부터 강조선이 켜진 바깥쪽에서 발광 강도 0~100%를 조절한다. 0%는 색상 선만, 그 이상은 밝은 중심선과 바깥의 색상 빛을 그린다. `MaskGlow`는 사각형 바깥에서 테두리와의 거리에 따라 밝기를 줄이며, 안쪽은 강조선 자체만 표시한다. 슬라이더는 가림 강도와 같은 실시간 미리보기·Undo 경로를 사용한다. `GlowStrength` 기본값은 45이며 설정·기록·클립보드와 바깥 그룹 붙여넣기에 반영한다. 발광 강도는 선 두께나 블러 반경과 별도다.
+
+`MosaicAnnotation`은 좌표와 필터 종류, 적용 방향, 강도, 강조 설정을 저장한다. 이전 모자이크 기록에는 새 필드의 기본값을 적용해 기존 동작을 유지한다. `Composer`는 일반 주석과 국소 가림을 합성한 후 전체 가림을 한 번 적용하고 모든 예외 사각형의 원래 합성 픽셀을 되돌린다. 강조선을 그린 결과가 미리보기·복사·파일 출력에 반영된다. 이미지 원본과 가공 설정은 편집 가능한 기록에 유지된다.
+
+바깥 가림의 종류·강도·강조 켜짐 상태는 이미지별로 공유한다. 다른 이미지에서 가져온 예외는 대상에 기존 바깥 가림이 있으면 그 설정을 따른다. `BlurFilter`는 가로·세로 슬라이딩 평균을 쓰며, 드래그 중에는 선택 테두리만 미리 표시하고 놓으면 필터를 합성한다. `MaskSelfTest`는 국소 블러 경계, 두 바깥 필터의 복수 예외, 강조 색상, 객체 직렬화 후 동일 출력을 검증한다.
+
+1.2.11~1.2.15 로컬 Native AOT 빌드와 history/update/feedback selftest를 통과했다. 1.2.15에서 발광 강도에 따른 중심선 밝기와 바깥 퍼짐, 영역 안쪽 보존, 디스크 기록 복원을 확인했다. 실제 트레이 종료·마우스 조작은 별도로 검증하지 않았다.
+
+### 앞선 기능 (1.2.0~1.2.6)
+
+자동 업데이트·백업·복구, 편집 창 설정 메뉴, 앱 내 서버리스 피드백·관리자, 앱 기반 파일명, 메뉴 자동 접기, 번호 배지 독립 이동, 누적 업데이트 내역, 파일명 옵션 3종을 추가했다. 버전별 세부 사항은 CHANGELOG와 해당 소스를 참고한다. 확인되지 않은 1.0.1·1.1.0~1.1.3의 개별 이력을 새로 만들어 넣지 않는다.
+
+## 데이터와 호환성
+
+| 종류 | 기본 경로·형식 |
+| --- | --- |
+| 설정 | `%APPDATA%\LunaCapture\settings.json` / 테스트 대체 `LUNA_SETTINGS_DIR` |
+| 기록 | `%LOCALAPPDATA%\LunaCapture\History` / 테스트 대체 `LUNA_HISTORY_DIR` |
+| 기록 파일 | `{id}.json` 메타·주석, `{id}.orig.png` 원본, `{id}.thumb.png` 미리보기 |
+| 이미지·GIF 저장 | 기본 사진 폴더의 `LunaCapture`, 사용자 지정 가능 |
+| MP4 저장 | 기본 동영상 폴더의 `LunaCapture`, 사용자 지정 가능 |
+
+`AnnotationJson`의 평탄한 DTO와 JSON 소스 생성기를 사용한다. 이미지 좌표·UI 좌표·줌·DPI를 구분한다. 주석 타입·필드 추가 시 Clone/Offset/Bounds/HitTest/Draw, DTO 왕복, 객체 전송, 그룹 변환, Undo를 함께 검토한다. 이전 기록을 위한 기본값을 유지한다.
+
+## 빌드와 검증
+
+필요 환경: Windows x64, .NET 10 SDK, Visual Studio 데스크톱 C++ 워크로드와 Windows SDK.
+
+```powershell
+dotnet build LunaCapture.slnx
+./publish.ps1
+```
+
+`publish.ps1`은 Native AOT 빌드 후 루트 EXE·dist·`배포/LunaCapture-<버전>/`·ZIP을 갱신한다. 현재 버전 CHANGELOG 항목이 필요하다. 루트 EXE가 잠기면 앱을 강제 종료하지 말고 갱신 실패를 보고한다.
+
+다음 예시는 사용자 데이터와 분리된 배포 실행 파일 selftest다. 독립 PowerShell에서 실행하거나 완료 후 환경 변수를 원래 상태로 복원한다. **history 테스트는 기록을 생성·삭제하므로 두 환경 변수를 모두 먼저 설정해야 한다.**
+
+```powershell
+$testRoot = Join-Path $PWD ('build/selftest-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $testRoot | Out-Null
+$env:LUNA_SETTINGS_DIR = Join-Path $testRoot 'settings'
+$env:LUNA_HISTORY_DIR = Join-Path $testRoot 'history'
+$testExe = Join-Path $PWD 'build/publish/LunaCapture.exe'
+foreach ($kind in @('history', 'update', 'feedback')) {
+    $result = Join-Path $testRoot ($kind + '.txt')
+    $errorLog = Join-Path $testRoot ($kind + '-stderr.txt')
+    $process = Start-Process -FilePath $testExe -ArgumentList "--$kind-selftest", $result `
+        -RedirectStandardError $errorLog -Wait -PassThru -WindowStyle Hidden
+    if ($process.ExitCode -ne 0 -or !(Test-Path -LiteralPath $result)) {
+        Get-Content -LiteralPath $errorLog
+        throw "$kind selftest failed"
+    }
+    Get-Content -LiteralPath $result
+}
+```
+
+- history: `Program.cs`에 `BubbleSelfTest`·`ObjectTransferSelfTest`·`ObjectScaleSelfTest`를 연결한다. 23개 주석 샘플의 저장·재합성, 번호·설정·파일명·기록 삭제를 확인한다.
+- update: `Services/UpdateSelfTest.cs`. 버전·자산·ZIP 검증, 작업 중 적용 차단, 교체·복구, 누적 변경 내역.
+- feedback: `Services/FeedbackSelfTest.cs`. 입력·성공·실패·빈도 제한·오프라인 처리. 모의 통신을 사용하며 공개 피드백에 시험 요청을 보내지 않는다.
+
+1.2.10 작업에서 삭제 검증 포함 history를 로컬 배포 실행 파일로 통과했고, GitHub Actions에서 history/update/feedback 모두 통과했다. 당시 빌드에는 ILCompiler 10.0.7의 NU1903 경고가 있었다. 의존성 수정 시 SDK·AOT 컴파일러의 현재 상태를 다시 확인한다. selftest가 실제 클릭·DPI별 시각 검증을 대신하지는 않는다.
+
+## 자동 배포·업데이트·문서 갱신
+
+`main`의 `src/LunaCapture/LunaCapture.csproj` 변경 푸시가 `.github/workflows/release.yml`을 실행한다. 수동 실행도 가능하다. Windows 러너에서 빌드→history/update/feedback 테스트→`tools/publish-release.ps1`로 Release를 게시한다. 기존 동일 버전을 덮어쓰지 않는다. EXE·ZIP·`SHA256SUMS.txt`를 공개한다.
+
+전용 업데이트 서버 없이 GitHub Releases를 사용한다. `ReleaseChannel.Repository`는 `Yeohyundong/LunaCapture`다. 설치된 앱은 시작 시와 하루 한 번 확인하고 백그라운드로 내려받는다. 모든 작업 창이 닫힌 뒤 적용하며 사용자 설정·기록을 유지한다. 포터블은 자동 교체하지 않는다. ZIP SHA-256·버전 검증, 이전 EXE 백업·시작 실패 복구가 있다. 코드 서명은 아직 없다.
+
+`CHANGELOG.json`을 EXE에 포함하고 ZIP·Release에도 반영한다. 현재 버전 초과~대상 버전 이하의 모든 변경 내역을 합쳐 보여주며 스크롤과 과거 내역 조회를 지원한다. 문구는 짧은 사용자 중심 설명으로 작성한다.
+
+**매 버전마다 이 문서의 기준 버전·갱신일·최근 기능·검증·제약을 같은 변경에서 갱신한다.** 관련 사용자 안내와 구조 변경 시 AGENTS도 갱신한다. 상세 완료 조건은 [AGENTS.md](../AGENTS.md)에 있다. 문서만 수정하면 앱 버전은 올리지 않는다.
+
+## 피드백 서버 운영
+
+- 접수 API: <https://lunacapture-feedback-hyundong.undong.chatgpt.site/api/feedback>
+- 관리자: <https://lunacapture-feedback-hyundong.undong.chatgpt.site/admin>
+- Sites 프로젝트: `appgprj_6ae9e19c87008191b8c79ea0892d50c9`
+- 앱의 ‘이거 고쳐주세요!’에서 익명 접수, 답장 이메일 선택. 실패 시 입력 유지, 같은 요청 재전송 중복 방지. 최대 4,000자이며 이미지·로그·설정은 전송하지 않는다.
+- Sites 서버리스 API와 비공개 D1을 사용한다. 공개 피드백 조회 API는 없다. 관리자는 ChatGPT 로그인과 매 요청 서버 권한 검증을 거친다. 메일 알림은 보내지 않는다.
+- `serverless/feedback-api/`는 배포 소스 사본이다. 실제 Sites 소스 저장소는 별도이므로 이 GitHub에 푸시해도 서버는 배포되지 않는다. 기존 Sites 프로젝트를 열어 수정·게시하고 사본도 동기화한다. 관리자 설정·제한·테스트는 [서버 안내](../serverless/README.md)를 따른다.
+- 접수 확인은 관리자 페이지 또는 Sites DB 도구(overview→feedback, 최대 25건/페이지)를 사용한다. 실제 내용·이메일을 문서에 옮기지 않는다. 과거의 ‘새 요청 없음’을 현재 결과로 재사용하지 않는다.
+
+## 작업 시작·종료 체크
+
+시작 시 Git 상태·현재 버전·요청 범위를 확인하고 해당 소스와 검증 코드를 읽는다. 미커밋 변경을 보존한다. 버전 변경 시 문서를 함께 갱신하고 실행한 검증과 미검증 사항을 구분해 보고한다. 커밋·푸시는 요청받았을 때 수행한다. 이 인수인계 문서 추가는 앱 동작이나 버전을 변경하지 않는다.

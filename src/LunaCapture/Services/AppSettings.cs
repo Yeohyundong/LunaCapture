@@ -33,6 +33,11 @@ internal sealed class AppSettings
     public uint SelectedColor { get; set; } = 0xFFE5484D;
     public List<uint> CustomColors { get; set; } = [];
     public int RecommendedPalette { get; set; }
+    public int MosaicMode { get; set; }
+    public bool MaskHighlight { get; set; }
+    public int MaskStrength { get; set; } = 12;
+    public int MaskGlowStrength { get; set; } = Editor.MosaicAnnotation.DefaultGlowStrength;
+    public int MaskStrokeIndex { get; set; }
     public bool NumberSquare { get; set; }
     public bool NumberGlow { get; set; }
     public bool NumberOutside { get; set; }

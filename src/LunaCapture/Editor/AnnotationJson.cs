@@ -34,6 +34,9 @@ internal sealed class AnnotationDto
     public float? TailWidth { get; set; }
     public float Size { get; set; }
     public int BlockSize { get; set; }
+    public bool Blur { get; set; }
+    public bool Highlight { get; set; }
+    public int GlowStrength { get; set; } = MosaicAnnotation.DefaultGlowStrength;
     public bool Highlighter { get; set; }
     /// <summary>그림 조각: 크기 + 픽셀(BGRA를 압축해 base64)</summary>
     public int Iw { get; set; }
@@ -72,7 +75,8 @@ internal static class AnnotationJson
         PenAnnotation x => new() { Type = "pen", Color = x.Color, Width = x.Width, Pts = P([.. x.Points]), Highlighter = x.Highlighter },
         StickerAnnotation x => new() { Type = "sticker", Pts = P(x.Center), Kind = (int)x.Kind, Size = x.Size },
         NumberAnnotation x => new() { Type = "number", Color = x.Color, Width = x.Width, Pts = P(x.Center, x.End), Number = x.Number, Size = x.Size, Kind = x.Square ? 1 : 0, Glow = x.Glow, Outside = x.Outside, Corner = x.Corner, Quadrant = x.Quadrant, FontSize = x.FontSize, HasBox = x.HasBox, BadgeX = x.BadgePosition?.X, BadgeY = x.BadgePosition?.Y },
-        MosaicAnnotation x => new() { Type = "mosaic", Pts = P(x.A, x.B), BlockSize = x.BlockSize },
+        MosaicAnnotation x => new() { Type = "mosaic", Pts = P(x.A, x.B), BlockSize = x.BlockSize,
+            Blur = x.Blur, Outside = x.Outside, Highlight = x.Highlight, GlowStrength = x.GlowStrength, Color = x.Color, Width = x.Width },
         ImageAnnotation x => new() { Type = "image", Pts = P(x.A, x.B), Iw = x.Image.Width, Ih = x.Image.Height, Data = Pack(x.Image.Bgra) },
         PatchAnnotation x => new() { Type = "patch", Color = x.Color, Pts = P(x.A, x.B) },
         SpotlightAnnotation x => new() { Type = "spotlight", Pts = P(x.A, x.B) },
@@ -134,7 +138,8 @@ internal static class AnnotationJson
             }
             case "sticker": return new StickerAnnotation { Center = Pt(d.Pts, 0), Kind = (StickerKind)d.Kind, Size = d.Size };
             case "number": return new NumberAnnotation { Color = d.Color, Width = d.Width, Center = Pt(d.Pts, 0), End = Pt(d.Pts, 1), Number = d.Number, Size = d.Size, Square = d.Kind == 1, Glow = d.Glow, Outside = d.Outside, Corner = d.Corner, Quadrant = d.Quadrant, FontSize = d.FontSize, HasBox = d.HasBox, BadgePosition = d.BadgeX is { } x && d.BadgeY is { } y && float.IsFinite(x) && float.IsFinite(y) ? new(x, y) : null };
-            case "mosaic": return new MosaicAnnotation { A = Pt(d.Pts, 0), B = Pt(d.Pts, 1), BlockSize = d.BlockSize };
+            case "mosaic": return new MosaicAnnotation { A = Pt(d.Pts, 0), B = Pt(d.Pts, 1), BlockSize = d.BlockSize,
+                Blur = d.Blur, Outside = d.Outside, Highlight = d.Highlight, GlowStrength = Math.Clamp(d.GlowStrength, 0, 100), Color = d.Color, Width = d.Width };
             case "image": try { return Unpack(d); } catch { return null; }
             case "patch": return new PatchAnnotation { Color = d.Color, A = Pt(d.Pts, 0), B = Pt(d.Pts, 1) };
             case "spotlight": return new SpotlightAnnotation { A = Pt(d.Pts, 0), B = Pt(d.Pts, 1) };

@@ -1,3 +1,4 @@
+using System.Buffers;
 using LunaCapture.Graphics;
 using LunaCapture.Interop;
 
@@ -18,11 +19,12 @@ internal static unsafe class Composer
     /// 주석 목록 전체를 순서대로 그린다. 강조(스포트라이트)는 여러 개여도 첫 강조 자리에서 한 번만,
     /// 모든 강조 영역을 밝게 남기고 어둡게 한다 (강조끼리 서로 어둡게 덮지 않도록).
     /// </summary>
-    public static void DrawAll(GdiSurface target, IReadOnlyList<Annotation> items)
+    public static void DrawAll(GdiSurface target, IReadOnlyList<Annotation> items, bool applyOutsideMask = true)
     {
         bool dimmed = false;
         foreach (var a in items)
         {
+            if (a is MosaicAnnotation { Outside: true }) continue;
             if (a is SpotlightAnnotation)
             {
                 if (dimmed) continue;
@@ -34,6 +36,42 @@ internal static unsafe class Composer
             }
             Draw(target, a);
         }
+        if (applyOutsideMask) DrawOutsideMask(target, items);
+    }
+
+    static void DrawOutsideMask(GdiSurface target, IReadOnlyList<Annotation> items)
+    {
+        var holes = items.OfType<MosaicAnnotation>().Where(m => m.Outside).ToArray();
+        if (holes.Length == 0) return;
+        var effect = holes[0];
+        int bytes = checked(target.Stride * target.Height);
+        byte[] original = ArrayPool<byte>.Shared.Rent(bytes);
+        try
+        {
+            Gdi32.GdiFlush();
+            fixed (byte* source = original)
+            {
+                Buffer.MemoryCopy(target.Bits, source, bytes, bytes);
+                MosaicAnnotation.Apply(target, new RECT(0, 0, target.Width, target.Height), effect.BlockSize, effect.Blur);
+                foreach (var hole in holes)
+                {
+                    var box = MosaicAnnotation.PixelBounds(target, hole.Box);
+                    int rowBytes = box.Width * 4;
+                    for (int y = box.Top; rowBytes > 0 && y < box.Bottom; y++)
+                    {
+                        int offset = y * target.Stride + box.Left * 4;
+                        Buffer.MemoryCopy(source + offset, target.Bits + offset, rowBytes, rowBytes);
+                    }
+                }
+            }
+        }
+        finally { ArrayPool<byte>.Shared.Return(original); }
+
+        if (!effect.Highlight) return;
+        foreach (var hole in holes) MaskGlow.DrawOutside(target, hole);
+        using var g = new Gfx(target.Dc, forImage: true);
+        foreach (var hole in holes)
+            if (hole.Box.Width > 0 && hole.Box.Height > 0) hole.DrawHighlight(g);
     }
 
     public static PixelImage Compose(PixelImage original, IReadOnlyList<Annotation> items)

@@ -44,6 +44,8 @@ internal sealed class Toolbar : IDisposable
     public int HoverIndex = -1;
     public string Status = "";
     public bool PanelVisible;
+    public bool ShowMaskView, MaskResultVisible;
+    public bool MaskThickness, MaskThicknessEnabled;
 
     float _s = 1f;
     GdiFont? _label, _iconT;
@@ -81,7 +83,7 @@ internal sealed class Toolbar : IDisposable
         Add(ItemKind.Tool, (int)Tool.Bubble, btn, "말풍선 (B) · 클릭한 곳에 입력 · 선택 후 꼬리 시작·끝·폭 조절");
         Add(ItemKind.Tool, (int)Tool.Number, btn, "번호 (N) · 다시 누르면 옵션 열기/닫기 · Esc로 접기");
         Add(ItemKind.Tool, (int)Tool.Sticker, btn, "스티커 (S) · 다시 누르면 옵션 열기/닫기");
-        Add(ItemKind.Tool, (int)Tool.Mosaic, btn, "모자이크 (M)");
+        Add(ItemKind.Tool, (int)Tool.Mosaic, btn, "모자이크·블러 (M)");
         x += sep;
         Add(ItemKind.Color, 0, S(36), "색상 팔레트 · 맞춤 색상 · 추천 색상");
         x += sep;
@@ -117,6 +119,8 @@ internal sealed class Toolbar : IDisposable
         for (int i = 0; i < Items.Count; i++)
         {
             var b = Items[i].Bounds;
+            if (ShowMaskView && Items[i] is { Kind: ItemKind.FontSize, Value: -1 })
+                b.Right = Items[i + 2].Bounds.Right;
             if (x >= b.Left && x < b.Right && y >= b.Top && y < b.Bottom) return i;
         }
         return -1;
@@ -131,10 +135,23 @@ internal sealed class Toolbar : IDisposable
         {
             var it = Items[i];
             var b = it.Bounds;
+            // 가림 영역을 배치하는 동안 글자 크기 자리를 화면 전환에 사용한다.
+            if (ShowMaskView && it.Kind == ItemKind.FontSize)
+            {
+                if (it.Value == -1)
+                {
+                    int right = Items[i + 2].Bounds.Right;
+                    bool hover = HoverIndex >= i && HoverIndex <= i + 2;
+                    g.FillRoundRect(hover ? 0xFF62577F : 0xFF443B5D, b.Left, b.Top, right - b.Left, b.Height, S(5));
+                    g.CenterText(MaskResultVisible ? "영역 추가 (Space)" : "결과 보기 (Space)", _label!, IconColor,
+                        b.Left, b.Top, right - b.Left, b.Height);
+                }
+                continue;
+            }
             bool selected = it.Kind switch
             {
                 ItemKind.Tool => it.Value == (int)CurrentTool,
-                ItemKind.Thickness => it.Value == ThicknessIndex,
+                ItemKind.Thickness => (!MaskThickness || MaskThicknessEnabled) && it.Value == ThicknessIndex,
                 ItemKind.History => PanelVisible,
                 _ => false,
             };
@@ -142,6 +159,7 @@ internal sealed class Toolbar : IDisposable
             {
                 ItemKind.Undo => CanUndo,
                 ItemKind.Redo => CanRedo,
+                ItemKind.Thickness => !MaskThickness || MaskThicknessEnabled,
                 _ => true,
             };
 
@@ -157,7 +175,18 @@ internal sealed class Toolbar : IDisposable
         }
 
         // 상태 메시지: 왼쪽 그룹과 오른쪽 버튼 사이 빈 공간에.
-        string text = HoverIndex >= 0 ? Items[HoverIndex].Tip : Status;
+        string text = Status;
+        if (HoverIndex >= 0)
+        {
+            var hovered = Items[HoverIndex];
+            text = hovered switch
+            {
+                { Kind: ItemKind.FontSize } when ShowMaskView => "영역 지정 ↔ 결과 보기 (Space)",
+                { Kind: ItemKind.Thickness } when MaskThicknessEnabled => $"강조선 두께 ({hovered.Value + 1})",
+                { Kind: ItemKind.Thickness } when MaskThickness => "강조선 두께 · 바깥쪽에서 사용",
+                _ => hovered.Tip,
+            };
+        }
         if (text.Length > 0 && _label != null)
         {
             int left = Items.Last(x => x.Kind == ItemKind.Redo).Bounds.Right + S(16);
