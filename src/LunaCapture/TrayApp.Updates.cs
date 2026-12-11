@@ -7,20 +7,23 @@ namespace LunaCapture;
 internal sealed unsafe partial class TrayApp
 {
     const nuint UpdateTimer = 71;
+    const uint NormalUpdateInterval = 10000, ActiveUpdateInterval = 500;
     const uint CmdCheckUpdate = 170, CmdAutoUpdate = 171, CmdFeedback = 172, CmdUpdateHistory = 173;
     Task<UpdateResult>? _updateCheck;
     PendingUpdate? _pendingUpdate;
     Process? _updateHelper;
     string? _helperReady;
     DateTimeOffset _helperStarted, _nextUpdateCheck = DateTimeOffset.MaxValue;
-    bool _manualCheck, _manualApply, _menuOpen, _applyingUpdate;
+    UpdateChoice _updateChoice;
+    uint _updateInterval = NormalUpdateInterval;
+    bool _manualCheck, _menuOpen, _applyingUpdate;
     bool _finishingCapture, _finishingRecording;
     Editor.UpdateNotesWindow? _updateNotes;
     bool IsUpdateBusy => _busy || _finishingCapture || _finishingRecording;
 
     void StartUpdates(bool skip)
     {
-        User32.SetTimer(Handle, UpdateTimer, 10000, 0);
+        User32.SetTimer(Handle, UpdateTimer, _updateInterval, 0);
         _nextUpdateCheck = skip ? DateTimeOffset.UtcNow.AddDays(1) : DateTimeOffset.UtcNow;
         if (!skip && Settings.AutoUpdate && Installer.IsRunningInstalled) BeginUpdateCheck(false);
     }
@@ -32,53 +35,71 @@ internal sealed unsafe partial class TrayApp
             if (manual) Notify("설치 후 자동 업데이트를 사용할 수 있어요", "설치된 앱은 실행 시와 하루 한 번 업데이트를 확인해요.", Win.NIIF_INFO);
             return;
         }
-        if (_updateCheck != null) { if (manual) Notify("업데이트 확인 중", "잠시만 기다려 주세요.", Win.NIIF_INFO); return; }
-        if (_pendingUpdate != null)
+        if (_updateHelper != null || _applyingUpdate)
         {
-            if (manual)
-            {
-                _manualApply = true;
-                ShowUpdateNotes(_pendingUpdate);
-            }
+            if (manual) Notify("업데이트 적용 중", "잠시 후 다시 시작해요.", Win.NIIF_INFO);
             return;
         }
-        _manualCheck = manual;
-        _manualApply = manual;
-        _updateCheck = Task.Run(UpdateService.CheckAsync);
+        if (_pendingUpdate != null)
+        {
+            if (manual) ShowUpdateNotes(_pendingUpdate);
+            return;
+        }
+        bool checking = _updateCheck != null;
+        if (manual)
+        {
+            _manualCheck = true;
+            if (checking) Notify("업데이트 확인 중", "잠시만 기다려 주세요.", Win.NIIF_INFO);
+        }
+        if (!checking) _updateCheck = Task.Run(UpdateService.CheckAsync);
+        RefreshUpdateTimer();
     }
 
     void UpdateTick()
     {
         if (_applyingUpdate) return;
+        try { UpdateTickCore(); }
+        finally { RefreshUpdateTimer(); }
+    }
+
+    void RefreshUpdateTimer()
+    {
+        if (Handle == 0 || _applyingUpdate) return;
+        uint interval = _manualCheck || _updateChoice == UpdateChoice.Apply || _updateHelper != null
+            ? ActiveUpdateInterval : NormalUpdateInterval;
+        if (interval == _updateInterval) return;
+        _updateInterval = interval;
+        User32.SetTimer(Handle, UpdateTimer, interval, 0);
+    }
+
+    void UpdateTickCore()
+    {
         if (_updateCheck is { IsCompleted: true } completed)
         {
             _updateCheck = null;
             var result = completed.GetAwaiter().GetResult();
             _nextUpdateCheck = DateTimeOffset.UtcNow.AddHours(result.Failed ? 1 : 24);
             _pendingUpdate = result.Update;
-            if (_manualCheck || result.Update != null)
+            if (_manualCheck && result.Update is { } manual)
+                ShowUpdateNotes(manual);
+            else if (_manualCheck || result.Update != null)
                 Notify(result.Update == null ? "업데이트 확인" : "업데이트 준비 완료", result.Message, Win.NIIF_INFO,
                     result.Update is { } available ? () => ShowUpdateNotes(available) : null);
-            if (_manualCheck && result.Update != null)
-            {
-                ShowUpdateNotes(result.Update);
-            }
             _manualCheck = false;
         }
         if (_updateHelper != null && _updateHelper.HasExited)
         {
-            _updateHelper.Dispose(); _updateHelper = null; _helperReady = null; _pendingUpdate = null;
-            _nextUpdateCheck = DateTimeOffset.UtcNow.AddHours(1);
-            Notify("업데이트를 적용하지 못했어요", "현재 버전을 계속 사용해요. 나중에 다시 확인할게요.", Win.NIIF_INFO);
+            UpdateApplyFailed();
         }
-        if ((!Settings.AutoUpdate && !_manualApply) || !Installer.IsRunningInstalled) return;
+        if (!Installer.IsRunningInstalled) return;
         if (_pendingUpdate == null)
         {
-            if (DateTimeOffset.UtcNow >= _nextUpdateCheck) BeginUpdateCheck(false);
+            if (Settings.AutoUpdate && DateTimeOffset.UtcNow >= _nextUpdateCheck) BeginUpdateCheck(false);
             return;
         }
+        if (!UpdateService.HasApplyConsent(_updateChoice, Settings.AutoUpdate)) return;
         // Every application-owned window (including GIF trim/palettes/dialogs) blocks replacement.
-        if (!UpdateService.CanApply(IsUpdateBusy, IsRecording, _recSetup != null || _recBar != null, NativeWindow.HasOtherWindows(Handle), _menuOpen)) return;
+        if (!CanRestartForUpdate()) return;
         if (_updateHelper == null)
         {
             try
@@ -88,8 +109,8 @@ internal sealed unsafe partial class TrayApp
             }
             catch (Exception ex)
             {
-                Log.Error(ex); _pendingUpdate = null; _nextUpdateCheck = DateTimeOffset.UtcNow.AddHours(1);
-                Notify("업데이트를 적용하지 못했어요", "현재 버전으로 계속 사용할 수 있어요.", Win.NIIF_INFO);
+                Log.Error(ex);
+                UpdateApplyFailed();
             }
             return;
         }
@@ -100,13 +121,24 @@ internal sealed unsafe partial class TrayApp
         }
         else if (DateTimeOffset.UtcNow - _helperStarted > TimeSpan.FromSeconds(40))
         {
-            CancelUpdateHelper(); _pendingUpdate = null; _nextUpdateCheck = DateTimeOffset.UtcNow.AddHours(1);
+            UpdateApplyFailed();
         }
+    }
+
+    bool CanRestartForUpdate() => UpdateService.CanApply(IsUpdateBusy, IsRecording,
+        _recSetup != null || _recBar != null, NativeWindow.HasOtherWindows(Handle), _menuOpen);
+
+    void UpdateApplyFailed()
+    {
+        CancelUpdateHelper();
+        _pendingUpdate = null;
+        _nextUpdateCheck = DateTimeOffset.UtcNow.AddHours(1);
+        Notify("업데이트를 적용하지 못했어요", "현재 버전으로 계속 사용할 수 있어요.", Win.NIIF_INFO);
     }
 
     void CancelUpdateHelper()
     {
-        _manualApply = false;
+        _updateChoice = UpdateChoice.Automatic;
         if (_pendingUpdate != null && _updateHelper != null)
             try { File.WriteAllText(Path.Combine(_pendingUpdate.Directory, "cancel"), "cancel"); } catch (Exception ex) { Log.Error(ex); }
         _updateHelper?.Dispose(); _updateHelper = null; _helperReady = null;
@@ -121,8 +153,31 @@ internal sealed unsafe partial class TrayApp
 
     void ShowUpdateNotes(PendingUpdate? update = null)
     {
-        if (_updateNotes != null) { User32.ForceForeground(_updateNotes.Handle); return; }
-        _updateNotes = new Editor.UpdateNotesWindow(_editor?.Handle ?? Handle, update, () => _updateNotes = null);
+        if (update != null)
+        {
+            if (!ReferenceEquals(update, _pendingUpdate) || _updateHelper != null || _applyingUpdate) return;
+            _updateChoice = UpdateChoice.Reviewing;
+        }
+        if (_updateNotes != null)
+        {
+            if (update == null || ReferenceEquals(_updateNotes.Update, update))
+            {
+                User32.ForceForeground(_updateNotes.Handle);
+                return;
+            }
+            _updateNotes.Destroy();
+        }
+        _updateNotes = new Editor.UpdateNotesWindow(_editor?.Handle ?? Handle, update, () => _updateNotes = null, ApplyReviewedUpdate);
+    }
+
+    void ApplyReviewedUpdate(PendingUpdate update)
+    {
+        if (!ReferenceEquals(update, _pendingUpdate)) return;
+        _updateChoice = UpdateChoice.Apply;
+        if (!CanRestartForUpdate())
+            Notify("업데이트 예약", "편집·녹화 등 열린 작업을 마치면 자동으로 다시 시작해요.", Win.NIIF_INFO);
+        RefreshUpdateTimer();
+        User32.PostMessageW(Handle, Win.WM_TIMER, (nint)UpdateTimer, 0);
     }
 
     void ToggleAutoUpdate()
@@ -130,7 +185,12 @@ internal sealed unsafe partial class TrayApp
         Settings.AutoUpdate = !Settings.AutoUpdate;
         AppSettings.Save();
         if (!Settings.AutoUpdate) CancelUpdateHelper();
-        else BeginUpdateCheck(true);
+        else
+        {
+            if (_pendingUpdate == null) BeginUpdateCheck(false);
+            else if (_updateChoice != UpdateChoice.Reviewing)
+                User32.PostMessageW(Handle, Win.WM_TIMER, (nint)UpdateTimer, 0);
+        }
     }
 
     void HandleEditorSetting(Editor.EditorSettingAction action)

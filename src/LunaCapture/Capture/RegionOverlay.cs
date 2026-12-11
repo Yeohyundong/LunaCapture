@@ -6,7 +6,8 @@ namespace LunaCapture.Capture;
 internal enum CaptureMode { Image, Record }
 
 /// <summary>오버레이 결과: 고른 모드, 화면 좌표 영역, (이미지 모드면) 잘라낸 이미지.</summary>
-internal sealed record OverlayResult(CaptureMode Mode, RECT ScreenRect, PixelImage? Image, string? AppName);
+internal sealed record AudioApp(nint Window, uint ProcessId, string Name);
+internal sealed record OverlayResult(CaptureMode Mode, RECT ScreenRect, PixelImage? Image, string? AppName, AudioApp[] AudioApps);
 
 /// <summary>
 /// 화면을 정지시킨 뒤 어둡게 덮고, 드래그(영역) 또는 클릭(창)으로 캡처 범위를 고르게 하는 전체화면 오버레이.
@@ -207,6 +208,7 @@ internal sealed unsafe class RegionOverlay : NativeWindow
         if (clipped is { } c)
         {
             var screen = new RECT(c.Left + _originX, c.Top + _originY, c.Right + _originX, c.Bottom + _originY);
+            var selectedWindow = window;
             if (area)
             {
                 var center = new POINT { X = c.Left + c.Width / 2, Y = c.Top + c.Height / 2 };
@@ -217,10 +219,34 @@ internal sealed unsafe class RegionOverlay : NativeWindow
                 if (!fullDesktop && !fullMonitor) window = HitWindow(center)?.Handle ?? 0;
             }
             result = new OverlayResult(_mode, screen, _mode == CaptureMode.Image ? _frozen!.Crop(c) : null,
-                CaptureFileName.AppName(window));
+                CaptureFileName.AppName(window), IsRecordingMode ? AudioApps(c, selectedWindow, window) : []);
         }
         Destroy();
         _onDone(result);
+    }
+
+    AudioApp[] AudioApps(RECT region, nint selected, nint preferred)
+    {
+        var apps = new List<AudioApp>();
+        var seen = new HashSet<uint>();
+        Add(preferred);
+        if (selected == 0)
+        {
+            foreach (var (window, bounds) in _windows)
+            {
+                if (bounds.Left < region.Right && bounds.Right > region.Left &&
+                    bounds.Top < region.Bottom && bounds.Bottom > region.Top)
+                    Add(window);
+            }
+        }
+        return apps.ToArray();
+
+        void Add(nint window)
+        {
+            uint pid = CaptureFileName.AppProcessId(window);
+            if (pid == 0 || pid == Environment.ProcessId || !seen.Add(pid)) return;
+            if (CaptureFileName.ProcessName(pid) is { } name) apps.Add(new AudioApp(window, pid, name));
+        }
     }
 
     /// <summary>지점이 속한 모니터 전체 (오버레이 좌표). 녹화의 "Enter"는 이 모니터만 — 여러 모니터를 한 영상으로 묶는 건 의미가 없어서.</summary>

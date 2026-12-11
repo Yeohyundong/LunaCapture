@@ -18,8 +18,8 @@ internal static class VideoPlanner
     const double MinGoodBpp = 0.05;
     const long ContainerOverhead = 64 * 1024;
 
-    public static int BitrateForTarget(long limitBytes, double seconds) =>
-        (int)Math.Clamp((limitBytes * 0.94 - ContainerOverhead) * 8 / seconds, 150_000, 80_000_000);
+    public static int BitrateForTarget(long limitBytes, double seconds, int audioBitrate = 0) =>
+        (int)Math.Clamp((limitBytes * 0.94 - ContainerOverhead) * 8 / seconds - audioBitrate, 150_000, 80_000_000);
 
     public static int BitrateForQuality(int w, int h, int fps, int qualityIndex) =>
         (int)Math.Clamp(w * (double)h * fps * QualityBpp[qualityIndex], 300_000, 80_000_000);

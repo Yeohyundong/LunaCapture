@@ -9,6 +9,7 @@ namespace LunaCapture.Services;
 
 internal sealed record PendingUpdate(string Directory, string Exe, string Version, string Sha256, string Notes = "");
 internal sealed record UpdateResult(PendingUpdate? Update, string Message, bool Failed = false);
+internal enum UpdateChoice { Automatic, Reviewing, Apply }
 
 /// <summary>Only downloads/stages files. UI thread separately decides when it is safe to restart.</summary>
 internal static class UpdateService
@@ -122,6 +123,9 @@ internal static class UpdateService
 
     public static bool CanApply(bool capturing, bool recording, bool setupOpen, bool otherWindow, bool menuOpen) =>
         !capturing && !recording && !setupOpen && !otherWindow && !menuOpen;
+
+    internal static bool HasApplyConsent(UpdateChoice choice, bool automaticEnabled) =>
+        choice == UpdateChoice.Apply || (choice == UpdateChoice.Automatic && automaticEnabled);
 
     public static (Process Helper, string Ready) StartHelper(PendingUpdate update)
     {

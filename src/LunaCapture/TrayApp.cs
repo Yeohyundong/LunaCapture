@@ -135,7 +135,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
                 OnRegionCaptured(result.Image, result.AppName);
                 break;
             case CaptureMode.Record:
-                OpenRecordSetup(result.ScreenRect, result.AppName);
+                OpenRecordSetup(result.ScreenRect, result.AppName, result.AudioApps);
                 break;
             default:
                 _busy = false;

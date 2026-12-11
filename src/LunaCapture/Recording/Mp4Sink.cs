@@ -17,29 +17,45 @@ internal sealed unsafe class Mp4Sink : IFrameSink
     readonly int _w, _h, _fps, _bitrate;
     readonly long _limit;
     readonly long _frameDuration; // 100ns 단위
+    readonly Mp4Audio? _audio;
     nint _writer;
     uint _stream;
     bool _comInit, _mfStarted, _began, _finished;
     long _firstTs = -1;
+    long _videoEnd;
     long _fileBytes;
     int _frames;
 
-    public Mp4Sink(string path, int width, int height, int fps, int bitrateBps, long limitBytes)
+    public Mp4Sink(string path, int width, int height, RecordOptions options, AudioTimeline? timeline)
     {
         _path = path;
         _w = width;
         _h = height;
-        _fps = fps;
-        _bitrate = bitrateBps;
-        _limit = limitBytes;
-        _frameDuration = 10_000_000L / fps;
+        _fps = options.Fps;
+        _bitrate = options.BitrateBps;
+        _limit = options.LimitBytes;
+        _frameDuration = 10_000_000L / _fps;
 
-        _comInit = MF.CoInitializeEx(0, MF.COINIT_MULTITHREADED) >= 0;
-        MF.Check(MF.MFStartup(MF.MF_VERSION, 0), "Media Foundation 시작");
-        _mfStarted = true;
-        CreateWriter();
+        try
+        {
+            MF.Check(MF.CoInitializeEx(0, MF.COINIT_MULTITHREADED), "COM 시작");
+            _comInit = true;
+            MF.Check(MF.MFStartup(MF.MF_VERSION, 0), "Media Foundation 시작");
+            _mfStarted = true;
+            if (timeline != null) _audio = new Mp4Audio(options, timeline);
+            CreateWriter();
+        }
+        catch
+        {
+            bool created = _writer != 0;
+            Dispose();
+            if (created) { try { File.Delete(_path); } catch { } }
+            throw;
+        }
     }
 
+    public void StartAudio() => _audio?.Start();
+    public void PollAudio() => _audio?.Poll();
     public int FrameCount => _frames;
 
     /// <summary>
@@ -47,7 +63,8 @@ internal sealed unsafe class Mp4Sink : IFrameSink
     /// </summary>
     public long CurrentSize => _fileBytes + Reserve;
 
-    long Reserve => _bitrate / 8 / 2 + _frames * 24L + 32 * 1024;
+    int TotalBitrate => _bitrate + (_audio != null ? Mp4Audio.Bitrate : 0);
+    long Reserve => TotalBitrate / 8 / 2 + _frames * (_audio != null ? 64L : 24L) + 32 * 1024;
 
     void CreateWriter()
     {
@@ -102,6 +119,7 @@ internal sealed unsafe class Mp4Sink : IFrameSink
             }
             MF.Check(hr, "입력 형식 설정");
 
+            _audio?.AddStream(_writer);
             MF.Check(MF.BeginWriting(_writer), "녹화 시작");
             _began = true;
         }
@@ -116,12 +134,12 @@ internal sealed unsafe class Mp4Sink : IFrameSink
 
     public FrameResult AddFrame(GdiSurface frame, long timestampMs)
     {
-        if (_firstTs < 0) _firstTs = timestampMs;
+        if (_firstTs < 0) _firstTs = _audio != null ? 0 : timestampMs;
 
         if (_limit > 0)
         {
             if (_frames % CheckEvery == 0) RefreshFileSize();
-            if (CurrentSize + _bitrate / 8 / _fps > _limit) return FrameResult.LimitReached;
+            if (CurrentSize + TotalBitrate / 8 / _fps > _limit) return FrameResult.LimitReached;
         }
 
         uint nv12Size = (uint)(_w * _h * 3 / 2);
@@ -138,10 +156,14 @@ internal sealed unsafe class Mp4Sink : IFrameSink
 
             MF.Check(MF.MFCreateSample(&sample), "샘플 생성");
             MF.AddBuffer(sample, buffer);
-            MF.SetSampleTime(sample, (timestampMs - _firstTs) * 10_000);
+            long videoTime = (timestampMs - _firstTs) * 10_000;
+            MF.SetSampleTime(sample, videoTime);
             MF.SetSampleDuration(sample, _frameDuration);
             MF.Check(MF.WriteSample(_writer, _stream, sample), "프레임 쓰기");
             _frames++;
+            _videoEnd = videoTime + _frameDuration;
+            // 오디오 장치의 패킷 도착 시간을 확보한 뒤 영상 타임라인까지 기록한다.
+            _audio?.WriteThrough(_writer, videoTime - 1_200_000);
         }
         finally
         {
@@ -197,12 +219,18 @@ internal sealed unsafe class Mp4Sink : IFrameSink
     {
         if (_finished || !_began) return;
         _finished = true;
-        if (_frames > 0) MF.Check(MF.FinalizeWriter(_writer), "MP4 마무리");
+        if (_frames > 0)
+        {
+            _audio?.Poll();
+            _audio?.WriteThrough(_writer, Math.Min(_videoEnd, endTimestampMs * 10_000), finishing: true);
+            MF.Check(MF.FinalizeWriter(_writer), "MP4 마무리");
+        }
         RefreshFileSize();
     }
 
     public void Dispose()
     {
+        _audio?.Dispose();
         MF.Release(ref _writer);
         if (_mfStarted) { MF.MFShutdown(); _mfStarted = false; }
         if (_comInit) { MF.CoUninitialize(); _comInit = false; }

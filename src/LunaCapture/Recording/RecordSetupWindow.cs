@@ -1,8 +1,11 @@
 ﻿using LunaCapture.Interop;
 
+using LunaCapture.Capture;
+
 namespace LunaCapture.Recording;
 
 internal enum RecordKind { Gif, Video }
+internal enum PlaybackAudio { None, App, System }
 
 /// <summary>
 /// 녹화 설정 창 (GIF / 동영상 통합).
@@ -10,7 +13,7 @@ internal enum RecordKind { Gif, Video }
 /// - GIF: 첫 장을 실제로 압축해 본 크기 + 화면 움직임으로 용량을 추정 (GifEstimator)
 /// - 동영상: 목표 용량 ÷ 길이 = 비트레이트 (VideoPlanner)
 /// </summary>
-internal sealed class RecordSetupWindow : PanelWindow
+internal sealed unsafe class RecordSetupWindow : PanelWindow
 {
     static readonly string[] FormatLabels = ["GIF", "동영상 MP4"];
 
@@ -30,6 +33,11 @@ internal sealed class RecordSetupWindow : PanelWindow
     RecordKind _kind;
     int _gTarget, _gLength, _gMotion, _gFps, _gScale;
     int _vTarget, _vLength, _vQuality, _vFps, _vScale;
+    readonly AudioApp[] _audioApps;
+    readonly bool _appAudioAvailable;
+    PlaybackAudio _audio;
+    int _appIndex;
+    bool _mic;
 
     readonly GifEstimator _est;
     readonly RECT _rect;
@@ -39,12 +47,15 @@ internal sealed class RecordSetupWindow : PanelWindow
 
     readonly GdiFont _title, _body, _small, _big;
 
-    public RecordSetupWindow(GifEstimator estimator, Action<RecordKind, RecordOptions> onStart, Action onCancel)
+    public RecordSetupWindow(GifEstimator estimator, AudioApp[] audioApps, Action<RecordKind, RecordOptions> onStart, Action onCancel)
     {
         _est = estimator;
         _rect = estimator.Rect;
         _onStart = onStart;
         _onCancel = onCancel;
+        _audioApps = audioApps;
+        _appAudioAvailable = audioApps.Length > 0 && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 20348);
+        _audio = _appAudioAvailable ? PlaybackAudio.App : PlaybackAudio.None;
 
         var cfg = Services.AppSettings.Current;
         _kind = cfg.RecordFormat == 1 ? RecordKind.Video : RecordKind.Gif;
@@ -67,14 +78,13 @@ internal sealed class RecordSetupWindow : PanelWindow
 
         ApplyRecommendation();
 
-        int w = Px(470), h = Px(488); // 내용(약 466) + 아래 여백 22
-        var (x, y) = PanelPlacement.Near(_rect, w, h, Px(12));
-        SetBounds(x, y, w, h);
+        ResizePanel();
         User32.ShowWindow(Handle, Win.SW_SHOW);
         User32.ForceForeground(Handle);
     }
 
     bool IsGif => _kind == RecordKind.Gif;
+    int AudioBitrate => _audio != PlaybackAudio.None || _mic ? Mp4Audio.Bitrate : 0;
 
     long LimitBytes => (IsGif ? GifTargetMb[_gTarget] : VideoTargetMb[_vTarget]) * 1024 * 1024;
     int LengthSeconds => IsGif ? GifLengthSec[_gLength] : VideoLengthSec[_vLength];
@@ -83,7 +93,7 @@ internal sealed class RecordSetupWindow : PanelWindow
     (int w, int h) OutSize => RecordOptions.ScaledSize(_rect, Scale, even: !IsGif);
 
     int VideoBitrate => LimitBytes > 0
-        ? VideoPlanner.BitrateForTarget(LimitBytes, LengthSeconds)
+        ? VideoPlanner.BitrateForTarget(LimitBytes, LengthSeconds, AudioBitrate)
         : VideoPlanner.BitrateForQuality(OutSize.w, OutSize.h, Fps, _vQuality);
 
     /// <summary>목표 용량이 정해져 있으면, 그 안에 들어가는 가장 좋은 fps·크기를 고른다.</summary>
@@ -108,7 +118,15 @@ internal sealed class RecordSetupWindow : PanelWindow
     {
         _kind = kind;
         ApplyRecommendation();
+        ResizePanel();
         Invalidate();
+    }
+
+    void ResizePanel()
+    {
+        int w = Px(470), h = Px(IsGif ? 488 : 548);
+        var (x, y) = PanelPlacement.Near(_rect, w, h, Px(12));
+        SetBounds(x, y, w, h);
     }
 
     void Change(Action change)
@@ -120,7 +138,7 @@ internal sealed class RecordSetupWindow : PanelWindow
 
     protected override void Render(Gfx g)
     {
-        int pad = Px(20), labelW = Px(112), rowH = Px(30), rowGap = Px(14);
+        int pad = Px(20), labelW = Px(112), rowH = Px(30), rowGap = Px(IsGif ? 14 : 7);
         int x0 = pad, cx = pad + labelW;
         int y = Px(18);
 
@@ -197,6 +215,7 @@ internal sealed class RecordSetupWindow : PanelWindow
             y + (rowH - g.LineHeight(_small)) / 2);
         y += rowH + Px(18);
 
+        if (!IsGif) y = DrawAudioOptions(g, x0, cx, y, rowH, rowGap, pad);
         if (IsGif) DrawGifSummary(g, pad, y, Width - pad * 2, Px(68));
         else DrawVideoSummary(g, pad, y, Width - pad * 2, Px(68));
         y += Px(68) + Px(16);
@@ -208,6 +227,62 @@ internal sealed class RecordSetupWindow : PanelWindow
         Button(g, "cancel", cancel, "취소", _body, Cancel);
         Button(g, "start", start, "녹화 시작", _body, Start, primary: true, icon: IconKind.RecordDot);
         g.Text("Tab 형식 전환 · Enter 시작 · Esc 취소", _small, TextSub, pad, y + (bh - g.LineHeight(_small)) / 2);
+    }
+
+    int DrawAudioOptions(Gfx g, int x, int cx, int y, int rowH, int gap, int pad)
+    {
+        Label(g, "녹음 소리", x, y, rowH);
+        PlaybackAudio[] choices = _appAudioAvailable
+            ? [PlaybackAudio.App, PlaybackAudio.System, PlaybackAudio.None]
+            : [PlaybackAudio.System, PlaybackAudio.None];
+        string[] labels = _appAudioAvailable
+            ? ["선택한 앱 소리", "PC 소리 전체", "PC 소리 제외"]
+            : ["PC 소리 전체", "PC 소리 제외"];
+        Segmented(g, "audio", cx, y, rowH, labels, Array.IndexOf(choices, _audio), _small,
+            i => Change(() => _audio = choices[i]), Px(102));
+        y += rowH + gap;
+        if (_audio == PlaybackAudio.App)
+        {
+            string name = _audioApps[_appIndex].Name;
+            if (name.Length > 18) name = name[..18] + "…";
+            if (_audioApps.Length > 1)
+                Button(g, "audio-app", new RECT(cx, y, Width - pad, y + rowH), name + " ▾", _body, ChooseApp);
+            else Label(g, name, cx, y, rowH);
+        }
+        else if (_audio == PlaybackAudio.System)
+            Label(g, "Windows 기본 출력 장치의 소리", cx, y, rowH);
+        else if (!_appAudioAvailable)
+            Label(g, _audioApps.Length == 0 ? "선택할 앱을 찾지 못했어요" : "이 Windows는 앱별 소리를 지원하지 않아요", cx, y, rowH);
+
+        y += rowH + gap;
+        var check = new RECT(cx, y, cx + Px(125), y + rowH);
+        AddItem("mic", check, () => Change(() => _mic = !_mic));
+        g.FillRoundRect(_mic ? Accent : IsHover("mic") ? ItemHover : ItemBg, cx, y + Px(7), Px(16), Px(16), Px(3));
+        if (_mic) g.CenterText("✓", _small, 0xFFFFFFFF, cx, y + Px(7), Px(16), Px(16));
+        Label(g, "마이크 포함", cx + Px(24), y, rowH);
+        return y + rowH + gap;
+    }
+
+    void ChooseApp()
+    {
+        nint menu = User32.CreatePopupMenu();
+        if (menu == 0) return;
+        try
+        {
+            for (int i = 0; i < _audioApps.Length; i++)
+            {
+                var app = _audioApps[i];
+                string name = app.Name.Replace("&", "&&");
+                if (_audioApps.Count(candidate => candidate.Name == app.Name) > 1)
+                    name += $" ({app.ProcessId})";
+                User32.AppendMenuW(menu, i == _appIndex ? Win.MF_CHECKED : Win.MF_STRING, (nuint)(i + 1), name);
+            }
+            POINT cursor;
+            if (User32.GetCursorPos(&cursor) == 0) return;
+            int selected = User32.TrackPopupMenu(menu, Win.TPM_RETURNCMD | Win.TPM_NONOTIFY, cursor.X, cursor.Y, 0, Handle, 0);
+            if (selected > 0 && selected <= _audioApps.Length) _appIndex = selected - 1;
+        }
+        finally { User32.DestroyMenu(menu); }
     }
 
     void DrawGifSummary(Gfx g, int x, int y, int w, int h)
@@ -254,14 +329,14 @@ internal sealed class RecordSetupWindow : PanelWindow
         if (LimitBytes == 0)
         {
             double sec = LengthSeconds;
-            line1 = $"{FormatSec(sec)} 녹화 시 예상 약 {FormatMb(VideoPlanner.EstimateBytes(bitrate, sec))}";
+            line1 = $"{FormatSec(sec)} 녹화 시 예상 약 {FormatMb(VideoPlanner.EstimateBytes(bitrate + AudioBitrate, sec))}";
             line2 = $"{bitrate / 1e6:0.0} Mbps · 화질 {quality} · 용량 제한 없음";
         }
         else
         {
             line1 = $"{bitrate / 1e6:0.0} Mbps · 화질 {quality}";
             // 그래픽카드 인코더는 화면 변화가 적으면 비트레이트를 덜 써서, 실제로는 더 오래 녹화되는 경우가 많다.
-            line2 = $"목표 {VideoTargetMb[_vTarget]}MB · 최소 {FormatSec(LengthSeconds)} 이상 녹화 가능 · 한도에서 자동 정지";
+            line2 = $"목표 {VideoTargetMb[_vTarget]}MB · 예상 {FormatSec(LengthSeconds)} · 한도에서 자동 정지";
             if (bpp < 0.025) line2 = "화질이 많이 낮아요 · 크기를 줄이거나 길이를 줄여 보세요";
         }
 
@@ -296,6 +371,9 @@ internal sealed class RecordSetupWindow : PanelWindow
             ShowCursor = cfg.ShowCursor,
             EvenSize = !IsGif,
             BitrateBps = IsGif ? 0 : VideoBitrate,
+            Playback = IsGif ? PlaybackAudio.None : _audio,
+            AudioApp = !IsGif && _audio == PlaybackAudio.App ? _audioApps[_appIndex] : null,
+            Microphone = !IsGif && _mic,
         };
         var kind = _kind;
         Destroy();

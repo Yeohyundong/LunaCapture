@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using LunaCapture.Capture;
 using LunaCapture.Gif;
 using LunaCapture.Graphics;
 using LunaCapture.Interop;
@@ -14,6 +15,10 @@ internal sealed class RecordOptions
     public bool ShowCursor = true;
     public bool EvenSize;        // 동영상(H.264)은 가로·세로가 짝수여야 함
     public int BitrateBps;       // 동영상 전용
+    public PlaybackAudio Playback;
+    public AudioApp? AudioApp;
+    public bool Microphone;
+    public bool HasAudio => Playback != PlaybackAudio.None || Microphone;
 
     public (int w, int h) OutputSize(RECT r) => ScaledSize(r, Scale, EvenSize);
 
@@ -49,7 +54,9 @@ internal sealed unsafe class ScreenRecorder
     readonly RECT _rect;
     readonly RecordOptions _opt;
     readonly string _path;
-    readonly Func<int, int, IFrameSink> _createSink;
+    readonly Func<int, int, AudioTimeline?, IFrameSink> _createSink;
+    readonly AudioTimeline? _audioTimeline;
+    readonly ManualResetEventSlim _ready = new();
     readonly int _w, _h;
 
     readonly BlockingCollection<(GdiSurface surf, long ts)> _queue = new(PoolSize);
@@ -69,12 +76,13 @@ internal sealed unsafe class ScreenRecorder
     volatile Exception? _error;
 
     /// <param name="createSink">인코딩 스레드에서 (출력 가로, 세로)로 호출된다.</param>
-    public ScreenRecorder(RECT screenRect, RecordOptions options, string path, Func<int, int, IFrameSink> createSink)
+    public ScreenRecorder(RECT screenRect, RecordOptions options, string path, Func<int, int, AudioTimeline?, IFrameSink> createSink)
     {
         _rect = screenRect;
         _opt = options;
         _path = path;
         _createSink = createSink;
+        _audioTimeline = options.HasAudio ? new AudioTimeline() : null;
         (_w, _h) = options.OutputSize(screenRect);
     }
 
@@ -91,8 +99,6 @@ internal sealed unsafe class ScreenRecorder
     {
         for (int i = 0; i < PoolSize; i++) _free.Enqueue(new GdiSurface(_w, _h));
         Winmm.timeBeginPeriod(1);
-        _clock.Start();
-
         _encodeThread = new Thread(EncodeLoop) { Name = "Encode", IsBackground = true, Priority = ThreadPriority.BelowNormal };
         _captureThread = new Thread(CaptureLoop) { Name = "Capture", IsBackground = true, Priority = ThreadPriority.AboveNormal };
         _encodeThread.Start();
@@ -103,7 +109,10 @@ internal sealed unsafe class ScreenRecorder
     {
         if (_paused)
         {
-            Interlocked.Add(ref _pausedTotalMs, _clock.ElapsedMilliseconds - _pauseStartMs);
+            long pausedTotal = Interlocked.Read(ref _pausedTotalMs);
+            long nextTotal = pausedTotal + _clock.ElapsedMilliseconds - _pauseStartMs;
+            _audioTimeline?.Resume(_pauseStartMs - pausedTotal, nextTotal);
+            Interlocked.Exchange(ref _pausedTotalMs, nextTotal);
             _paused = false;
         }
         else
@@ -122,6 +131,11 @@ internal sealed unsafe class ScreenRecorder
         _encodeThread?.Join();
         Cleanup();
         if (_error != null) throw new IOException("녹화 중 오류: " + _error.Message, _error);
+        if (_frames == 0)
+        {
+            try { File.Delete(_path); } catch { }
+            throw new IOException("저장할 프레임이 없어요. 녹화를 다시 시작해 주세요.");
+        }
         return new RecordResult(_path, new FileInfo(_path).Length, _endTs, _frames, _dropped, _hitLimit);
     }
 
@@ -140,6 +154,7 @@ internal sealed unsafe class ScreenRecorder
         while (_free.TryDequeue(out var s)) s.Dispose();
         while (_queue.TryTake(out var item)) item.surf.Dispose();
         _queue.Dispose();
+        _ready.Dispose();
     }
 
     // ───────────────────────── 캡처 스레드 ─────────────────────────
@@ -149,6 +164,7 @@ internal sealed unsafe class ScreenRecorder
         nint screen = User32.GetDC(0);
         try
         {
+            _ready.Wait();
             double interval = 1000.0 / _opt.Fps;
             double next = 0;
             while (!_stop)
@@ -240,12 +256,24 @@ internal sealed unsafe class ScreenRecorder
         IFrameSink? sink = null;
         try
         {
-            sink = _createSink(_w, _h);
-            foreach (var (surf, ts) in _queue.GetConsumingEnumerable())
+            sink = _createSink(_w, _h, _audioTimeline);
+            var mp4 = _audioTimeline != null ? (Mp4Sink)sink : null;
+            mp4?.StartAudio();
+            _audioTimeline?.Start();
+            _clock.Start();
+            _ready.Set();
+            while (!_queue.IsCompleted)
             {
+                if (!_queue.TryTake(out var item, mp4 != null ? 5 : Timeout.Infinite))
+                {
+                    mp4?.PollAudio();
+                    continue;
+                }
+                var (surf, ts) = item;
                 try
                 {
                     if (_hitLimit) continue;
+                    mp4?.PollAudio();
                     var r = sink.AddFrame(surf, ts);
                     if (r == FrameResult.LimitReached)
                     {
@@ -273,6 +301,7 @@ internal sealed unsafe class ScreenRecorder
         {
             _error ??= ex;
             _stop = true;
+            _ready.Set();
             Log.Error(ex);
             // 캡처 스레드가 막히지 않도록 남은 큐를 비운다.
             foreach (var item in _queue.GetConsumingEnumerable()) _free.Enqueue(item.surf);
@@ -280,6 +309,10 @@ internal sealed unsafe class ScreenRecorder
         finally
         {
             sink?.Dispose();
+            if (_error != null && sink is Mp4Sink { FrameCount: 0 })
+            {
+                try { File.Delete(_path); } catch { }
+            }
         }
     }
 }

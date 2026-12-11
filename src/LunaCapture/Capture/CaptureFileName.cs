@@ -9,24 +9,31 @@ internal enum CaptureNameStyle { AppFirst, DateFirst, LunaOnly }
 
 internal static unsafe class CaptureFileName
 {
-    public static string? AppName(nint window)
+    public static uint AppProcessId(nint window)
     {
-        if (window == 0) return null;
+        if (window == 0) return 0;
         char* className = stackalloc char[256];
         int length = User32.GetClassNameW(window, className, 256);
         string windowClass = new(className, 0, length);
         if (windowClass is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd")
-            return null;
+            return 0;
 
         if (windowClass == "ApplicationFrameWindow")
         {
             nint appWindow = User32.FindWindowExW(window, 0, "Windows.UI.Core.CoreWindow", null);
-            if (appWindow == 0) return null;
+            if (appWindow == 0) return 0;
             window = appWindow;
         }
 
         uint pid = 0;
         User32.GetWindowThreadProcessId(window, &pid);
+        return pid;
+    }
+
+    public static string? AppName(nint window) => ProcessName(AppProcessId(window));
+
+    public static string? ProcessName(uint pid)
+    {
         if (pid == 0) return null;
         try
         {

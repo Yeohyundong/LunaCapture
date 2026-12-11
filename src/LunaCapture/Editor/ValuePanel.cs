@@ -63,10 +63,11 @@ internal abstract unsafe class ValuePanel : PanelWindow
         using var font = new GdiFont(UiFonts.Family, size * S, bold: false);
         g.Text(text, font, color, x * S, y * S);
     }
-    protected void Button(Gfx g, string id, string text, int x, int y, int width, Action click)
+    protected void Button(Gfx g, string id, string text, int x, int y, int width, Action click, bool primary = false)
     {
         var rect = new RECT(Px(x), Px(y), Px(x + width), Px(y + 30));
-        g.FillRoundRect(IsHover(id) ? ItemHover : ItemBg, rect.Left, rect.Top, rect.Width, rect.Height, Px(5));
+        uint background = primary ? (IsHover(id) ? 0xFF796ACF : 0xFF6757BF) : (IsHover(id) ? ItemHover : ItemBg);
+        g.FillRoundRect(background, rect.Left, rect.Top, rect.Width, rect.Height, Px(5));
         Label(g, text, x + 10, y + 6);
         AddItem(id, rect, click);
     }

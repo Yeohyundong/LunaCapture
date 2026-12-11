@@ -27,7 +27,7 @@ internal sealed partial class TrayApp
     bool IsRecording => _recorder != null;
 
     /// <summary>캡처 화면의 녹화 모드에서 영역을 고르면 → 녹화 설정 창 (여기서 GIF/동영상을 고른다).</summary>
-    void OpenRecordSetup(RECT r, string? appName)
+    void OpenRecordSetup(RECT r, string? appName, AudioApp[] audioApps)
     {
         if (r.Width < 16 || r.Height < 16)
         {
@@ -42,7 +42,7 @@ internal sealed partial class TrayApp
             _recAppName = appName;
             var estimator = GifEstimator.Measure(r); // GIF 용량 추정용: 테두리·설정창이 뜨기 전에 화면을 측정
             _recFrame = new RegionFrame(r, FrameSetupColor);
-            _recSetup = new RecordSetupWindow(estimator, BeginRecording, CancelRecordSetup);
+            _recSetup = new RecordSetupWindow(estimator, audioApps, BeginRecording, CancelRecordSetup);
         }
         catch (Exception ex)
         {
@@ -70,9 +70,9 @@ internal sealed partial class TrayApp
             string ext = _recKind == RecordKind.Gif ? "gif" : "mp4";
             string path = Path.Combine(folder, CaptureFileName.Create(_recAppName, DateTime.Now, ext));
 
-            Func<int, int, IFrameSink> sink = _recKind == RecordKind.Gif
-                ? (w, h) => new GifSink(path, w, h, options.LimitBytes)
-                : (w, h) => new Mp4Sink(path, w, h, options.Fps, options.BitrateBps, options.LimitBytes);
+            Func<int, int, AudioTimeline?, IFrameSink> sink = _recKind == RecordKind.Gif
+                ? (w, h, _) => new GifSink(path, w, h, options.LimitBytes)
+                : (w, h, timeline) => new Mp4Sink(path, w, h, options, timeline);
 
             try
             {

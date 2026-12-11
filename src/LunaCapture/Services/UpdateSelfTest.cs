@@ -61,6 +61,10 @@ internal static class UpdateSelfTest
         Check(!UpdateService.CanApply(false, false, false, true, false), "editing/GIF trim must block update");
         Check(!UpdateService.CanApply(false, false, false, false, true), "menu/modal must block update");
         Check(UpdateService.CanApply(false, false, false, false, false), "idle update should proceed");
+        Check(!UpdateService.HasApplyConsent(UpdateChoice.Reviewing, true), "later must defer an otherwise automatic update");
+        Check(UpdateService.HasApplyConsent(UpdateChoice.Apply, false), "explicit approval works with automatic updates disabled");
+        Check(UpdateService.HasApplyConsent(UpdateChoice.Automatic, true) &&
+            !UpdateService.HasApplyConsent(UpdateChoice.Automatic, false), "background checks honor the automatic update setting");
         string target = Path.Combine(dir, "target.exe"), next = Path.Combine(dir, "next.exe"), backup = Path.Combine(dir, "backup.exe");
         File.WriteAllText(target, "old"); File.WriteAllText(next, "new");
         UpdateInstaller.ReplaceExecutable(next, target, backup);
