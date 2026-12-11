@@ -13,14 +13,13 @@ internal sealed unsafe partial class TrayApp : NativeWindow
 {
     const uint TrayCallback = Win.WM_APP + 1;
     const int HotkeyCapture = 1;
-    const uint VK_SNAPSHOT = 0x2C; // PrtSc
 
     const uint CmdRegion = 100, CmdRecord = 103,
         CmdOpenImageFolder = 110, CmdOpenVideoFolder = 111,
         CmdToggleEditor = 120, CmdToggleTrim = 121, CmdToggleCursor = 122, CmdToggleStartup = 123, CmdToggleTakeover = 124,
-        CmdUninstall = 140, CmdHistory = 150, CmdHistoryMax = 160, // 160~163: 보관 개수 선택
+        CmdUninstall = 140, CmdHistory = 150, CmdOpenEditor = 151, CmdHistoryMax = 160, // 160~163: 보관 개수 선택
         CmdChangeImageFolder = 130, CmdChangeVideoFolder = 131,
-        CmdExit = 199;
+        CmdShortcutSettings = 141, CmdExit = 199;
 
     static AppSettings Settings => AppSettings.Current;
     static string SaveFolder => Settings.ImageFolderOrDefault;
@@ -37,6 +36,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
         _taskbarCreatedMsg = User32.RegisterWindowMessageW("TaskbarCreated");
         CreateHandle(Win.WS_EX_TOOLWINDOW, Win.WS_POPUP, 0, 0, 0, 0, "LunaCapture");
         _icon = AppIcon.Load(User32.GetSystemMetrics(49 /* SM_CXSMICON */));
+        (_captureShortcut, _historyShortcut) = CaptureHotkey.Normalize(Settings.CaptureShortcut, Settings.HistoryShortcut);
         AddTrayIcon();
 
         RegisterCaptureKey();
@@ -58,12 +58,8 @@ internal sealed unsafe partial class TrayApp : NativeWindow
                 User32.PostMessageW(Handle, Win.WM_CLOSE, 0, 0);
                 return 1;
             case Win.WM_HOTKEY:
-                if (wParam == HotkeyCapture) OnCaptureKey();
-                else if (wParam == HotkeyHistory) OpenHistory();
-                return 0;
-
-            case MsgHookPrintScreen: // 우선 사용 모드에서 PrtSc (wParam 1 = Shift+PrtSc)
-                if (wParam == 1) OpenHistory(); else OnCaptureKey();
+            case MsgHookHotkey:
+                DispatchHotkey(wParam, lParam);
                 return 0;
 
             case Win.WM_TIMER:
@@ -89,6 +85,8 @@ internal sealed unsafe partial class TrayApp : NativeWindow
                 return 0;
 
             case Win.WM_DESTROY:
+                _hotkeySettings?.Destroy();
+                _prompt?.Destroy();
                 try { _editor?.Close(); } catch (Exception ex) { Log.Error(ex); }
                 // Explicit Exit/uninstall must stay closed, even when a helper is waiting.
                 if (!_applyingUpdate) CancelUpdateHelper();
@@ -267,14 +265,15 @@ internal sealed unsafe partial class TrayApp : NativeWindow
         User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
         if (IsRecording)
         {
-            User32.AppendMenuW(menu, Win.MF_STRING, CmdRecord, "녹화 정지\tPrtSc");
+            User32.AppendMenuW(menu, Win.MF_STRING, CmdRecord, $"녹화 정지\t{_captureShortcut}");
         }
         else
         {
-            User32.AppendMenuW(menu, Win.MF_STRING, CmdRegion, "사진 캡처\tPrtSc");
-            User32.AppendMenuW(menu, Win.MF_STRING, CmdRecord, "녹화 (GIF · 동영상)\tPrtSc → Tab");
+            User32.AppendMenuW(menu, Win.MF_STRING, CmdRegion, $"사진 캡처\t{_captureShortcut}");
+            User32.AppendMenuW(menu, Win.MF_STRING, CmdRecord, $"녹화 (GIF · 동영상)\t{_captureShortcut} → Tab");
         }
-        User32.AppendMenuW(menu, Win.MF_STRING, CmdHistory, "캡처 기록\tShift+PrtSc");
+        User32.AppendMenuW(menu, Win.MF_STRING, CmdHistory, $"캡처 기록\t{_historyShortcut}");
+        User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenEditor, "편집 창 열기");
         User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
         User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenImageFolder, "이미지·GIF 폴더 열기");
         User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenVideoFolder, "동영상 폴더 열기");
@@ -300,6 +299,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
         User32.AppendMenuW(settings, Win.MF_STRING, CmdChangeVideoFolder, "동영상 저장 폴더 바꾸기…\t" + ShortPath(VideoFolder));
         CaptureFileNameMenu.AppendTo(settings);
         User32.AppendMenuW(settings, Win.MF_SEPARATOR, 0, null);
+        User32.AppendMenuW(settings, Win.MF_STRING, CmdShortcutSettings, "캡처 단축키 설정하기");
         User32.AppendMenuW(settings, Check(Settings.PrintScreenTakeover == true), CmdToggleTakeover, "PrtSc 키를 LunaCapture가 우선 사용");
         User32.AppendMenuW(settings, Check(StartupRegistration.IsEnabled), CmdToggleStartup, "Windows 시작 시 자동 실행");
         if (Installer.IsRunningInstalled)
@@ -343,6 +343,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
                 if (FolderPicker.Pick(Handle, "동영상을 저장할 폴더", VideoFolder) is { } vid) { Settings.VideoFolder = vid; AppSettings.Save(); }
                 break;
             case CmdHistory: OpenHistory(); break;
+            case CmdOpenEditor: OpenEditorFromTray(); break;
             case >= CmdHistoryMax and < CmdHistoryMax + 4:
                 Settings.HistoryMax = HistoryStore.MaxOptions[cmd - CmdHistoryMax];
                 AppSettings.Save();
@@ -359,6 +360,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
             case CmdToggleTakeover:
                 SetTakeover(Settings.PrintScreenTakeover != true);
                 break;
+            case CmdShortcutSettings: OpenHotkeySettings(); break;
             case CmdToggleStartup:
                 try { StartupRegistration.Set(!StartupRegistration.IsEnabled); }
                 catch (Exception ex) { Log.Error(ex); Notify("자동 실행 설정 실패", ex.Message, Win.NIIF_WARNING); }
@@ -391,7 +393,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
         nid.uFlags = Win.NIF_MESSAGE | Win.NIF_ICON | Win.NIF_TIP | Win.NIF_SHOWTIP;
         nid.uCallbackMessage = TrayCallback;
         nid.hIcon = _icon;
-        Copy($"LunaCapture {Installer.Version}  (PrtSc)", nid.szTip, 128);
+        Copy($"LunaCapture {Installer.Version}  ({_captureShortcut})", nid.szTip, 128);
         Shell32.Shell_NotifyIconW(Win.NIM_ADD, &nid);
 
         nid.uVersion = Win.NOTIFYICON_VERSION_4;

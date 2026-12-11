@@ -26,8 +26,12 @@ internal static class UpdateInstaller
             using var singleHelper = new Mutex(true, "LunaCapture.UpdateInstaller", out bool acquired);
             if (!acquired) return;
             using var parent = Process.GetProcessById(int.Parse(args[2]));
-            if (parent.StartTime.ToUniversalTime().Ticks != long.Parse(args[3]) || !string.Equals(parent.MainModule?.FileName, Installer.InstalledExe, StringComparison.OrdinalIgnoreCase))
+            string? parentPath = parent.MainModule?.FileName;
+            if (parent.StartTime.ToUniversalTime().Ticks != long.Parse(args[3]) ||
+                !IsUpdateParent(parentPath, Installer.InstalledExe, Environment.ProcessPath!))
                 throw new InvalidDataException("업데이트 대상 프로세스 오류");
+            if (!CanReplaceInstalled(Installer.InstalledVersion, version))
+                throw new InvalidDataException("설치본이 없거나 이미 같은 버전 이상입니다");
             File.WriteAllText(Path.Combine(dir, "version"), args[5]);
             File.WriteAllText(Path.Combine(dir, "ready"), "ready");
             // The tray process exits voluntarily only after all editing/recording windows are closed.
@@ -40,6 +44,8 @@ internal static class UpdateInstaller
             bool replaced = false;
             try
             {
+                if (!CanReplaceInstalled(Installer.InstalledVersion, version))
+                    throw new InvalidDataException("설치본 버전이 업데이트 준비 중 변경되었습니다");
                 File.Copy(source, next, true);
                 if (!UpdateService.HashMatches(File.ReadAllBytes(next), args[4])) throw new InvalidDataException("복사된 실행 파일 검증 실패");
                 ReplaceExecutable(next, target, backup);
@@ -69,6 +75,20 @@ internal static class UpdateInstaller
     }
 
     internal static void ReplaceExecutable(string next, string target, string backup) => File.Replace(next, target, backup, true);
+
+    internal static bool CanReplaceInstalled(Version? installed, Version offered) => installed != null && installed < offered;
+
+    internal static bool IsUpdateParent(string? parent, string installed, string helper)
+    {
+        if (parent == null) return false;
+        if (string.Equals(parent, installed, StringComparison.OrdinalIgnoreCase)) return true;
+
+        // A portable instance may request a manual update. The helper must be its exact copy.
+        using var parentFile = File.OpenRead(parent);
+        using var helperFile = File.OpenRead(helper);
+        return parentFile.Length == helperFile.Length &&
+            CryptographicOperations.FixedTimeEquals(SHA256.HashData(parentFile), SHA256.HashData(helperFile));
+    }
 
     public static void SignalHealthy(string[] args)
     {

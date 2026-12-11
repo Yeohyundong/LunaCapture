@@ -323,7 +323,7 @@ internal sealed unsafe class HistoryWindow : NativeWindow
         {
             g.FillRect(Bg, 0, 0, _cw, _ch);
             if (_entries.Count == 0)
-                g.CenterText("아직 기록이 없어요 · PrtSc로 캡처해 보세요", _body!, TextSub, 0, HeaderH, _cw, _ch - HeaderH);
+                g.CenterText($"아직 기록이 없어요 · {AppSettings.Current.CaptureShortcut}로 캡처해 보세요", _body!, TextSub, 0, HeaderH, _cw, _ch - HeaderH);
 
             // 셀 배경·글자 (미리보기 그림은 아래에서 GDI로)
             for (int i = 0; i < _entries.Count; i++)

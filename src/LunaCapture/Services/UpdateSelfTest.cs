@@ -65,6 +65,22 @@ internal static class UpdateSelfTest
         Check(UpdateService.HasApplyConsent(UpdateChoice.Apply, false), "explicit approval works with automatic updates disabled");
         Check(UpdateService.HasApplyConsent(UpdateChoice.Automatic, true) &&
             !UpdateService.HasApplyConsent(UpdateChoice.Automatic, false), "background checks honor the automatic update setting");
+        var older = new Version(1, 2, 15);
+        var newer = new Version(1, 2, 17);
+        Check(UpdateService.CheckBaseline(older, newer) == newer && UpdateService.CheckBaseline(newer, older) == newer,
+            "manual portable checks must account for both the running and installed versions");
+        Check(UpdateInstaller.CanReplaceInstalled(older, newer) &&
+            !UpdateInstaller.CanReplaceInstalled(newer, older) &&
+            !UpdateInstaller.CanReplaceInstalled(newer, newer) &&
+            !UpdateInstaller.CanReplaceInstalled(null, newer), "update must not overwrite a newer installation or create one");
+        string portable = Path.Combine(dir, "portable.exe");
+        string helper = Path.Combine(dir, "helper.exe");
+        string installed = Path.Combine(dir, "installed.exe");
+        File.WriteAllText(portable, "portable app");
+        File.Copy(portable, helper);
+        Check(UpdateInstaller.IsUpdateParent(portable, installed, helper), "portable copy must be able to hand off a manual update");
+        File.WriteAllText(portable, "different EXE");
+        Check(!UpdateInstaller.IsUpdateParent(portable, installed, helper), "helper must match the parent executable");
         string target = Path.Combine(dir, "target.exe"), next = Path.Combine(dir, "next.exe"), backup = Path.Combine(dir, "backup.exe");
         File.WriteAllText(target, "old"); File.WriteAllText(next, "new");
         UpdateInstaller.ReplaceExecutable(next, target, backup);

@@ -1,0 +1,118 @@
+using LunaCapture.Interop;
+using LunaCapture.Services;
+
+namespace LunaCapture.Editor;
+
+internal sealed class HotkeySettingsWindow : ValuePanel
+{
+    readonly Func<CaptureHotkey, CaptureHotkey, bool, string?> _save;
+    CaptureHotkey _capture, _history;
+    bool _preferPrintScreen;
+    int _listening;
+    string? _error;
+
+    public HotkeySettingsWindow(nint owner, CaptureHotkey capture, CaptureHotkey history, bool preferPrintScreen,
+        Func<CaptureHotkey, CaptureHotkey, bool, string?> save, Action closed)
+        : base(owner, 570, 318, closed)
+    {
+        _capture = capture;
+        _history = history;
+        _preferPrintScreen = preferPrintScreen;
+        _save = save;
+        Show();
+    }
+
+    protected override void Render(Gfx g)
+    {
+        Label(g, "캡처 단축키", 20, 18, 20);
+        Button(g, "close", "×", 510, 14, 40, Destroy);
+        DrawRow(g, 1, "화면 캡처 / 녹화 정지", _capture, 75);
+        DrawRow(g, 2, "캡처 기록 열기", _history, 120);
+        Label(g, _listening != 0 ? "키 조합을 누르세요. Esc로 입력을 취소할 수 있어요." :
+            "버튼을 클릭한 뒤 사용할 키 조합을 눌러 주세요.", 20, 165, 12, TextSub);
+        Button(g, "prefer", (_preferPrintScreen ? "☑" : "☐") + "  충돌 시 PrtSc 우선 사용", 20, 190, 245, TogglePrintScreen);
+        if (_capture.IsWindowsSnip || _history.IsWindowsSnip)
+            Label(g, "LunaCapture 실행 중에는 Win+Shift+S를 LunaCapture가 사용해요.", 20, 228, 12, TextSub);
+        else
+            Label(g, "예: Win+Shift+S, Ctrl+Alt+S, F8", 20, 228, 12, TextSub);
+        if (_error != null) Label(g, _error, 20, 250, 12, 0xFFFF9696);
+        Button(g, "reset", "기본값 복원", 20, 278, 112, Reset);
+        Button(g, "cancel", "취소", 376, 278, 76, Destroy);
+        Button(g, "save", "저장", 462, 278, 88, Apply, primary: true);
+    }
+
+    void DrawRow(Gfx g, int slot, string label, CaptureHotkey key, int y)
+    {
+        Label(g, label, 20, y + 6, 14);
+        Button(g, $"key-{slot}", _listening == slot ? "키 조합 입력 중…" : key.ToString(),
+            235, y, 315, () => Listen(slot), primary: _listening == slot);
+    }
+
+    void Listen(int slot)
+    {
+        _error = null;
+        if (PrintScreenHook.BeginInput(Handle))
+        {
+            _listening = slot;
+            User32.ForceForeground(Handle);
+        }
+        else _error = "키 입력을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.";
+        Invalidate();
+    }
+
+    void StopListening()
+    {
+        _listening = 0;
+        PrintScreenHook.EndInput(Handle);
+    }
+
+    void TogglePrintScreen()
+    {
+        StopListening();
+        _error = null;
+        _preferPrintScreen = !_preferPrintScreen;
+        Invalidate();
+    }
+
+    void Reset()
+    {
+        StopListening();
+        _error = null;
+        _capture = CaptureHotkey.DefaultCapture;
+        _history = CaptureHotkey.DefaultHistory;
+        Invalidate();
+    }
+
+    void Apply()
+    {
+        StopListening();
+        _error = _save(_capture, _history, _preferPrintScreen);
+        if (_error == null) Destroy();
+        else Invalidate();
+    }
+
+    protected override nint WndProc(uint msg, nint wParam, nint lParam)
+    {
+        if (msg == PrintScreenHook.InputMessage && _listening != 0)
+        {
+            if (User32.GetForegroundWindow() != Handle) return 0;
+            var key = new CaptureHotkey((uint)wParam, (uint)lParam);
+            if (key.Key == Win.VK_ESCAPE) StopListening();
+            else if (!key.IsValid)
+            {
+                _error = "Ctrl·Alt·Win 조합이나 PrtSc·기능 키(F12 제외)를 사용해 주세요.";
+            }
+            else
+            {
+                if (_listening == 1) _capture = key;
+                else _history = key;
+                _error = _capture == _history ? "캡처와 기록의 단축키를 다르게 지정해 주세요." : null;
+                StopListening();
+            }
+            Invalidate();
+            return 0;
+        }
+        if (msg == Win.WM_DESTROY) StopListening();
+        return base.WndProc(msg, wParam, lParam);
+    }
+}

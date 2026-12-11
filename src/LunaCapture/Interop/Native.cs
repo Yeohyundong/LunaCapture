@@ -131,7 +131,7 @@ internal static class Win
     public const int GWL_EXSTYLE = -20;
     public const uint GW_HWNDNEXT = 2;
 
-    public const int SW_SHOW = 5;
+    public const int SW_SHOW = 5, SW_RESTORE = 9;
     public const int SM_XVIRTUALSCREEN = 76, SM_YVIRTUALSCREEN = 77, SM_CXVIRTUALSCREEN = 78, SM_CYVIRTUALSCREEN = 79;
     public const int IDC_ARROW = 32512, IDC_CROSS = 32515, IDI_APPLICATION = 32512;
 
@@ -350,9 +350,10 @@ internal unsafe struct OPENFILENAMEW
 
 internal static unsafe partial class Comdlg32
 {
-    public const uint OFN_OVERWRITEPROMPT = 0x2, OFN_NOCHANGEDIR = 0x8, OFN_PATHMUSTEXIST = 0x800;
+    public const uint OFN_OVERWRITEPROMPT = 0x2, OFN_NOCHANGEDIR = 0x8, OFN_PATHMUSTEXIST = 0x800, OFN_FILEMUSTEXIST = 0x1000;
 
     [LibraryImport("comdlg32.dll")] public static partial int GetSaveFileNameW(OPENFILENAMEW* ofn);
+    [LibraryImport("comdlg32.dll")] public static partial int GetOpenFileNameW(OPENFILENAMEW* ofn);
 }
 
 internal static unsafe partial class Imm32

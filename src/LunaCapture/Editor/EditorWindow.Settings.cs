@@ -4,7 +4,7 @@ using LunaCapture.Services;
 
 namespace LunaCapture.Editor;
 
-internal enum EditorSettingAction { CheckUpdates, ToggleAutoUpdate, Feedback }
+internal enum EditorSettingAction { CheckUpdates, ToggleAutoUpdate, Feedback, ShortcutSettings }
 
 internal sealed unsafe partial class EditorWindow
 {
@@ -23,6 +23,7 @@ internal sealed unsafe partial class EditorWindow
             User32.AppendMenuW(menu, Check(settings.OpenGifTrim), 2, "GIF 녹화 후 자르기 창 열기");
             User32.AppendMenuW(menu, Win.MF_STRING, 3, "이미지·GIF 저장 폴더 변경…");
             CaptureFileNameMenu.AppendTo(menu);
+            if (_settingAction != null) User32.AppendMenuW(menu, Win.MF_STRING, 8, "캡처 단축키 설정하기");
             User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
             User32.AppendMenuW(menu, Check(settings.AutoUpdate), 4, "자동 업데이트 (작업 종료 후 적용)");
             User32.AppendMenuW(menu, Win.MF_STRING, 5, "업데이트 확인");
@@ -57,6 +58,7 @@ internal sealed unsafe partial class EditorWindow
                 case 7:
                     if (_options == null) _options = new UpdateNotesWindow(Handle, null, () => _options = null);
                     break;
+                case 8: _settingAction?.Invoke(EditorSettingAction.ShortcutSettings); break;
             }
         }
         finally { User32.DestroyMenu(menu); }

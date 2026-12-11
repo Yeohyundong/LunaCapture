@@ -4,15 +4,11 @@ using LunaCapture.Interop;
 
 namespace LunaCapture.Services;
 
-/// <summary>
-/// 다른 프로그램이 PrtSc를 차지하고 있을 때, 사용자가 허락하면 LunaCapture가 먼저 받는 장치("우선 사용").
-/// 저수준 키보드 훅으로 "PrtSc 단독 입력"만 확인하고 나머지 키는 보지도 저장하지도 않고 그대로 통과시킨다.
-/// Alt/Ctrl/Shift/Win 과 함께 누른 PrtSc(윈도우 기본 기능)는 건드리지 않는다.
-/// </summary>
+/// <summary>명시적으로 지정한 Windows 캡처 조합·우선 사용 PrtSc와 전경 설정창의 입력만 처리한다.</summary>
 internal static unsafe partial class PrintScreenHook
 {
     const int WH_KEYBOARD_LL = 13;
-    const uint VK_SNAPSHOT = 0x2C;
+    public const uint InputMessage = Win.WM_APP + 18;
     const uint WM_KEYDOWN = 0x100, WM_KEYUP = 0x101, WM_SYSKEYDOWN = 0x104, WM_SYSKEYUP = 0x105;
 
     [StructLayout(LayoutKind.Sequential)]
@@ -29,20 +25,46 @@ internal static unsafe partial class PrintScreenHook
     [LibraryImport("user32.dll")] private static partial short GetAsyncKeyState(int vk);
 
     static nint s_hook, s_target;
+    static nint s_inputWindow;
     static uint s_message;
-    static bool s_down, s_fired;
+    static CaptureHotkey? s_capture, s_history;
+    static readonly bool[] Consumed = new bool[256];
 
-    public static bool IsActive => s_hook != 0;
-
-    /// <summary>PrtSc가 눌리면 target 창에 message를 보낸다.</summary>
-    public static bool Install(nint target, uint message)
+    static bool EnsureInstalled()
     {
         if (s_hook != 0) return true;
-        s_target = target;
-        s_message = message;
         s_hook = SetWindowsHookExW(WH_KEYBOARD_LL, &Proc, Kernel32.GetModuleHandleW(0), 0);
         if (s_hook == 0) Log.Info($"키보드 훅 설치 실패: {Marshal.GetLastPInvokeError()}");
         return s_hook != 0;
+    }
+
+    public static bool Configure(nint target, uint message, CaptureHotkey? capture, CaptureHotkey? history)
+    {
+        if ((capture.HasValue || history.HasValue) && !EnsureInstalled()) return false;
+        s_target = target;
+        s_message = message;
+        s_capture = capture;
+        s_history = history;
+        ReleaseIfIdle();
+        return true;
+    }
+
+    public static bool BeginInput(nint window)
+    {
+        if (!EnsureInstalled()) return false;
+        s_inputWindow = window;
+        return true;
+    }
+
+    public static void EndInput(nint window)
+    {
+        if (s_inputWindow == window) s_inputWindow = 0;
+        ReleaseIfIdle();
+    }
+
+    static void ReleaseIfIdle()
+    {
+        if (s_inputWindow == 0 && !s_capture.HasValue && !s_history.HasValue && !Consumed.Contains(true)) Uninstall();
     }
 
     public static void Uninstall()
@@ -50,34 +72,49 @@ internal static unsafe partial class PrintScreenHook
         if (s_hook == 0) return;
         UnhookWindowsHookEx(s_hook);
         s_hook = 0;
+        s_inputWindow = 0;
+        s_capture = s_history = null;
+        Array.Clear(Consumed);
     }
 
-    // Ctrl·Alt·Win과 함께 누른 PrtSc는 윈도우 기본 기능이라 건드리지 않는다. Shift+PrtSc는 LunaCapture 캡처 기록.
-    static bool ModifierHeld() =>
-        GetAsyncKeyState(0x11) < 0 || GetAsyncKeyState(0x12) < 0 ||  // Ctrl, Alt
-        GetAsyncKeyState(0x5B) < 0 || GetAsyncKeyState(0x5C) < 0;     // Win
+    static uint Modifiers() =>
+        (GetAsyncKeyState(0x11) < 0 ? CaptureHotkey.Control : 0) |
+        (GetAsyncKeyState(0x12) < 0 ? CaptureHotkey.Alt : 0) |
+        (GetAsyncKeyState(0x10) < 0 ? CaptureHotkey.Shift : 0) |
+        (GetAsyncKeyState(0x5B) < 0 || GetAsyncKeyState(0x5C) < 0 ? CaptureHotkey.Windows : 0);
 
-    static nint Which() => GetAsyncKeyState(0x10) < 0 ? 1 : 0; // 1 = Shift (기록 열기)
-
-    /// <summary>모든 키 입력마다 불리므로 최대한 짧게: PrtSc가 아니면 바로 통과.</summary>
     [UnmanagedCallersOnly]
     static nint Proc(int code, nint wParam, nint lParam)
     {
-        if (code >= 0 && ((KBDLLHOOKSTRUCT*)lParam)->vkCode == VK_SNAPSHOT && !ModifierHeld())
+        if (code >= 0)
         {
-            uint msg = (uint)wParam;
-            if (msg is WM_KEYDOWN or WM_SYSKEYDOWN)
+            uint key = ((KBDLLHOOKSTRUCT*)lParam)->vkCode;
+            bool down = (uint)wParam is WM_KEYDOWN or WM_SYSKEYDOWN;
+            bool up = (uint)wParam is WM_KEYUP or WM_SYSKEYUP;
+            if (key >= Consumed.Length || (!up && !down)) return CallNextHookEx(0, code, wParam, lParam);
+            if (Consumed[key])
             {
-                if (!s_down) { s_down = true; s_fired = true; User32.PostMessageW(s_target, s_message, Which(), 0); }
-                return 1; // 삼킴 → 다른 프로그램은 못 받음
-            }
-            if (msg is WM_KEYUP or WM_SYSKEYUP)
-            {
-                // 어떤 환경에서는 PrtSc가 '뗄 때'만 들어온다.
-                if (!s_fired) User32.PostMessageW(s_target, s_message, Which(), 0);
-                s_down = false;
-                s_fired = false;
+                if (up) { Consumed[key] = false; ReleaseIfIdle(); }
                 return 1;
+            }
+            bool recording = s_inputWindow != 0 && User32.GetForegroundWindow() == s_inputWindow;
+            if (recording && key is not (0x10 or 0x11 or 0x12 or 0x5B or 0x5C or >= 0xA0 and <= 0xA5)
+                && (down || key == CaptureHotkey.PrintScreen))
+            {
+                Consumed[key] = down;
+                User32.PostMessageW(s_inputWindow, InputMessage, (nint)key, (nint)Modifiers());
+                return 1;
+            }
+            if ((s_capture?.Key == key || s_history?.Key == key) && (down || key == CaptureHotkey.PrintScreen))
+            {
+                var hotkey = new CaptureHotkey(key, Modifiers());
+                int command = s_capture == hotkey ? 1 : s_history == hotkey ? 2 : 0;
+                if (command != 0)
+                {
+                    Consumed[key] = down;
+                    User32.PostMessageW(s_target, s_message, command, (nint)(hotkey.Modifiers | (hotkey.Key << 16)));
+                    return 1;
+                }
             }
         }
         return CallNextHookEx(0, code, wParam, lParam);

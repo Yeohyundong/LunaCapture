@@ -203,6 +203,17 @@ unsafe
         LunaCapture.Editor.ObjectTransferSelfTest.Run(orig, items);
         LunaCapture.Editor.ObjectScaleSelfTest.Run(orig, items);
         LunaCapture.Editor.MaskSelfTest.Run();
+        var scrollArea = new RECT(100, 77, 328, 777);
+        const int contentHeight = 24000;
+        var topScroll = LunaCapture.Editor.HistoryPanel.GetScrollbar(scrollArea, 36, contentHeight, 0, 1)!.Value;
+        var bottomScroll = LunaCapture.Editor.HistoryPanel.GetScrollbar(scrollArea, 36, contentHeight, contentHeight, 1)!.Value;
+        if (topScroll.Thumb.Height < 44 || topScroll.Thumb.Top != topScroll.Track.Top ||
+            bottomScroll.Thumb.Bottom != bottomScroll.Track.Bottom ||
+            topScroll.ScrollAt(topScroll.Track.Top - 50) != 0 ||
+            topScroll.ScrollAt(topScroll.Track.Bottom + 50) != contentHeight - scrollArea.Height ||
+            LunaCapture.Editor.HistoryPanel.GetScrollbar(scrollArea, 36, 200, 0, 1).HasValue)
+            throw new Exception("기록 스크롤바 범위 또는 최소 손잡이 크기가 잘못됐어요.");
+        log.AppendLine("기록 스크롤바 손잡이 최소 크기 · 처음/끝 이동 · 짧은 목록 통과");
         log.AppendLine("영역 블러 · 복수 예외 · 기록 복원 · 범위 전환 · 네온 강조선 밝기와 퍼짐 검증 통과");
         log.AppendLine("멀티 선택 4개 모서리 · 글자·선·번호·말풍선 확대 · 복사·저장 모양 유지 통과");
         log.AppendLine("객체 복사 · 개별 편집 · 겹침 순서 · 반복 붙여넣기 · 상대 위치·크기 유지 통과");
@@ -357,8 +368,23 @@ unsafe
             LunaCapture.Services.AppSettings.Current.NumberCorner = 3;
             LunaCapture.Services.AppSettings.Current.NumberQuadrant = 1;
             LunaCapture.Services.AppSettings.Current.NumberFontSize = 28;
+            var captureShortcut = new LunaCapture.Services.CaptureHotkey('S',
+                LunaCapture.Services.CaptureHotkey.Windows | LunaCapture.Services.CaptureHotkey.Shift);
+            var historyShortcut = new LunaCapture.Services.CaptureHotkey(0x77, 0); // F8
+            var duplicate = LunaCapture.Services.CaptureHotkey.Normalize(captureShortcut, captureShortcut);
+            if (!captureShortcut.IsWindowsSnip || captureShortcut.ToString() != "Win+Shift+S" ||
+                !historyShortcut.IsValid || new LunaCapture.Services.CaptureHotkey('S', 0).IsValid ||
+                new LunaCapture.Services.CaptureHotkey(0x7B, 0).IsValid ||
+                duplicate.Capture != captureShortcut || duplicate.History != LunaCapture.Services.CaptureHotkey.DefaultHistory)
+                throw new Exception("캡처 단축키 검사 실패");
+            LunaCapture.Services.AppSettings.Current.CaptureShortcut = captureShortcut;
+            LunaCapture.Services.AppSettings.Current.HistoryShortcut = historyShortcut;
             LunaCapture.Services.AppSettings.Save();
             LunaCapture.Services.AppSettings.Load();
+            if (LunaCapture.Services.AppSettings.Current.CaptureShortcut != captureShortcut ||
+                LunaCapture.Services.AppSettings.Current.HistoryShortcut != historyShortcut)
+                throw new Exception("캡처·기록 단축키 저장/복원 실패");
+            log.AppendLine("캡처·기록 단축키 구분 · Win+Shift+S · 중복 방지 · 설정 저장/복원 통과");
             if (LunaCapture.Capture.CaptureFileName.Create(null, captureTime, "png") != "20261113_143052_123_Luna.png")
                 throw new Exception("파일 이름 설정 복원 또는 전체 화면 이름 오류");
             log.AppendLine("저장 파일 이름 3종 · 설정 복원 · 전체 화면 기본 이름 통과");

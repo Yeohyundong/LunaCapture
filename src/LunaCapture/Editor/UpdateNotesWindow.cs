@@ -40,7 +40,10 @@ internal sealed class UpdateNotesWindow : ValuePanel
         Label(g, _subtitle, 20, 62, 14);
         if (Update != null && _apply != null)
         {
-            Label(g, "편집·녹화 작업이 열려 있으면 작업을 마친 뒤 자동으로 다시 시작해요.", 20, 486, 12);
+            string hint = Installer.IsRunningInstalled
+                ? "편집·녹화 작업이 열려 있으면 작업을 마친 뒤 자동으로 다시 시작해요."
+                : "열린 작업을 마치면 설치본을 업데이트하고 자동으로 다시 시작해요.";
+            Label(g, hint, 20, 486, 12);
             Button(g, "later", "나중에", 364, 520, 94, Destroy);
             Button(g, "apply", "업데이트하고 다시 시작", 468, 520, 192, ApplyAndClose, primary: true);
         }

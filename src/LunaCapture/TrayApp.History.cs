@@ -10,6 +10,27 @@ internal sealed partial class TrayApp
 {
     HistoryWindow? _history;
 
+    void OpenEditorFromTray()
+    {
+        if (_editor != null) { _editor.BringToFront(); return; }
+
+        foreach (var entry in HistoryStore.LoadAll().Where(e => e.Kind == "image"))
+        {
+            var doc = OpenEntryAsDocument(entry);
+            if (doc == null) continue;
+            OpenEditor(doc, "최근 캡처를 열었어요");
+            return;
+        }
+
+        if (FileDialog.OpenImage(Handle) is not { } path) return;
+        if (GdiPlus.LoadImage(path) is not { } image)
+        {
+            Notify("이미지를 열 수 없어요", "PNG, JPG 또는 BMP 파일을 선택해 주세요.", Win.NIIF_WARNING);
+            return;
+        }
+        OpenEditor(MakeDocument(image, [], savedPath: null, historyId: null), "이미지를 열었어요 · 편집 결과는 새 파일로 저장돼요");
+    }
+
     void OpenHistory()
     {
         if (_history != null) { _history.BringToFront(); return; }

@@ -18,7 +18,8 @@ internal static class UpdateService
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(5) };
     public static string CacheRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LunaCapture", "Updates");
 
-    public static Task<UpdateResult> CheckAsync() => CheckAsync(Version.Parse(Installer.Version));
+    internal static Version CheckBaseline(Version running, Version? installed) =>
+        installed != null && installed > running ? installed : running;
 
     internal static async Task<UpdateResult> CheckAsync(Version current, string? testCache = null)
     {

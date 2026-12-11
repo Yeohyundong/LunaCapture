@@ -16,6 +16,8 @@ internal sealed class AppSettings
     public bool ShowCursor { get; set; } = true;
     /// <summary>다른 프로그램이 PrtSc를 쓰고 있을 때 LunaCapture가 우선 사용할지. null = 아직 안 물어봄.</summary>
     public bool? PrintScreenTakeover { get; set; }
+    public CaptureHotkey CaptureShortcut { get; set; } = CaptureHotkey.DefaultCapture;
+    public CaptureHotkey HistoryShortcut { get; set; } = CaptureHotkey.DefaultHistory;
     public string? ImageFolder { get; set; }
     public string? VideoFolder { get; set; }
     public CaptureNameStyle FileNameStyle { get; set; } = CaptureNameStyle.AppFirst;

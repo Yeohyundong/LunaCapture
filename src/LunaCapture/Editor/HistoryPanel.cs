@@ -19,10 +19,13 @@ internal sealed unsafe class HistoryPanel : IDisposable
     RECT _area;
     float _s = 1f;
     int _scroll, _contentH, _hover = -1, _deleteHover = -1;
+    int? _thumbGrabOffset;
+    bool _scrollHover;
     GdiFont? _title, _small, _badge;
 
     public string? CurrentId;
-    public static int BaseWidth => 210;
+    public static int BaseWidth => 228;
+    public bool IsScrolling => _thumbGrabOffset.HasValue;
 
     public void SetScale(float scale)
     {
@@ -35,6 +38,7 @@ internal sealed unsafe class HistoryPanel : IDisposable
 
     int Px(float v) => (int)MathF.Round(v * _s);
     int HeaderH => Px(36);
+    int ScrollLimit => Math.Max(0, _contentH - _area.Height);
 
     public void Load()
     {
@@ -75,7 +79,7 @@ internal sealed unsafe class HistoryPanel : IDisposable
     void Relayout()
     {
         _cells.Clear();
-        int pad = Px(10), w = Math.Max(1, _area.Width - pad * 2);
+        int pad = Px(10), w = Math.Max(1, _area.Width - pad * 2 - Px(18));
         int y = HeaderH + Px(4);
         foreach (var e in _entries)
         {
@@ -95,9 +99,55 @@ internal sealed unsafe class HistoryPanel : IDisposable
 
     public void Scroll(int dy)
     {
-        int max = Math.Max(0, _contentH - _area.Height);
-        _scroll = Math.Clamp(_scroll + dy, 0, max);
+        _scroll = Math.Clamp(_scroll + dy, 0, ScrollLimit);
     }
+
+    internal readonly record struct Scrollbar(RECT Track, RECT Thumb, int Limit)
+    {
+        public int ScrollAt(int thumbTop) =>
+            (int)Math.Round(Math.Clamp((thumbTop - Track.Top) / (double)(Track.Height - Thumb.Height), 0, 1) * Limit);
+    }
+
+    internal static Scrollbar? GetScrollbar(RECT area, int header, int content, int scroll, float scale)
+    {
+        int limit = content - area.Height;
+        int view = area.Height - header;
+        int padding = (int)MathF.Round(8 * scale);
+        int right = area.Right - (int)MathF.Round(5 * scale);
+        var track = new RECT(right - (int)MathF.Round(16 * scale), area.Top + header + padding, right, area.Bottom - padding);
+        if (limit <= 0 || track.Height <= 1) return null;
+        int minThumb = Math.Min(track.Height - 1, (int)MathF.Round(44 * scale));
+        int height = Math.Clamp((int)Math.Round(track.Height * (double)view / (view + limit)), minThumb, track.Height - 1);
+        int top = track.Top + (int)Math.Round((track.Height - height) * (double)Math.Clamp(scroll, 0, limit) / limit);
+        return new(track, new RECT(track.Left, top, track.Right, top + height), limit);
+    }
+
+    Scrollbar? ScrollbarLayout => GetScrollbar(_area, HeaderH, _contentH, _scroll, _s);
+
+    bool HitScrollbar(Scrollbar bar, int x, int y) =>
+        x >= bar.Track.Left - Px(3) && x < _area.Right && y >= bar.Track.Top && y < bar.Track.Bottom;
+
+    public bool HitScrollbar(int x, int y) => ScrollbarLayout is { } bar && HitScrollbar(bar, x, y);
+
+    public bool UseScrollbar(int x, int y)
+    {
+        if (ScrollbarLayout is not { } bar || !HitScrollbar(bar, x, y)) return false;
+        if (y >= bar.Thumb.Top && y < bar.Thumb.Bottom) _thumbGrabOffset = y - bar.Thumb.Top;
+        else
+        {
+            int page = Math.Max(1, _area.Height - HeaderH - Px(24));
+            Scroll(y < bar.Thumb.Top ? -page : page);
+        }
+        return true;
+    }
+
+    public void DragScrollbar(int y)
+    {
+        if (_thumbGrabOffset is { } offset && ScrollbarLayout is { } bar)
+            _scroll = bar.ScrollAt(y - offset);
+    }
+
+    public void EndScrolling() => _thumbGrabOffset = null;
 
     RECT ScreenCell(int i)
     {
@@ -130,9 +180,11 @@ internal sealed unsafe class HistoryPanel : IDisposable
     {
         int h = Hit(x, y);
         int d = HitDelete(x, y);
-        if (h == _hover && d == _deleteHover) return false;
+        bool scrollHover = HitScrollbar(x, y);
+        if (h == _hover && d == _deleteHover && scrollHover == _scrollHover) return false;
         _hover = h;
         _deleteHover = d;
+        _scrollHover = scrollHover;
         return true;
     }
 
@@ -220,12 +272,11 @@ internal sealed unsafe class HistoryPanel : IDisposable
             g.Text("캡처 기록", _title!, TextMain, a.Left + Px(12), a.Top + (HeaderH - g.LineHeight(_title!)) / 2);
             string count = $"{_entries.Count}";
             g.Text(count, _small!, TextSub, a.Right - Px(12) - g.MeasureWidth(count, _small!), a.Top + (HeaderH - g.LineHeight(_small!)) / 2);
-            if (_contentH > a.Height)
+            if (ScrollbarLayout is { } bar)
             {
-                int view = a.Height;
-                float barH = MathF.Max(Px(24), view * view / (float)_contentH);
-                float barY = a.Top + (view - barH) * _scroll / (float)Math.Max(1, _contentH - view);
-                g.FillRoundRect(0x55FFFFFF, a.Right - Px(5), barY, Px(3), barH, Px(1.5f));
+                g.FillRoundRect(0xFF34343F, bar.Track.Left, bar.Track.Top, bar.Track.Width, bar.Track.Height, Px(8));
+                uint color = IsScrolling ? Accent : _scrollHover ? 0xFFAAA8C1 : 0xFF858398;
+                g.FillRoundRect(color, bar.Thumb.Left + Px(2), bar.Thumb.Top, bar.Thumb.Width - Px(4), bar.Thumb.Height, Px(6));
             }
         }
 

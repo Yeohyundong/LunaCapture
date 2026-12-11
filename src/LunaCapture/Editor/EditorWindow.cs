@@ -167,11 +167,23 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         fixed (char* t = title) SetWindowTextW(Handle, t);
     }
 
+    internal void BringToFront()
+    {
+        if (User32.IsIconic(Handle) != 0) User32.ShowWindow(Handle, Win.SW_RESTORE);
+        User32.ForceForeground(Handle);
+    }
+
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     static extern int SetWindowTextW(nint hwnd, char* text);
 
     void OnPanelClick(int x, int y)
     {
+        if (_panel!.UseScrollbar(x, y))
+        {
+            if (_panel.IsScrolling) User32.SetCapture(Handle);
+            Invalidate();
+            return;
+        }
         int deleteIndex = _panel!.HitDelete(x, y);
         if (deleteIndex >= 0)
         {
@@ -195,6 +207,14 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         var doc = _openEntry!(e);
         if (doc == null) { ShowStatus("이 캡처의 원본을 찾을 수 없어요"); return; }
         SwitchTo(doc);
+    }
+
+    void EndHistoryScroll(bool releaseCapture = true)
+    {
+        if (_panel?.IsScrolling != true) return;
+        _panel.EndScrolling();
+        if (releaseCapture) User32.ReleaseCapture();
+        Invalidate();
     }
 
     void PlaceWindow(RECT work)
@@ -259,7 +279,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             {
                 var wp = new POINT { X = Win.LoWord(lParam), Y = Win.HiWord(lParam) };
                 User32.ScreenToClient(Handle, &wp);
-                if (PanelShown && _panel!.Contains(wp.X, wp.Y))
+                if (PanelShown && !_panel!.IsScrolling && _panel.Contains(wp.X, wp.Y))
                 {
                     _panel.Scroll(-Win.HiWord(wParam) * (int)(90 * _scale) / 120);
                     Invalidate();
@@ -276,7 +296,12 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 return 0;
 
             case Win.WM_LBUTTONUP:
-                if (_maskStrengthDraft.HasValue)
+                if (_panel?.IsScrolling == true)
+                {
+                    _panel.DragScrollbar(Win.HiWord(lParam));
+                    EndHistoryScroll();
+                }
+                else if (_maskStrengthDraft.HasValue)
                 {
                     TrackMaskStrength(Win.LoWord(lParam));
                     EndMaskStrength(apply: true);
@@ -284,6 +309,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 else OnMouseUp();
                 return 0;
             case 0x0215: // WM_CAPTURECHANGED
+                EndHistoryScroll(releaseCapture: false);
                 EndMaskStrength(apply: false, releaseCapture: false);
                 if (_dragging && _mode == DragMode.ObjectResize)
                 {
@@ -348,6 +374,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
     void OnMouseMove(int x, int y)
     {
+        if (_panel?.IsScrolling == true) { _panel.DragScrollbar(y); Invalidate(); return; }
         if (_maskStrengthDraft.HasValue) { TrackMaskStrength(x); return; }
         if (PanelShown && !_dragging && _panel!.SetHover(x, y)) Invalidate();
         int hover = y < _toolbar.Height && !_dragging ? _toolbar.HitTest(x, y) : -1;
@@ -560,7 +587,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         int id;
         if (pt.Y < _toolbar.Height)
             id = _toolbar.HitTest(pt.X, pt.Y) >= 0 ? Win.IDC_HAND : Win.IDC_ARROW;
-        else if (HitStrip(pt.X, pt.Y) >= 0 || (PanelShown && _panel!.Hit(pt.X, pt.Y) >= 0))
+        else if (_panel?.IsScrolling == true || HitStrip(pt.X, pt.Y) >= 0 ||
+            (PanelShown && (_panel!.Hit(pt.X, pt.Y) >= 0 || _panel.HitScrollbar(pt.X, pt.Y))))
             id = Win.IDC_HAND;
         else if (PanelShown && _panel!.Contains(pt.X, pt.Y))
             id = Win.IDC_ARROW;
@@ -639,6 +667,11 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
     void OnKeyDown(int vk)
     {
+        if (_panel?.IsScrolling == true)
+        {
+            if (vk == Win.VK_ESCAPE) EndHistoryScroll();
+            return;
+        }
         if (_maskStrengthDraft.HasValue)
         {
             if (vk == Win.VK_ESCAPE) EndMaskStrength(apply: false);
@@ -1767,6 +1800,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         if (_closing) return;
         if (!FinishNumberEdit(true)) FinishNumberEdit(false);
         _closing = true;
+        EndHistoryScroll();
         EndMaskStrength(apply: false);
         _options?.Destroy();
         SaveWindowPlacement();

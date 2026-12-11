@@ -30,9 +30,12 @@ internal sealed unsafe partial class TrayApp
 
     void BeginUpdateCheck(bool manual)
     {
-        if (!Installer.IsRunningInstalled)
+        bool runningInstalled = Installer.IsRunningInstalled;
+        if (!runningInstalled && !manual) return;
+        var installedVersion = runningInstalled ? null : Installer.InstalledVersion;
+        if (!runningInstalled && installedVersion == null)
         {
-            if (manual) Notify("설치 후 자동 업데이트를 사용할 수 있어요", "설치된 앱은 실행 시와 하루 한 번 업데이트를 확인해요.", Win.NIIF_INFO);
+            Notify("업데이트할 설치본이 없어요", "LunaCapture를 한 번 설치하면 앱에서 바로 업데이트할 수 있어요.", Win.NIIF_INFO);
             return;
         }
         if (_updateHelper != null || _applyingUpdate)
@@ -51,7 +54,12 @@ internal sealed unsafe partial class TrayApp
             _manualCheck = true;
             if (checking) Notify("업데이트 확인 중", "잠시만 기다려 주세요.", Win.NIIF_INFO);
         }
-        if (!checking) _updateCheck = Task.Run(UpdateService.CheckAsync);
+        if (!checking)
+        {
+            var current = Version.Parse(Installer.Version);
+            var baseline = UpdateService.CheckBaseline(current, installedVersion);
+            _updateCheck = Task.Run(() => UpdateService.CheckAsync(baseline));
+        }
         RefreshUpdateTimer();
     }
 
@@ -91,13 +99,13 @@ internal sealed unsafe partial class TrayApp
         {
             UpdateApplyFailed();
         }
-        if (!Installer.IsRunningInstalled) return;
         if (_pendingUpdate == null)
         {
-            if (Settings.AutoUpdate && DateTimeOffset.UtcNow >= _nextUpdateCheck) BeginUpdateCheck(false);
+            if (Installer.IsRunningInstalled && Settings.AutoUpdate && DateTimeOffset.UtcNow >= _nextUpdateCheck)
+                BeginUpdateCheck(false);
             return;
         }
-        if (!UpdateService.HasApplyConsent(_updateChoice, Settings.AutoUpdate)) return;
+        if (!UpdateService.HasApplyConsent(_updateChoice, Installer.IsRunningInstalled && Settings.AutoUpdate)) return;
         // Every application-owned window (including GIF trim/palettes/dialogs) blocks replacement.
         if (!CanRestartForUpdate()) return;
         if (_updateHelper == null)
@@ -200,6 +208,7 @@ internal sealed unsafe partial class TrayApp
             case Editor.EditorSettingAction.CheckUpdates: BeginUpdateCheck(true); break;
             case Editor.EditorSettingAction.ToggleAutoUpdate: ToggleAutoUpdate(); break;
             case Editor.EditorSettingAction.Feedback: OpenFeedback(); break;
+            case Editor.EditorSettingAction.ShortcutSettings: OpenHotkeySettings(); break;
         }
     }
 }
