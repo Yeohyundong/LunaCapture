@@ -379,8 +379,22 @@ unsafe
                 throw new Exception("캡처 단축키 검사 실패");
             LunaCapture.Services.AppSettings.Current.CaptureShortcut = captureShortcut;
             LunaCapture.Services.AppSettings.Current.HistoryShortcut = historyShortcut;
+            var game = LunaCapture.Capture.SavedRegion.Create("게임 화면", new RECT(-1500, 210, -220, 930),
+                "Unity", new RECT(-1600, 10, 0, 960));
+            var fixedArea = LunaCapture.Capture.SavedRegion.Create("고정", new RECT(100, 30, 500, 330), null, default);
+            LunaCapture.Services.AppSettings.Current.SavedRegions = [game, fixedArea];
             LunaCapture.Services.AppSettings.Save();
             LunaCapture.Services.AppSettings.Load();
+            var regions = LunaCapture.Services.AppSettings.Current.SavedRegions;
+            var desktop = new RECT(-1920, 0, 1920, 1080);
+            if (!regions.SequenceEqual([game, fixedArea]) ||
+                regions[0].Place(desktop, new RECT(50, 30, 1600, 1000)) is not { Left: 150, Top: 230, Width: 1280, Height: 720 } ||
+                regions[0].Place(desktop) is not { Left: -1500, Top: 210 } ||
+                regions[0].Place(new RECT(0, 0, 1920, 1080)) is not { Left: 0, Width: 1280, Height: 720 } ||
+                regions[0].Place(new RECT(0, 0, 800, 600)) != null ||
+                regions[1].Place(desktop) is not { Left: 100, Top: 30, Width: 400, Height: 300 })
+                throw new Exception("저장 영역의 위치·크기 복원 실패");
+            log.AppendLine("저장 영역 · 창 이동 · 고정 위치 · 모니터 변경 · 크기 유지 통과");
             if (LunaCapture.Services.AppSettings.Current.CaptureShortcut != captureShortcut ||
                 LunaCapture.Services.AppSettings.Current.HistoryShortcut != historyShortcut)
                 throw new Exception("캡처·기록 단축키 저장/복원 실패");

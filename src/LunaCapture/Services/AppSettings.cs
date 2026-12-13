@@ -21,6 +21,7 @@ internal sealed class AppSettings
     public string? ImageFolder { get; set; }
     public string? VideoFolder { get; set; }
     public CaptureNameStyle FileNameStyle { get; set; } = CaptureNameStyle.AppFirst;
+    public List<SavedRegion> SavedRegions { get; set; } = [];
 
     /// <summary>캡처 기록 보관 개수 (0 = 기록 안 함)</summary>
     public int HistoryMax { get; set; } = 100;
@@ -93,6 +94,8 @@ internal sealed class AppSettings
         {
             if (File.Exists(FilePath))
                 Current = JsonSerializer.Deserialize(File.ReadAllText(FilePath), SettingsJson.Default.AppSettings) ?? new();
+            Current.SavedRegions ??= [];
+            Current.SavedRegions.RemoveAll(region => region == null || !region.IsValid);
         }
         catch (Exception ex)
         {
@@ -101,16 +104,23 @@ internal sealed class AppSettings
         }
     }
 
-    public static void Save()
+    public static void Save() => TrySave();
+
+    public static bool TrySave()
     {
+        string temporary = FilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(Current, SettingsJson.Default.AppSettings));
+            File.WriteAllText(temporary, JsonSerializer.Serialize(Current, SettingsJson.Default.AppSettings));
+            File.Move(temporary, FilePath, overwrite: true);
+            return true;
         }
         catch (Exception ex)
         {
             Log.Error(ex);
+            try { File.Delete(temporary); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            return false;
         }
     }
 

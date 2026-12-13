@@ -18,18 +18,20 @@ internal abstract unsafe class ValuePanel : PanelWindow
     [DllImport("user32.dll")] static extern nint SetFocus(nint hwnd);
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] static extern nint SetWindowLongPtrW(nint hwnd, int index, nint value);
 
-    protected ValuePanel(nint owner, int width, int height, Action closed)
+    protected ValuePanel(nint owner, int width, int height, Action closed, POINT? center = null)
     {
         _owner = owner; _closed = closed;
         RECT bounds;
         User32.GetWindowRect(owner, &bounds);
-        CreatePanel(bounds.Left + 30, bounds.Top + 60, false);
+        CreatePanel(center?.X ?? bounds.Left + 30, center?.Y ?? bounds.Top + 60, false);
         SetWindowLongPtrW(Handle, -8 /* GWLP_HWNDPARENT */, owner);
         SetWindowLongPtrW(Handle, -20 /* GWL_EXSTYLE */, 8 /* WS_EX_TOPMOST */);
         var mi = new MONITORINFO { cbSize = (uint)sizeof(MONITORINFO) };
-        User32.GetMonitorInfoW(User32.MonitorFromPoint(new POINT { X = bounds.Left + bounds.Width / 2, Y = bounds.Top + bounds.Height / 2 }, Win.MONITOR_DEFAULTTONEAREST), &mi);
-        SetBounds(Math.Clamp(bounds.Left + 30, mi.rcWork.Left, Math.Max(mi.rcWork.Left, mi.rcWork.Right - Px(width))),
-            Math.Clamp(bounds.Top + 60, mi.rcWork.Top, Math.Max(mi.rcWork.Top, mi.rcWork.Bottom - Px(height))), Px(width), Px(height));
+        User32.GetMonitorInfoW(User32.MonitorFromPoint(center ?? new POINT { X = bounds.Left + bounds.Width / 2, Y = bounds.Top + bounds.Height / 2 }, Win.MONITOR_DEFAULTTONEAREST), &mi);
+        int x = center is { } point ? point.X - Px(width) / 2 : bounds.Left + 30;
+        int y = center is { } position ? position.Y - Px(height) / 2 : bounds.Top + 60;
+        SetBounds(Math.Clamp(x, mi.rcWork.Left, Math.Max(mi.rcWork.Left, mi.rcWork.Right - Px(width))),
+            Math.Clamp(y, mi.rcWork.Top, Math.Max(mi.rcWork.Top, mi.rcWork.Bottom - Px(height))), Px(width), Px(height));
         EnableWindow(owner, 0);
     }
 

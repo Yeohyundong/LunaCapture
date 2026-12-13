@@ -14,7 +14,7 @@ internal sealed record OverlayResult(CaptureMode Mode, RECT ScreenRect, PixelIma
 /// 위쪽의 모드 버튼(사진 · 녹화)은 Tab / 숫자키 / 클릭으로 바꾼다. 녹화 형식(GIF/동영상)은 영역을 고른 뒤 설정 창에서 정한다.
 /// 결과는 콜백으로 전달되고, 큰 버퍼는 즉시 해제된다.
 /// </summary>
-internal sealed unsafe class RegionOverlay : NativeWindow
+internal sealed unsafe partial class RegionOverlay : NativeWindow
 {
     const int DragThreshold = 4;
     static readonly uint AccentColor = Win.Rgb(0x8B, 0x7C, 0xF6);
@@ -25,7 +25,7 @@ internal sealed unsafe class RegionOverlay : NativeWindow
     readonly Action<OverlayResult?> _onDone;
     CaptureMode _mode;
     readonly int _originX, _originY;
-    readonly List<(nint Handle, RECT Bounds)> _windows;
+    readonly List<(nint Handle, RECT Bounds, RECT ScreenBounds)> _windows;
     readonly RECT _homeMonitor; // 모드 버튼을 띄울 모니터 (열 때 커서가 있던 곳)
     readonly RECT[] _modeRects = new RECT[ModeCount];
 
@@ -92,11 +92,16 @@ internal sealed unsafe class RegionOverlay : NativeWindow
     void LayoutModeButtons()
     {
         int bw = (int)(84 * _scale), bh = (int)(34 * _scale), gap = (int)(4 * _scale);
-        int total = bw * ModeCount + gap * (ModeCount - 1);
+        int menuWidth = (int)(112 * _scale);
+        int total = (bw + gap) * ModeCount + menuWidth;
+        if (_preset != null) total += gap + bw;
         int x = (_homeMonitor.Left + _homeMonitor.Right - total) / 2;
         int y = _homeMonitor.Top + (int)(28 * _scale);
         for (int i = 0; i < ModeCount; i++)
             _modeRects[i] = new RECT(x + i * (bw + gap), y, x + i * (bw + gap) + bw, y + bh);
+        int menuX = _modeRects[^1].Right + gap;
+        _regionButton = new RECT(menuX, y, menuX + menuWidth, y + bh);
+        _confirmButton = new RECT(_regionButton.Right + gap, y, x + total, y + bh);
     }
 
     int HitModeButton(POINT p)
@@ -121,7 +126,7 @@ internal sealed unsafe class RegionOverlay : NativeWindow
                 return 0;
 
             case Win.WM_SETCURSOR:
-                User32.SetCursor(_crossCursor);
+                User32.SetCursor(OverlayCursor());
                 return 1;
 
             case Win.WM_MOUSEMOVE:
@@ -130,11 +135,12 @@ internal sealed unsafe class RegionOverlay : NativeWindow
                 {
                     if (!_dragging && (Math.Abs(_cursor.X - _start.X) > DragThreshold || Math.Abs(_cursor.Y - _start.Y) > DragThreshold))
                         _dragging = true;
-                    if (_dragging) _selection = Normalize(_start, _cursor);
+                    if (_preset != null) MovePreset(_cursor);
+                    else if (_dragging) _selection = Normalize(_start, _cursor);
                 }
-                else
+                else if (_preset == null)
                 {
-                    _selection = HitWindow(_cursor)?.Bounds;
+                    _selection = _creatingRegion ? null : HitWindow(_cursor)?.Bounds;
                 }
                 Invalidate();
                 return 0;
@@ -144,6 +150,13 @@ internal sealed unsafe class RegionOverlay : NativeWindow
                 var p = new POINT { X = Win.LoWord(lParam), Y = Win.HiWord(lParam) };
                 int modeHit = HitModeButton(p);
                 if (modeHit >= 0) { SetMode((CaptureMode)modeHit); return 0; }
+                if (Contains(_regionButton, p)) { OpenRegionMenu(); return 0; }
+                if (_preset != null)
+                {
+                    if (Contains(_confirmButton, p)) { Finish(_selection, area: true); return 0; }
+                    if (_selection is not { } selected || !Contains(selected, p)) return 0;
+                    _moveOrigin = selected;
+                }
                 _mouseDown = true;
                 _dragging = false;
                 _start = p;
@@ -158,21 +171,44 @@ internal sealed unsafe class RegionOverlay : NativeWindow
                 User32.ReleaseCapture();
                 // 드래그했으면 그 영역, 클릭만 했으면 커서 아래 창.
                 var end = new POINT { X = Win.LoWord(lParam), Y = Win.HiWord(lParam) };
-                if (_dragging)
+                if (_preset != null)
                 {
-                    var bounds = Normalize(_start, end);
-                    if (bounds.Width > 1 && bounds.Height > 1) Finish(bounds, area: true);
+                    MovePreset(end);
+                    _dragging = false;
+                    Invalidate();
                 }
-                else if (HitWindow(end) is { } window)
+                else if (_dragging)
+                {
+                    var bounds = Clip(Normalize(_start, end), _frozen!.Width, _frozen.Height);
+                    _dragging = false;
+                    if (bounds.Width > 1 && bounds.Height > 1)
+                    {
+                        if (_creatingRegion) EditRegion(bounds);
+                        else Finish(bounds, area: true);
+                    }
+                    else Invalidate();
+                }
+                else if (!_creatingRegion && HitWindow(end) is { } window)
                     Finish(window.Bounds, window.Handle);
                 return 0;
             }
 
+            case 0x0215: // WM_CAPTURECHANGED
+                if (_mouseDown)
+                {
+                    _mouseDown = _dragging = false;
+                    if (_preset == null) _selection = null;
+                    Invalidate();
+                }
+                return 0;
+
             case Win.WM_RBUTTONUP:
+            case Win.WM_CLOSE:
                 Finish(null);
                 return 0;
 
             case Win.WM_KEYDOWN:
+                if (HandleRegionKey((int)wParam)) return 0;
                 switch ((int)wParam)
                 {
                     case Win.VK_ESCAPE: Finish(null); break;
@@ -207,7 +243,7 @@ internal sealed unsafe class RegionOverlay : NativeWindow
         OverlayResult? result = null;
         if (clipped is { } c)
         {
-            var screen = new RECT(c.Left + _originX, c.Top + _originY, c.Right + _originX, c.Bottom + _originY);
+            var screen = ScreenRect(c);
             var selectedWindow = window;
             if (area)
             {
@@ -232,7 +268,7 @@ internal sealed unsafe class RegionOverlay : NativeWindow
         Add(preferred);
         if (selected == 0)
         {
-            foreach (var (window, bounds) in _windows)
+            foreach (var (window, bounds, _) in _windows)
             {
                 if (bounds.Left < region.Right && bounds.Right > region.Left &&
                     bounds.Top < region.Bottom && bounds.Bottom > region.Top)
@@ -279,7 +315,7 @@ internal sealed unsafe class RegionOverlay : NativeWindow
             User32.FrameRect(dc, &outer, frameBrush);
         }
 
-        if (!_dragging)
+        if (!_dragging && _preset == null)
         {
             // 정밀하게 맞출 수 있도록 커서 위치에 가이드 라인.
             var hLine = new RECT(0, _cursor.Y, w, _cursor.Y + 1);
@@ -297,7 +333,7 @@ internal sealed unsafe class RegionOverlay : NativeWindow
             DrawLabel(dc, $"{sel.Width} × {sel.Height}", sel.Left, sel.Top - (int)(30 * _scale), sel.Top + 4);
         }
         DrawModeButtons(dc);
-        DrawLoupe(dc);
+        if (_preset == null && !_editingRegion) DrawLoupe(dc);
 
         var pr = ps.rcPaint;
         Gdi32.BitBlt(hdc, pr.Left, pr.Top, pr.Width, pr.Height, dc, pr.Left, pr.Top, Win.SRCCOPY);
@@ -310,7 +346,7 @@ internal sealed unsafe class RegionOverlay : NativeWindow
         using var g = new Gfx(dc);
         float pad = 4 * _scale;
         var first = _modeRects[0];
-        var last = _modeRects[ModeCount - 1];
+        var last = _preset == null ? _regionButton : _confirmButton;
         g.FillRoundRect(0xF01E1E24, first.Left - pad, first.Top - pad, last.Right - first.Left + pad * 2, first.Height + pad * 2, 10 * _scale);
 
         for (int i = 0; i < ModeCount; i++)
@@ -322,10 +358,10 @@ internal sealed unsafe class RegionOverlay : NativeWindow
             g.CenterText(ModeLabels[i], _modeFont!, selected ? 0xFFFFFFFF : 0xFFB4B4BE, r.Left, r.Top, r.Width, r.Height);
         }
 
-        // 조작 안내 (예전엔 커서를 따라다녔지만 확대경과 겹쳐서 여기로 옮김)
-        string hint = IsRecordingMode
+        DrawRegionButtons(g);
+        string hint = RegionHint() ?? (IsRecordingMode
             ? "드래그: 영역  ·  클릭: 창  ·  Enter: 이 모니터  ·  Tab: 사진/녹화  ·  Esc: 취소"
-            : "드래그: 영역  ·  클릭: 창  ·  Enter: 전체 화면  ·  Tab: 사진/녹화  ·  Esc: 취소";
+            : "드래그: 영역  ·  클릭: 창  ·  Enter: 전체 화면  ·  Tab: 사진/녹화  ·  Esc: 취소");
         float hw = g.MeasureWidth(hint, _hintFont!), hh = g.LineHeight(_hintFont!);
         float hx = (first.Left + last.Right - hw) / 2, hy = last.Bottom + 14 * _scale;
         g.FillRoundRect(0xD01E1E24, hx - 10 * _scale, hy - 5 * _scale, hw + 20 * _scale, hh + 10 * _scale, 8 * _scale);
@@ -418,12 +454,11 @@ internal sealed unsafe class RegionOverlay : NativeWindow
 
     void Invalidate() => User32.InvalidateRect(Handle, null, 0);
 
-    (nint Handle, RECT Bounds)? HitWindow(POINT p)
+    (nint Handle, RECT Bounds, RECT ScreenBounds)? HitWindow(POINT p)
     {
         foreach (var window in _windows)
         {
-            var r = window.Bounds;
-            if (p.X >= r.Left && p.X < r.Right && p.Y >= r.Top && p.Y < r.Bottom) return window;
+            if (Contains(window.Bounds, p)) return window;
         }
         return null;
     }
@@ -437,9 +472,9 @@ internal sealed unsafe class RegionOverlay : NativeWindow
         new(Math.Max(0, r.Left), Math.Max(0, r.Top), Math.Min(w, r.Right), Math.Min(h, r.Bottom));
 
     /// <summary>보이는 최상위 창들의 실제 경계(그림자 제외)를 z-order 순서로 모은다.</summary>
-    List<(nint Handle, RECT Bounds)> CollectWindows(int w, int h)
+    List<(nint Handle, RECT Bounds, RECT ScreenBounds)> CollectWindows(int w, int h)
     {
-        var list = new List<(nint Handle, RECT Bounds)>();
+        var list = new List<(nint Handle, RECT Bounds, RECT ScreenBounds)>();
         for (nint hwnd = User32.GetTopWindow(0); hwnd != 0; hwnd = User32.GetWindow(hwnd, Win.GW_HWNDNEXT))
         {
             if (User32.IsWindowVisible(hwnd) == 0 || User32.IsIconic(hwnd) != 0) continue;
@@ -453,8 +488,8 @@ internal sealed unsafe class RegionOverlay : NativeWindow
             if (Dwmapi.DwmGetWindowAttribute(hwnd, Dwmapi.DWMWA_EXTENDED_FRAME_BOUNDS, &r, (uint)sizeof(RECT)) != 0)
                 User32.GetWindowRect(hwnd, &r);
 
-            r = Clip(new RECT(r.Left - _originX, r.Top - _originY, r.Right - _originX, r.Bottom - _originY), w, h);
-            if (r.Width > 8 && r.Height > 8) list.Add((hwnd, r));
+            var visible = Clip(LocalRect(r), w, h);
+            if (visible.Width > 8 && visible.Height > 8) list.Add((hwnd, visible, r));
         }
         return list;
     }
