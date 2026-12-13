@@ -61,7 +61,7 @@ dotnet build LunaCapture.slnx
 3. 같은 버전 Release가 없다면 `v버전` Release 생성
 4. EXE·라이선스 포함 ZIP·`SHA256SUMS.txt` 업로드 후 최신 Release로 게시
 
-GitHub Actions의 수동 실행도 지원합니다. 이미 게시된 동일 버전은 덮어쓰지 않으므로 새 배포에는 버전을 올려야 합니다. Release는 빌드와 테스트가 끝난 뒤 게시되며, 설치된 앱은 새 Release를 자동으로 받습니다. 기본 `GITHUB_TOKEN`만 사용하고 별도 PAT는 필요하지 않습니다.
+GitHub Actions의 수동 실행도 지원합니다. 설치본은 버전 번호가 높은 Release만 업데이트로 인식합니다. 이미 공유한 빌드에 변경이 생겼다면 다음 패치 버전으로 배포합니다. Release는 빌드와 테스트가 끝난 뒤 게시되며, 설치된 앱은 새 Release를 자동으로 받습니다. 기본 `GITHUB_TOKEN`만 사용하고 별도 PAT는 필요하지 않습니다.
 
 자동화의 업로드 대상과 앱의 확인 경로는 같은 `Yeohyundong/LunaCapture` 저장소입니다. 저장소를 옮길 때는 `Services/ReleaseChannel.cs`도 함께 변경하세요.
 
