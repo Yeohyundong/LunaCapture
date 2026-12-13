@@ -10,7 +10,7 @@ internal static class VideoPlanner
 {
     public static readonly float[] Scales = [1f, 0.75f, 0.5f];
     public static readonly int[] FpsOptions = [24, 30, 60];
-    public static readonly double[] QualityBpp = [0.12, 0.07, 0.035]; // 높음/보통/낮음 (픽셀·프레임당 비트)
+    public static readonly double[] QualityBpp = [0.24, 0.07, 0.035]; // 높음/보통/낮음 (픽셀·프레임당 비트)
 
     static readonly (float scale, int fps)[] QualityOrder =
         [(1f, 30), (0.75f, 30), (1f, 24), (0.75f, 24), (0.5f, 30), (0.5f, 24)];

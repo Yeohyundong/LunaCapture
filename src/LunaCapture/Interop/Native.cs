@@ -131,7 +131,7 @@ internal static class Win
     public const int GWL_EXSTYLE = -20;
     public const uint GW_HWNDNEXT = 2;
 
-    public const int SW_SHOW = 5, SW_RESTORE = 9;
+    public const int SW_MAXIMIZE = 3, SW_SHOW = 5, SW_RESTORE = 9;
     public const int SM_XVIRTUALSCREEN = 76, SM_YVIRTUALSCREEN = 77, SM_CXVIRTUALSCREEN = 78, SM_CYVIRTUALSCREEN = 79;
     public const int IDC_ARROW = 32512, IDC_CROSS = 32515, IDI_APPLICATION = 32512;
 

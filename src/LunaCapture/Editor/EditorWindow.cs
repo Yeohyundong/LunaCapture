@@ -107,8 +107,10 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         }
         else PlaceWindow(work);
 
-        User32.ShowWindow(Handle, restore && settings.EditorMaximized ? 3 /* SW_MAXIMIZE */ : Win.SW_SHOW);
-        User32.ForceForeground(Handle);
+        int show = restore && settings.EditorMaximized ? Win.SW_MAXIMIZE : Win.SW_SHOW;
+        User32.ShowWindow(Handle, show);
+        // 숨김 상태로 시작하면 Windows가 첫 ShowWindow의 표시 모드를 덮어쓸 수 있다.
+        BringToFront(show);
         User32.SetTimer(Handle, StatusTimer, 3000, 0);
     }
 
@@ -167,9 +169,12 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         fixed (char* t = title) SetWindowTextW(Handle, t);
     }
 
-    internal void BringToFront()
+    internal void BringToFront(int show = Win.SW_SHOW)
     {
-        if (User32.IsIconic(Handle) != 0) User32.ShowWindow(Handle, Win.SW_RESTORE);
+        if (User32.IsIconic(Handle) != 0)
+            User32.ShowWindow(Handle, show == Win.SW_MAXIMIZE ? show : Win.SW_RESTORE);
+        else if (User32.IsWindowVisible(Handle) == 0)
+            User32.ShowWindow(Handle, show);
         User32.ForceForeground(Handle);
     }
 
