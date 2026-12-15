@@ -9,7 +9,13 @@ internal sealed record ReleaseNote(Version Version, string Date, string[] Change
 internal static class ReleaseNotes
 {
     internal const int MaxBytes = 2 * 1024 * 1024;
-    static readonly ReleaseNote[] Bundled = ReadBundled();
+    static readonly ReleaseNote[] Bundled = TryReadBundled();
+
+    static ReleaseNote[] TryReadBundled()
+    {
+        try { return ReadBundled(); }
+        catch (Exception ex) { Log.Error(ex); return []; }
+    }
 
     static ReleaseNote[] ReadBundled()
     {

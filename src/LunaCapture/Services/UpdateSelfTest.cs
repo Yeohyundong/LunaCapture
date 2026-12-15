@@ -38,23 +38,45 @@ internal static class UpdateSelfTest
         Check(UpdateService.HashMatches(bytes, Convert.ToHexString(SHA256.HashData(bytes))), "valid digest");
         Check(!UpdateService.HashMatches(bytes, new string('0', 64)), "corrupt payload");
 
-        byte[] MakeZip(bool includeExe)
+        Check(UpdateService.CheckInterval.TotalHours == 4 &&
+            new[] { 1, 2, 3, 4 }.Select(n => UpdateService.RetryDelay(n).TotalMinutes).SequenceEqual([5d, 30d, 60d, 60d]), "update schedule");
+        Check(UpdateService.Explain(new System.ComponentModel.Win32Exception(740)).Contains("740"), "elevation diagnostic");
+        string cache = Path.Combine(dir, "cache");
+        string MakeStage(bool old)
+        {
+            string folder = Path.Combine(cache, "1.2.2-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "UpdateHelper.exe"), "legacy");
+            if (old) Directory.SetLastWriteTimeUtc(folder, DateTime.UtcNow.AddDays(-8));
+            return folder;
+        }
+        string stale = MakeStage(true), fresh = MakeStage(false), unknown = MakeStage(true);
+        File.WriteAllText(Path.Combine(unknown, "keep.txt"), "keep");
+        Directory.SetLastWriteTimeUtc(unknown, DateTime.UtcNow.AddDays(-8));
+        UpdateService.CleanCache(cache);
+        Check(!Directory.Exists(stale) && Directory.Exists(fresh) && File.Exists(Path.Combine(unknown, "keep.txt")), "safe cache cleanup");
+
+        byte[] MakeZip(bool includeExe, bool includeHelper = true)
         {
             using var memory = new MemoryStream();
             using (var zip = new ZipArchive(memory, ZipArchiveMode.Create, true))
             {
-                foreach (string name in new[] { includeExe ? "LunaCapture.exe" : "../LunaCapture.exe", "Pretendard-LICENSE.txt", "LunaSans-NOTICE.txt", "../escape.txt" })
+                foreach (string name in new[] { includeExe ? "LunaCapture.exe" : "../LunaCapture.exe", UpdateInstaller.HelperName, "Pretendard-LICENSE.txt", "LunaSans-NOTICE.txt", "../escape.txt" })
                 {
+                    if (!includeHelper && name == UpdateInstaller.HelperName) continue;
                     using var writer = new StreamWriter(zip.CreateEntry(name).Open()); writer.Write("test");
                 }
             }
             return memory.ToArray();
         }
         string stage = Path.Combine(dir, "stage"); Directory.CreateDirectory(stage);
-        Check(File.Exists(UpdateService.StageArchive(MakeZip(true), stage)), "staging required files");
-        Check(!File.Exists(Path.Combine(dir, "escape.txt")) && Directory.GetFiles(stage).Length == 3, "ZIP traversal was extracted");
+        var files = UpdateService.StageArchive(MakeZip(true), stage);
+        Check(File.Exists(files.Exe) && UpdateInstaller.Digest(Path.Combine(stage, UpdateInstaller.HelperName)) == files.HelperHash, "staging required files");
+        Check(!File.Exists(Path.Combine(dir, "escape.txt")) && Directory.GetFiles(stage).Length == 4, "ZIP traversal was extracted");
         string bad = Path.Combine(dir, "bad"); Directory.CreateDirectory(bad);
         Reject(() => UpdateService.StageArchive(MakeZip(false), bad), "ZIP without root executable accepted");
+        string incomplete = Directory.CreateDirectory(Path.Combine(dir, "incomplete")).FullName;
+        Reject(() => UpdateService.StageArchive(MakeZip(true, false), incomplete), "ZIP without helper accepted");
         Check(!UpdateService.CanApply(true, false, false, false, false), "capture must block update");
         Check(!UpdateService.CanApply(false, true, false, false, false), "recording must block update");
         Check(!UpdateService.CanApply(false, false, true, false, false), "setup must block update");
@@ -78,9 +100,10 @@ internal static class UpdateSelfTest
         string installed = Path.Combine(dir, "installed.exe");
         File.WriteAllText(portable, "portable app");
         File.Copy(portable, helper);
-        Check(UpdateInstaller.IsUpdateParent(portable, installed, helper), "portable copy must be able to hand off a manual update");
+        string digest = UpdateInstaller.Digest(helper);
+        Check(UpdateInstaller.IsUpdateParent(portable, installed, digest), "portable copy must be able to hand off a manual update");
         File.WriteAllText(portable, "different EXE");
-        Check(!UpdateInstaller.IsUpdateParent(portable, installed, helper), "helper must match the parent executable");
+        Check(!UpdateInstaller.IsUpdateParent(portable, installed, digest), "parent executable must match its digest");
         string target = Path.Combine(dir, "target.exe"), next = Path.Combine(dir, "next.exe"), backup = Path.Combine(dir, "backup.exe");
         File.WriteAllText(target, "old"); File.WriteAllText(next, "new");
         UpdateInstaller.ReplaceExecutable(next, target, backup);
@@ -104,7 +127,7 @@ internal static class UpdateSelfTest
         using var notesZip = new MemoryStream();
         using (var archive = new ZipArchive(notesZip, ZipArchiveMode.Create, true))
         {
-            foreach (string name in new[] { "LunaCapture.exe", "Pretendard-LICENSE.txt", "LunaSans-NOTICE.txt", "CHANGELOG.json" })
+            foreach (string name in new[] { "LunaCapture.exe", UpdateInstaller.HelperName, "Pretendard-LICENSE.txt", "LunaSans-NOTICE.txt", "CHANGELOG.json" })
             {
                 using var writer = new StreamWriter(archive.CreateEntry(name).Open());
                 writer.Write(name == "CHANGELOG.json" ? notesJson : "test");
@@ -120,6 +143,6 @@ internal static class UpdateSelfTest
         Reject(() => ReleaseNotes.Parse(notesJson.Replace("8.0.0", "9.0.0")), "duplicate notes versions accepted");
         Reject(() => ReleaseNotes.Parse(notesJson.Replace("future update", "")), "empty notes accepted");
         File.WriteAllText(Path.Combine(dir, "release-notes-example.txt"), skippedVersions);
-        File.WriteAllText(output, "업데이트 검증 통과: 버전 비교·초안/프리릴리스 제외·URL/크기/SHA-256·안전한 ZIP 추출·작업 중 적용 차단·원자적 교체/백업/복구·건너뛴 버전 누적 내역·검증된 ZIP의 새 변경 내역·구버전 ZIP 호환\n");
+        File.WriteAllText(output, "업데이트 검증 통과 · 버전·URL·크기·해시·독립 도우미·ZIP 추출·작업 중 적용 차단·교체 및 복구·변경 내역·재시도 간격·권한 오류·캐시 정리\n");
     }
 }

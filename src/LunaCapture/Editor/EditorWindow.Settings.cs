@@ -9,6 +9,7 @@ internal enum EditorSettingAction { CheckUpdates, ToggleAutoUpdate, Feedback, Sh
 internal sealed unsafe partial class EditorWindow
 {
     readonly Action<EditorSettingAction>? _settingAction;
+    internal Func<string>? UpdateMenuLabel { get; init; }
 
     void ShowSettings()
     {
@@ -26,7 +27,7 @@ internal sealed unsafe partial class EditorWindow
             if (_settingAction != null) User32.AppendMenuW(menu, Win.MF_STRING, 8, "캡처 단축키 설정하기");
             User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
             User32.AppendMenuW(menu, Check(settings.AutoUpdate), 4, "자동 업데이트 (작업 종료 후 적용)");
-            User32.AppendMenuW(menu, Win.MF_STRING, 5, "업데이트 확인");
+            User32.AppendMenuW(menu, Win.MF_STRING, 5, UpdateMenuLabel?.Invoke() ?? "업데이트 확인");
             User32.AppendMenuW(menu, Win.MF_STRING, 7, "업데이트 내역");
             User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
             User32.AppendMenuW(menu, Win.MF_STRING, 6, "이거 고쳐주세요! ✉");

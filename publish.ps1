@@ -17,6 +17,8 @@ Write-Host "LunaCapture $version 빌드 중... (처음에는 몇 분 걸릴 수 
 
 dotnet publish $csproj -c Release -r win-x64 -o build\publish
 if ($LASTEXITCODE -ne 0) { throw '빌드 실패' }
+dotnet publish src/LunaCapture.Maintenance/LunaCapture.Maintenance.csproj -c Release -r win-x64 -o build/maintenance "-p:Version=$version"
+if ($LASTEXITCODE -ne 0) { throw '업데이트 도우미 빌드 실패' }
 
 # 프로젝트 루트에서도 최신 앱을 바로 실행할 수 있도록 복사
 Copy-Item build\publish\LunaCapture.exe .\LunaCapture.exe -Force
@@ -34,6 +36,7 @@ $name = "LunaCapture-$version"
 $pkg = Join-Path '배포' $name
 New-Item -ItemType Directory -Force $pkg | Out-Null
 Copy-Item build\publish\LunaCapture.exe $pkg -Force
+Copy-Item build/maintenance/LunaCapture.Maintenance.exe $pkg -Force
 Copy-Item build\publish\Fonts\*.txt $pkg -Force
 Copy-Item -LiteralPath CHANGELOG.json -Destination (Join-Path $pkg 'CHANGELOG.json') -Force
 (Get-Content 'tools\사용법.txt' -Raw -Encoding UTF8).Replace('{VERSION}', $version) |

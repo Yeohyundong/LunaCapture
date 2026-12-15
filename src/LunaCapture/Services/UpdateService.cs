@@ -7,7 +7,7 @@ using System.Text.Json;
 
 namespace LunaCapture.Services;
 
-internal sealed record PendingUpdate(string Directory, string Exe, string Version, string Sha256, string Notes = "");
+internal sealed record PendingUpdate(string Directory, string Exe, string Version, string Sha256, string HelperSha256, string Notes);
 internal sealed record UpdateResult(PendingUpdate? Update, string Message, bool Failed = false);
 internal enum UpdateChoice { Automatic, Reviewing, Apply }
 
@@ -16,7 +16,23 @@ internal static class UpdateService
 {
     internal const long MaxDownload = 128 * 1024 * 1024;
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(5) };
-    public static string CacheRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LunaCapture", "Updates");
+    internal static readonly TimeSpan CheckInterval = TimeSpan.FromHours(4);
+    internal static TimeSpan RetryDelay(int failures) => TimeSpan.FromMinutes(failures switch { <= 1 => 5, 2 => 30, _ => 60 });
+
+    internal static string Explain(Exception ex) => ex switch
+    {
+        System.ComponentModel.Win32Exception { NativeErrorCode: 740 } => "Windows가 업데이트 도우미에 관리자 권한을 요청했어요. (740)",
+        System.ComponentModel.Win32Exception win => $"업데이트 도우미를 시작하지 못했어요. (Windows {win.NativeErrorCode})",
+        UnauthorizedAccessException => "업데이트 파일에 접근할 권한이 없어요.",
+        HttpRequestException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests } =>
+            "GitHub 요청이 제한됐어요. 잠시 후 다시 시도하세요.",
+        HttpRequestException { StatusCode: { } status } => $"GitHub에서 파일을 받지 못했어요. (HTTP {(int)status})",
+        HttpRequestException => "GitHub에 연결할 수 없어요. 네트워크 연결을 확인하세요.",
+        OperationCanceledException or TimeoutException => "업데이트 응답 시간이 초과됐어요.",
+        InvalidDataException or JsonException => "배포 파일이나 버전 정보를 검증하지 못했어요.",
+        IOException => "업데이트 파일을 읽거나 쓸 수 없어요. 저장 공간과 파일 사용 여부를 확인하세요.",
+        _ => "업데이트를 완료하지 못했어요. 기존 버전을 계속 사용할 수 있어요."
+    };
 
     internal static Version CheckBaseline(Version running, Version? installed) =>
         installed != null && installed > running ? installed : running;
@@ -25,35 +41,44 @@ internal static class UpdateService
     {
         try
         {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+            var token = timeout.Token;
             using var request = new HttpRequestMessage(HttpMethod.Get, ReleaseChannel.LatestApi);
             request.Headers.UserAgent.ParseAdd("LunaCapture/" + Installer.Version);
             request.Headers.Accept.ParseAdd("application/vnd.github+json");
-            using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
-            if (response.StatusCode == HttpStatusCode.NotFound) return new(null, "아직 공개된 업데이트가 없어요");
+            using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
-            byte[] json = await ReadLimitedAsync(await response.Content.ReadAsStreamAsync().ConfigureAwait(false), 2 * 1024 * 1024).ConfigureAwait(false);
+            byte[] json = await ReadLimitedAsync(await response.Content.ReadAsStreamAsync().ConfigureAwait(false), 2 * 1024 * 1024, token).ConfigureAwait(false);
             using var doc = JsonDocument.Parse(json);
             var release = ParseRelease(doc.RootElement, current);
             if (release == null) return new(null, "최신 버전이에요");
 
             using var assetRequest = new HttpRequestMessage(HttpMethod.Get, release.Value.Url);
             assetRequest.Headers.UserAgent.ParseAdd("LunaCapture/" + Installer.Version);
-            using var asset = await Http.SendAsync(assetRequest, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+            using var asset = await Http.SendAsync(assetRequest, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
             asset.EnsureSuccessStatusCode();
             if (asset.Content.Headers.ContentLength > MaxDownload) throw new InvalidDataException("업데이트 파일이 너무 큽니다");
-            byte[] zip = await ReadLimitedAsync(await asset.Content.ReadAsStreamAsync().ConfigureAwait(false), MaxDownload).ConfigureAwait(false);
+            byte[] zip = await ReadLimitedAsync(await asset.Content.ReadAsStreamAsync().ConfigureAwait(false), MaxDownload, token).ConfigureAwait(false);
             if (!HashMatches(zip, release.Value.Hash)) throw new InvalidDataException("업데이트 SHA-256 검증 실패");
-            string dir = Path.Combine(testCache ?? CacheRoot, release.Value.Version + "-" + Guid.NewGuid().ToString("N"));
+            string dir = Path.Combine(testCache ?? UpdateInstaller.CacheRoot, release.Value.Version + "-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
-            string exe = StageArchive(zip, dir);
-            var version = FileVersionInfo.GetVersionInfo(exe);
-            if (new Version(version.FileMajorPart, version.FileMinorPart, version.FileBuildPart) != Version.Parse(release.Value.Version))
-                throw new InvalidDataException("업데이트 파일 버전이 Release 버전과 다릅니다");
-            string hash = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(exe).ConfigureAwait(false)));
-            string notes = ReleaseNotes.ForUpdate(current, Version.Parse(release.Value.Version), dir);
-            return new(new PendingUpdate(dir, exe, release.Value.Version, hash, notes), "새 버전을 준비했어요. 작업이 끝나면 자동으로 적용돼요");
+            var pending = Prepare(zip, dir, current, release.Value.Version);
+            return new(pending, "새 버전을 준비했어요. 열린 작업을 마치면 자동으로 적용돼요.");
         }
-        catch (Exception ex) { Log.Error(ex); return new(null, "업데이트를 확인하지 못했어요. 기존 버전은 계속 사용할 수 있어요", true); }
+        catch (Exception ex) { Log.Error(ex); return new(null, Explain(ex), true); }
+    }
+
+    internal static PendingUpdate Prepare(byte[] zip, string dir, Version current, string version)
+    {
+        var files = StageArchive(zip, dir);
+        var offered = Version.Parse(version);
+        if (offered <= current || UpdateInstaller.FileVersion(files.Exe) != offered ||
+            UpdateInstaller.FileVersion(Path.Combine(dir, UpdateInstaller.HelperName)) != offered)
+            throw new InvalidDataException("업데이트 파일 버전이 Release 버전과 다릅니다");
+        string notes;
+        try { notes = ReleaseNotes.ForUpdate(current, offered, dir); }
+        catch (Exception ex) { Log.Error(ex); notes = version + " · 변경 내역을 불러오지 못했어요."; }
+        return new(dir, files.Exe, version, files.Hash, files.HelperHash, notes);
     }
 
     internal static (string Version, string Url, string Hash)? ParseRelease(JsonElement root, Version current)
@@ -78,17 +103,21 @@ internal static class UpdateService
 
     internal static bool HashMatches(byte[] data, string expected) => string.Equals(Convert.ToHexString(SHA256.HashData(data)), expected, StringComparison.OrdinalIgnoreCase);
 
-    internal static string StageArchive(byte[] data, string dir)
+    internal static (string Exe, string Hash, string HelperHash) StageArchive(byte[] data, string dir)
     {
         using var zip = new ZipArchive(new MemoryStream(data), ZipArchiveMode.Read);
-        foreach (string name in new[] { "LunaCapture.exe", "Pretendard-LICENSE.txt", "LunaSans-NOTICE.txt" })
+        string hash = "", helperHash = "";
+        foreach (string name in new[] { "LunaCapture.exe", UpdateInstaller.HelperName, "Pretendard-LICENSE.txt", "LunaSans-NOTICE.txt" })
         {
             var entries = zip.Entries.Where(e => e.FullName == name).ToArray();
             if (entries.Length != 1 || entries[0].Length <= 0 || entries[0].Length > (name.EndsWith(".exe") ? MaxDownload : 1024 * 1024))
                 throw new InvalidDataException("업데이트 구성 파일이 잘못되었습니다: " + name);
             using var input = entries[0].Open();
             using var output = new FileStream(Path.Combine(dir, name), FileMode.CreateNew, FileAccess.Write);
-            CopyLimited(input, output, name.EndsWith(".exe") ? MaxDownload : 1024 * 1024);
+            using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            CopyLimited(input, output, name.EndsWith(".exe") ? MaxDownload : 1024 * 1024, digest);
+            if (name == "LunaCapture.exe") hash = Convert.ToHexString(digest.GetHashAndReset());
+            if (name == UpdateInstaller.HelperName) helperHash = Convert.ToHexString(digest.GetHashAndReset());
         }
         var changelogs = zip.Entries.Where(e => e.FullName == "CHANGELOG.json").ToArray();
         if (changelogs.Length > 1 || (changelogs.Length == 1 && changelogs[0].Length > ReleaseNotes.MaxBytes))
@@ -99,21 +128,27 @@ internal static class UpdateService
             using var output = new FileStream(Path.Combine(dir, "CHANGELOG.json"), FileMode.CreateNew, FileAccess.Write);
             CopyLimited(input, output, ReleaseNotes.MaxBytes);
         }
-        return Path.Combine(dir, "LunaCapture.exe");
+        return (Path.Combine(dir, "LunaCapture.exe"), hash, helperHash);
     }
 
-    static void CopyLimited(Stream input, Stream output, long limit)
+    static void CopyLimited(Stream input, Stream output, long limit, IncrementalHash? digest = null)
     {
         byte[] buffer = new byte[65536]; long total = 0; int read;
-        while ((read = input.Read(buffer)) != 0) { total += read; if (total > limit) throw new InvalidDataException("파일 크기 제한 초과"); output.Write(buffer, 0, read); }
+        while ((read = input.Read(buffer)) != 0)
+        {
+            total += read;
+            if (total > limit) throw new InvalidDataException("파일 크기 제한 초과");
+            digest?.AppendData(buffer, 0, read);
+            output.Write(buffer, 0, read);
+        }
     }
-    static async Task<byte[]> ReadLimitedAsync(Stream stream, long limit)
+    static async Task<byte[]> ReadLimitedAsync(Stream stream, long limit, CancellationToken token)
     {
         using (stream)
         using (var result = new MemoryStream())
         {
             byte[] buffer = new byte[65536]; int read;
-            while ((read = await stream.ReadAsync(buffer).ConfigureAwait(false)) != 0)
+            while ((read = await stream.ReadAsync(buffer, token).ConfigureAwait(false)) != 0)
             {
                 if (result.Length + read > limit) throw new InvalidDataException("다운로드 크기 제한 초과");
                 result.Write(buffer, 0, read);
@@ -130,11 +165,47 @@ internal static class UpdateService
 
     public static (Process Helper, string Ready) StartHelper(PendingUpdate update)
     {
-        string helper = Path.Combine(update.Directory, "UpdateHelper.exe"), ready = Path.Combine(update.Directory, "ready");
-        foreach (string name in new[] { "ready", "cancel", "healthy" }) File.Delete(Path.Combine(update.Directory, name));
-        File.Copy(Environment.ProcessPath!, helper, true);
-        var psi = new ProcessStartInfo(helper) { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden };
-        foreach (string value in new[] { "--apply-update", update.Directory, Environment.ProcessId.ToString(), Process.GetCurrentProcess().StartTime.ToUniversalTime().Ticks.ToString(), update.Sha256, update.Version }) psi.ArgumentList.Add(value);
-        return (Process.Start(psi) ?? throw new IOException("업데이트 도우미 실행 실패"), ready);
+        if (!UpdateInstaller.IsStageDirectory(update.Directory)) throw new InvalidDataException("도우미 경로 오류");
+        string helper = Path.Combine(update.Directory, UpdateInstaller.HelperName);
+        // Keep a read-only handle open through CreateProcess so the checked helper cannot be replaced.
+        using var file = File.OpenRead(helper);
+        if (Convert.ToHexString(SHA256.HashData(file)) != update.HelperSha256)
+            throw new InvalidDataException("도우미 검증 실패");
+        var psi = new ProcessStartInfo(helper) { UseShellExecute = false, CreateNoWindow = true,
+            WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = update.Directory };
+        using var parent = Process.GetCurrentProcess();
+        psi.ArgumentList.Add(Environment.ProcessId.ToString());
+        psi.ArgumentList.Add(parent.StartTime.ToUniversalTime().Ticks.ToString());
+        psi.ArgumentList.Add(update.Sha256);
+        psi.ArgumentList.Add(update.Version);
+        psi.ArgumentList.Add(Installer.IsRunningInstalled ? "-" : UpdateInstaller.Digest(Environment.ProcessPath!));
+        return (Process.Start(psi) ?? throw new IOException("업데이트 도우미 실행 실패"), Path.Combine(update.Directory, "ready"));
+    }
+
+    // Run once at startup. Never recurse or remove unknown files, active stages, links or the installed backup.
+    internal static void CleanCache(string root)
+    {
+        try
+        {
+            if (!Directory.Exists(root)) return;
+            if (Mutex.TryOpenExisting("LunaCapture.UpdateInstaller", out var active)) { active.Dispose(); return; }
+            string[] known = ["LunaCapture.exe", UpdateInstaller.HelperName, "UpdateHelper.exe",
+                "Pretendard-LICENSE.txt", "LunaSans-NOTICE.txt", "CHANGELOG.json", "ready", "version", "cancel", "healthy"];
+            foreach (string dir in Directory.EnumerateDirectories(root))
+            {
+                try
+                {
+                    if (!UpdateInstaller.IsStageDirectory(dir, root) || Directory.GetLastWriteTimeUtc(dir) > DateTime.UtcNow.AddDays(-7))
+                        continue;
+                    string[] files = Directory.GetFileSystemEntries(dir);
+                    if (files.Any(f => !known.Contains(Path.GetFileName(f)) ||
+                        (File.GetAttributes(f) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)) continue;
+                    foreach (string file in files) File.Delete(file);
+                    Directory.Delete(dir, false);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error(ex); }
+            }
+        }
+        catch (Exception ex) { Log.Error(ex); }
     }
 }

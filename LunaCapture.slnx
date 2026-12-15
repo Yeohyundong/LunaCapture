@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/LunaCapture/LunaCapture.csproj" />
+    <Project Path="src/LunaCapture.Maintenance/LunaCapture.Maintenance.csproj" />
   </Folder>
 </Solution>

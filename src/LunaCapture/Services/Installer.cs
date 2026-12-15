@@ -18,7 +18,7 @@ internal static unsafe partial class Installer
     public static string InstallDir => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", AppName);
 
-    public static string InstalledExe => Path.Combine(InstallDir, "LunaCapture.exe");
+    public static string InstalledExe => UpdateInstaller.InstalledExe;
 
     static string ShortcutPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.Programs), "LunaCapture.lnk");
@@ -93,9 +93,14 @@ internal static unsafe partial class Installer
 
     static void InstallCore(bool autoStart)
     {
+        if (InstalledVersion is { } installed && installed >= CurrentVersion)
+            throw new InvalidOperationException("이미 같은 버전 이상이 설치돼 있어요.");
         CloseForUpdate();
         Directory.CreateDirectory(InstallDir);
-        File.Copy(CurrentExe, InstalledExe, overwrite: true);
+        string next = InstalledExe + ".next";
+        File.Copy(CurrentExe, next, overwrite: true);
+        if (File.Exists(InstalledExe)) UpdateInstaller.ReplaceExecutable(next, InstalledExe, InstalledExe + ".previous");
+        else File.Move(next, InstalledExe);
 
         // 같은 폴더의 글꼴 라이선스 안내도 함께 (OFL)
         string srcDir = Path.GetDirectoryName(CurrentExe)!;
@@ -164,8 +169,12 @@ internal static unsafe partial class Installer
         User32.GetWindowThreadProcessId(window, &pid);
         if (SendMessageTimeoutW(window, SafeUpdateClose, 0, 0, 2, 1000, out nuint allowed) == 0 || allowed != 1)
             throw new InvalidOperationException("기존 앱에서 편집·녹화를 마무리하고 트레이에서 종료한 뒤 다시 설치해 주세요. 작업 중인 앱은 강제로 종료하지 않습니다.");
-        using var process = Process.GetProcessById((int)pid);
-        if (!process.WaitForExit(5000)) throw new InvalidOperationException("기존 앱이 아직 종료 중입니다. 잠시 후 다시 시도해 주세요.");
+        try
+        {
+            using var process = Process.GetProcessById((int)pid);
+            if (!process.WaitForExit(5000)) throw new InvalidOperationException("기존 앱이 아직 종료 중입니다. 잠시 후 다시 시도해 주세요.");
+        }
+        catch (ArgumentException) { /* The app already exited after acknowledging SafeUpdateClose. */ }
     }
 
     [LibraryImport("user32.dll")]

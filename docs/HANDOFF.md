@@ -1,7 +1,7 @@
 # LunaCapture 인수인계
 
 - 문서 갱신일: 2026-12-15 (한국 시간)
-- 코드 기준 버전: **1.2.21** (`src/LunaCapture/LunaCapture.csproj`)
+- 코드 기준 버전: **1.2.22** (`src/LunaCapture/LunaCapture.csproj`)
 - 1.2.15 공개 릴리스는 1.2.10 이후의 변경 사항을 모은다. 1.2.11~1.2.14의 작업 이력은 아래에 유지하고, 사용자용 CHANGELOG는 1.2.15 한 항목으로 통합했다.
 - 저장소: <https://github.com/Yeohyundong/LunaCapture> / 기본 브랜치 `main`
 - 시작할 때 Git 상태·현재 버전·요청 범위를 다시 확인한다. 아래 배포 결과는 이전 작업에서 확인한 사실이며 실시간 원격 조회 결과가 아니다.
@@ -38,7 +38,7 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 | 설정 | `Services/AppSettings.cs`, `Editor/EditorWindow.Settings.cs` |
 | GIF·동영상 | `TrayApp.Recording.cs`, `Recording/`, `Gif/`, `Editor/GifTrimWindow.cs` |
 | 클립보드 | `Services/ClipboardService.cs` |
-| 설치·업데이트 | `Services/Installer.cs`, `Services/UpdateService.cs`, `Services/UpdateInstaller.cs`, `Services/ReleaseChannel.cs`, `TrayApp.Updates.cs` |
+| 설치·업데이트 | `Services/Installer.cs`, `Services/UpdateService.cs`, `Services/UpdateInstaller.cs`, `Services/ReleaseChannel.cs`, `TrayApp.Updates.cs`, `Editor/UpdateFailureWindow.cs`, `src/LunaCapture.Maintenance/` |
 | 업데이트 내역 | `Services/ReleaseNotes.cs`, `Editor/UpdateNotesWindow.cs`, 루트 `CHANGELOG.json` |
 | 앱 내 피드백 | `Editor/FeedbackWindow.cs`, `Services/FeedbackClient.cs`, `Services/ReleaseChannel.cs` |
 | 네이티브 API·메모리·그림 | `Interop/`, `Graphics/` |
@@ -55,6 +55,14 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 - 파일명은 앱 이름 우선 / 날짜·시간 우선 / Luna 고정 3가지다. 타임스탬프는 `yyyyMMdd_HHmmss_fff`, 전체 화면·앱 판별 실패는 Luna 대체. 금지 문자 치환과 앱 이름 길이 제한을 적용한다.
 
 ## 최근 변경 사항
+
+### 1.2.22 — 자동 업데이트 안정화
+
+- 설치본은 시작 시와 이후 4시간 간격으로 확인한다. 확인·다운로드·도우미 준비 실패 시 자동 업데이트가 켜져 있으면 5분 → 30분 → 60분 간격으로 재시도한다. 실행 중인 앱이 교체 후 곧바로 종료되어 복원한 경우에는 반복 재시작 방지를 위해 기존 24시간 보류를 유지한다.
+- 트레이와 편집 창 설정 메뉴의 상태 표시를 공유한다. 실패 알림이나 메뉴에서 원인을 보고 다시 시도 또는 복구를 선택한다. 복구는 검증한 새 EXE를 다시 해시 확인한 후 일반 설치 창으로 열고, 사용할 수 없으면 공식 최신 EXE 주소를 브라우저에 연다. 자동 실패는 작업 중 창을 띄우지 않는다.
+- 새 ZIP 루트의 `LunaCapture.Maintenance.exe`와 앱은 같은 버전이며 `asInvoker`를 명시한다. ZIP 해시와 두 EXE의 버전을 확인하고 추출 시 해시를 계산한다. 실행 직전에 도우미 해시를 재확인한다. 도우미는 실행 경로, 부모 PID·시작 시각·경로 또는 해시, 설치본과 후보 버전, EXE 해시를 확인하고 교체 전 앱의 자발적 종료를 기다린다. 임시 폴더는 시작 시 7일 넘은 알려진 구성만 정리한다.
+- 1.2.21 이하는 현재 실행본을 복사한 기존 도우미로 1.2.22를 설치한다. 구버전의 740 오류로 도우미 실행 자체가 실패하면 최신 EXE로 1회 수동 업데이트가 필요하다. 1.2.22부터 다음 ZIP의 독립 도우미를 사용한다. 기존 도우미가 보내는 `--update-health`와 version/healthy 신호, ZIP 루트의 EXE·라이선스 이름을 유지한다.
+- 로컬에서 .NET SDK 10.0.405로 빌드하고 GIF·기록·업데이트·피드백·녹화 selftest를 통과했다. `./tools/test-update.ps1 -Version 1.2.22`는 Git의 1.2.2 및 1.2.21 업데이트 코드로 후보 ZIP을 검증한 뒤 임시 경로에서 도우미의 교체 로직, 취소, 시작 실패에 따른 복구, 교체된 EXE의 selftest 재실행을 검사한다. 실제 사용자 설치본 교체나 실사용 PC의 740 재현은 포함하지 않는다.
 
 ### 1.2.21 — GIF 화면 크롭과 반복 편집
 
@@ -211,13 +219,13 @@ foreach ($kind in @('history', 'update', 'feedback')) {
 
 ## 자동 배포·업데이트·문서 갱신
 
-`main`의 `src/LunaCapture/LunaCapture.csproj` 변경 푸시가 `.github/workflows/release.yml`을 실행한다. 수동 실행도 가능하다. Windows 러너에서 빌드→history/update/feedback 테스트→`tools/publish-release.ps1`로 Release를 게시한다. 기존 동일 버전을 덮어쓰지 않는다. EXE·ZIP·`SHA256SUMS.txt`를 공개한다.
+`main`의 `src/LunaCapture/LunaCapture.csproj` 변경 푸시가 `.github/workflows/release.yml`을 실행한다. 수동 실행도 가능하다. Windows 러너에서 빌드→history/update/feedback 및 구버전 호환 테스트→`tools/publish-release.ps1`로 Release를 게시한다. 기존 동일 버전을 덮어쓰지 않는다. EXE·ZIP·`SHA256SUMS.txt`를 공개한다.
 
-전용 업데이트 서버 없이 GitHub Releases를 사용한다. `ReleaseChannel.Repository`는 `Yeohyundong/LunaCapture`다. 설치된 앱은 시작 시와 하루 한 번 확인하고 백그라운드로 내려받는다. 모든 작업 창이 닫힌 뒤 적용하며 사용자 설정·기록을 유지한다. 포터블은 자동 교체하지 않는다. ZIP SHA-256·버전 검증, 이전 EXE 백업·시작 실패 복구가 있다. 코드 서명은 아직 없다.
+전용 업데이트 서버 없이 GitHub Releases를 사용한다. `ReleaseChannel.Repository`는 `Yeohyundong/LunaCapture`다. 설치된 앱은 시작 시와 4시간마다 확인하고 백그라운드로 내려받는다. 모든 작업 창이 닫힌 뒤 적용하며 사용자 설정·기록을 유지한다. 포터블은 자동 교체하지 않는다. ZIP SHA-256·버전 검증, 이전 EXE 백업·시작 실패 복구가 있다. 코드 서명은 아직 없다.
 
-1.2.16부터 수동 확인 또는 준비 알림을 열면 검증을 마친 업데이트의 변경 내역과 **업데이트하고 다시 시작** 버튼을 표시한다. `UpdateChoice`는 자동 적용, 사용자 확인 중, 명시적 적용을 구분한다. ‘나중에’나 닫기는 현재 실행 중 해당 버전을 보류한다. 버튼으로 예약하면 자동 업데이트가 꺼져 있어도 안전 조건에 따라 한 번 적용한다. 편집·녹화·기록 창 등의 안전 검사를 마친 뒤 기존 업데이트 도우미를 사용한다. 이미 진행 중인 백그라운드 확인에도 수동 요청을 전달한다.
+1.2.16부터 수동 확인 또는 준비 알림을 열면 검증을 마친 업데이트의 변경 내역과 **업데이트하고 다시 시작** 버튼을 표시한다. `UpdateChoice`는 자동 적용, 사용자 확인 중, 명시적 적용을 구분한다. ‘나중에’나 닫기는 현재 실행 중 해당 버전을 보류한다. 버튼으로 예약하면 자동 업데이트가 꺼져 있어도 안전 조건에 따라 한 번 적용한다. 편집·녹화·기록 창 등의 안전 검사를 마친 뒤 업데이트 도우미를 사용한다. 이미 진행 중인 백그라운드 확인에도 수동 요청을 전달한다.
 
-1.2.17부터 기존 설치본이 있으면 ZIP·프로젝트 폴더에서 실행한 상태에서도 수동 확인이 가능하다. 비교 기준은 실행본과 설치본 중 높은 버전이다. 명시적으로 적용을 선택하면 도우미가 실행본과 자신의 해시를 비교하고 기존 설치본의 버전을 확인한다. 작업이 끝나면 고정 설치 경로의 실행 파일을 갱신하고 설치본을 재실행한다. 백그라운드 자동 확인은 설치본에서 수행한다.
+1.2.17부터 기존 설치본이 있으면 ZIP·프로젝트 폴더에서 실행한 상태에서도 수동 확인이 가능하다. 비교 기준은 실행본과 설치본 중 높은 버전이다. 명시적으로 적용을 선택하면 도우미가 전달된 해시와 실행본의 해시를 비교하고 기존 설치본의 버전을 확인한다. 작업이 끝나면 고정 설치 경로의 실행 파일을 갱신하고 설치본을 재실행한다. 백그라운드 자동 확인은 설치본에서 수행한다.
 
 배포본 selftest에서 실행본과 설치본 버전 비교, 도우미 일치 검사, 다운그레이드 방지와 기존 파일 교체를 확인했다. 실제 설치본 교체와 재시작은 이 PC에서 실행하지 않았다.
 

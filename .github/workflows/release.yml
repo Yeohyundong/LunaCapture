@@ -27,6 +27,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           dotnet-version: '10.0.x'
@@ -61,6 +62,10 @@ jobs:
             if ($test.ExitCode -ne 0 -or !(Test-Path $result)) { throw "$kind test failed" }
             Get-Content $result
           }
+      - name: Check legacy clients, package handoff, cancellation and rollback
+        if: steps.version.outputs.skip != 'true'
+        shell: pwsh
+        run: ./tools/test-update.ps1 -Version "${{ steps.version.outputs.version }}"
       - name: Publish release with executable, package, and checksums
         if: steps.version.outputs.skip != 'true'
         shell: pwsh

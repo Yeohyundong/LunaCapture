@@ -234,7 +234,8 @@ internal sealed unsafe partial class TrayApp : NativeWindow
     {
         _editor?.Close();
         _editor = new EditorWindow(doc, status, () => { _editor = null; MemoryTrimmer.Trim(); },
-            Settings.HistoryMax > 0 ? OpenEntryAsDocument : null, HandleEditorSetting);
+            Settings.HistoryMax > 0 ? OpenEntryAsDocument : null, HandleEditorSetting)
+            { UpdateMenuLabel = () => UpdateMenuText };
     }
 
     /// <summary>기록 항목 → 편집기 문서 (원본 + 그려 둔 주석).</summary>
@@ -278,7 +279,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
         User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenImageFolder, "이미지·GIF 폴더 열기");
         User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenVideoFolder, "동영상 폴더 열기");
 
-        User32.AppendMenuW(menu, Win.MF_STRING, CmdCheckUpdate, "업데이트 확인");
+        User32.AppendMenuW(menu, Win.MF_STRING, CmdCheckUpdate, UpdateMenuText);
         User32.AppendMenuW(menu, Win.MF_STRING, CmdUpdateHistory, "업데이트 내역");
         User32.AppendMenuW(menu, Win.MF_STRING, CmdFeedback, "이거 고쳐주세요! ✉");
         nint settings = User32.CreatePopupMenu();

@@ -6,7 +6,7 @@ unsafe
 {
     if (args.Length == 2 && args[0] == "--feedback-selftest") { LunaCapture.Services.FeedbackSelfTest.Run(args[1]); return; }
     if (args.Length == 2 && args[0] == "--recording-selftest") { LunaCapture.Recording.RecordingSelfTest.Run(args[1]); return; }
-    if (args.Length > 0 && args[0] == "--apply-update") { LunaCapture.Services.UpdateInstaller.Apply(args); return; }
+    if (args.Length > 0 && args[0] == "--apply-update") return; // 교체는 별도 도우미만 수행한다.
     if (args.Length == 2 && args[0] == "--update-selftest") { LunaCapture.Services.UpdateSelfTest.Run(args[1]); return; }
     if (args.Length == 2 && args[0] == "--update-download-selftest")
     {
@@ -583,8 +583,10 @@ unsafe
     try
     {
         var app = new TrayApp(args.Contains("--skip-update-once"));
+        if (args.Contains("--update-failed")) app.ReportRollback();
         LunaCapture.Services.Installer.RefreshInstalledVersion();
-        LunaCapture.Services.UpdateInstaller.SignalHealthy(args);
+        if (LunaCapture.Services.Installer.IsRunningInstalled)
+            LunaCapture.Services.UpdateInstaller.SignalHealthy(args, LunaCapture.Services.Installer.Version);
         GC.KeepAlive(app);
         LunaCapture.Services.MemoryTrimmer.Trim(); // 시작 준비에 쓴 메모리를 돌려주고 트레이에서 가볍게 대기
 

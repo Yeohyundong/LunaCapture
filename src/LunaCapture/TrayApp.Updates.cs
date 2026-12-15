@@ -21,15 +21,29 @@ internal sealed unsafe partial class TrayApp
     Editor.UpdateNotesWindow? _updateNotes;
     bool IsUpdateBusy => _busy || _finishingCapture || _finishingRecording;
 
+    int _updateFailures;
+    string? _updateError;
+    PendingUpdate? _repairSource;
+    Editor.UpdateFailureWindow? _failureWindow;
+    bool AutomaticChecks => Installer.IsRunningInstalled && Settings.AutoUpdate;
+    string UpdateMenuText => _updateHelper != null ? "업데이트 적용 중…" :
+        _updateCheck != null ? "업데이트 확인 중…" :
+        _updateError != null ? "업데이트 실패 · 다시 시도 / 복구" :
+        _pendingUpdate != null ? $"업데이트 {_pendingUpdate.Version} · " +
+            (UpdateService.HasApplyConsent(_updateChoice, AutomaticChecks) ? "작업 종료 대기" : "적용하기") :
+        "업데이트 확인";
+
     void StartUpdates(bool skip)
     {
         User32.SetTimer(Handle, UpdateTimer, _updateInterval, 0);
+        _ = Task.Run(() => UpdateService.CleanCache(UpdateInstaller.CacheRoot));
         _nextUpdateCheck = skip ? DateTimeOffset.UtcNow.AddDays(1) : DateTimeOffset.UtcNow;
         if (!skip && Settings.AutoUpdate && Installer.IsRunningInstalled) BeginUpdateCheck(false);
     }
 
     void BeginUpdateCheck(bool manual)
     {
+        if (manual && _updateError != null) { ShowUpdateFailure(); return; }
         bool runningInstalled = Installer.IsRunningInstalled;
         if (!runningInstalled && !manual) return;
         var installedVersion = runningInstalled ? null : Installer.InstalledVersion;
@@ -58,6 +72,8 @@ internal sealed unsafe partial class TrayApp
         {
             var current = Version.Parse(Installer.Version);
             var baseline = UpdateService.CheckBaseline(current, installedVersion);
+            _updateError = null;
+            _repairSource = null;
             _updateCheck = Task.Run(() => UpdateService.CheckAsync(baseline));
         }
         RefreshUpdateTimer();
@@ -86,7 +102,13 @@ internal sealed unsafe partial class TrayApp
         {
             _updateCheck = null;
             var result = completed.GetAwaiter().GetResult();
-            _nextUpdateCheck = DateTimeOffset.UtcNow.AddHours(result.Failed ? 1 : 24);
+            if (result.Failed)
+            {
+                ReportUpdateFailure(result.Message, _manualCheck);
+                return;
+            }
+            if (result.Update == null) _updateFailures = 0;
+            _nextUpdateCheck = DateTimeOffset.UtcNow + UpdateService.CheckInterval;
             _pendingUpdate = result.Update;
             if (_manualCheck && result.Update is { } manual)
                 ShowUpdateNotes(manual);
@@ -97,15 +119,22 @@ internal sealed unsafe partial class TrayApp
         }
         if (_updateHelper != null && _updateHelper.HasExited)
         {
-            UpdateApplyFailed();
+            ReportUpdateFailure(_updateHelper.ExitCode switch
+            {
+                3 => "다른 설치 또는 업데이트가 진행 중이에요.",
+                4 => "설치본 버전이 변경됐어요. 다시 확인하세요.",
+                5 => "업데이트 파일에 접근할 권한이 없어요.",
+                _ => "업데이트 도우미가 실행 파일이나 설치 경로를 확인하지 못했어요."
+            }, _updateChoice == UpdateChoice.Apply);
+            return;
         }
         if (_pendingUpdate == null)
         {
-            if (Installer.IsRunningInstalled && Settings.AutoUpdate && DateTimeOffset.UtcNow >= _nextUpdateCheck)
+            if (_updateCheck == null && _failureWindow == null && AutomaticChecks && DateTimeOffset.UtcNow >= _nextUpdateCheck)
                 BeginUpdateCheck(false);
             return;
         }
-        if (!UpdateService.HasApplyConsent(_updateChoice, Installer.IsRunningInstalled && Settings.AutoUpdate)) return;
+        if (!UpdateService.HasApplyConsent(_updateChoice, AutomaticChecks)) return;
         // Every application-owned window (including GIF trim/palettes/dialogs) blocks replacement.
         if (!CanRestartForUpdate()) return;
         if (_updateHelper == null)
@@ -118,7 +147,7 @@ internal sealed unsafe partial class TrayApp
             catch (Exception ex)
             {
                 Log.Error(ex);
-                UpdateApplyFailed();
+                ReportUpdateFailure(UpdateService.Explain(ex), _updateChoice == UpdateChoice.Apply);
             }
             return;
         }
@@ -129,19 +158,71 @@ internal sealed unsafe partial class TrayApp
         }
         else if (DateTimeOffset.UtcNow - _helperStarted > TimeSpan.FromSeconds(40))
         {
-            UpdateApplyFailed();
+            ReportUpdateFailure("업데이트 도우미가 응답하지 않아요.", _updateChoice == UpdateChoice.Apply);
         }
     }
 
     bool CanRestartForUpdate() => UpdateService.CanApply(IsUpdateBusy, IsRecording,
         _recSetup != null || _recBar != null, NativeWindow.HasOtherWindows(Handle), _menuOpen);
 
-    void UpdateApplyFailed()
+    internal void ReportRollback()
     {
+        _updateError = "새 버전 교체 또는 시작에 실패해 이전 버전으로 돌아왔어요.";
+        Notify("업데이트 복구 완료", _updateError, Win.NIIF_WARNING, ShowUpdateFailure);
+    }
+
+    void ReportUpdateFailure(string reason, bool manual)
+    {
+        _manualCheck = false;
+        _updateError = reason;
+        _repairSource = _pendingUpdate;
         CancelUpdateHelper();
         _pendingUpdate = null;
-        _nextUpdateCheck = DateTimeOffset.UtcNow.AddHours(1);
-        Notify("업데이트를 적용하지 못했어요", "현재 버전으로 계속 사용할 수 있어요.", Win.NIIF_INFO);
+        var delay = UpdateService.RetryDelay(++_updateFailures);
+        _nextUpdateCheck = DateTimeOffset.UtcNow + delay;
+        Log.Info($"업데이트 실패 ({_updateFailures}) {reason}");
+        if (manual && !IsUpdateBusy && !IsRecording && !_menuOpen) ShowUpdateFailure();
+        else if (manual || _updateFailures <= 3)
+            Notify("업데이트 실패", reason + (AutomaticChecks ? $" {delay.TotalMinutes:0}분 뒤 재시도해요." : "") +
+                " 클릭하면 복구 방법을 볼 수 있어요.", Win.NIIF_WARNING, ShowUpdateFailure);
+    }
+
+    void ShowUpdateFailure()
+    {
+        if (_updateError == null) return;
+        if (_failureWindow != null) { User32.ForceForeground(_failureWindow.Handle); return; }
+        _failureWindow = new Editor.UpdateFailureWindow(_editor?.Handle ?? Handle, _updateError, _repairSource?.Version,
+            () => _failureWindow = null,
+            () => { _updateError = null; BeginUpdateCheck(true); }, RepairUpdate);
+    }
+
+    void RepairUpdate()
+    {
+        // A fresh installer can use the normal safe-close handshake even if the helper cannot start.
+        if (_repairSource is { } update)
+        {
+            try
+            {
+                using var file = File.OpenRead(update.Exe);
+                if (Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(file)) == update.Sha256 &&
+                    UpdateInstaller.CanReplaceInstalled(Installer.InstalledVersion, Version.Parse(update.Version)))
+                {
+                    using var setup = Process.Start(new ProcessStartInfo(update.Exe) { UseShellExecute = false, WorkingDirectory = update.Directory });
+                    if (setup != null) return;
+                }
+            }
+            catch (Exception ex) { Log.Error(ex); }
+        }
+        try
+        {
+            Process.Start(new ProcessStartInfo(ReleaseChannel.WebUrl + "/releases/latest/download/LunaCapture.exe")
+                { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex);
+            Notify("복구 파일을 열지 못했어요", "GitHub의 LunaCapture 최신 릴리스에서 설치 파일을 받아 주세요.", Win.NIIF_WARNING);
+        }
     }
 
     void CancelUpdateHelper()
@@ -192,7 +273,13 @@ internal sealed unsafe partial class TrayApp
     {
         Settings.AutoUpdate = !Settings.AutoUpdate;
         AppSettings.Save();
-        if (!Settings.AutoUpdate) CancelUpdateHelper();
+        if (!Settings.AutoUpdate)
+        {
+            bool started = _updateHelper != null;
+            CancelUpdateHelper();
+            // Don't reuse ready/cancel files from a previously started helper.
+            if (started) _pendingUpdate = null;
+        }
         else
         {
             if (_pendingUpdate == null) BeginUpdateCheck(false);
