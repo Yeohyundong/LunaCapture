@@ -9,7 +9,7 @@ internal enum TailDir { BottomLeft, BottomRight, TopLeft, TopRight, Left, Right,
 
 /// <summary>
 /// 편집기의 스티커 · 번호 배지 · 말풍선 그림.
-/// 이미지 파일 없이 도형으로 그린다(앱 용량·메모리 증가 없음). 납작하지 않게
+/// 기본 스티커는 도형으로, 이모지는 내장 PNG로 그린다. 기본 스티커에는
 /// 그림자 + 흰 테두리 + 위가 밝은 그라데이션 + 윗부분 광택으로 "스티커" 느낌을 낸다.
 /// </summary>
 internal static class Stickers
@@ -28,7 +28,8 @@ internal static class Stickers
         StickerKind.Question => "물음표",
         StickerKind.Heart => "하트",
         StickerKind.Star => "별",
-        _ => "웃음",
+        StickerKind.Smile => "웃음",
+        _ => EmojiCatalog.Name(k),
     };
 
     const uint White = 0xFFFFFFFF;
@@ -87,6 +88,10 @@ internal static class Stickers
 
             case StickerKind.Smile:
                 Smile(g, cx, cy, size);
+                break;
+            default:
+                if (!EmbeddedPng.Draw(g, (int)kind, cx, cy, size))
+                    Draw(g, StickerKind.Question, cx, cy, size);
                 break;
         }
     }

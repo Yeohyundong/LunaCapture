@@ -5,7 +5,7 @@ LunaCapture UI 글꼴 만들기: Pretendard(SIL OFL 1.1)를 앱에 필요한 글
 - 없는 글자(드문 한글 등)는 Windows가 자동으로 맑은 고딕으로 대신 그린다.
 - OFL 규칙상 수정한 글꼴은 원래 이름(Reserved Font Name "Pretendard")을 쓸 수 없어 이름을 바꾼다.
 
-사용법: python make_ui_font.py <Pretendard-Regular.ttf> <Pretendard-Bold.ttf> <출력 폴더>
+사용법: python make_ui_font.py <Pretendard-Regular.ttf> <Pretendard-Bold.ttf> <출력 폴더> [Pretendard-Medium.ttf]
 필요: pip install fonttools
 """
 import sys
@@ -72,6 +72,22 @@ def rename(font: TTFont, style: str):
     # 원본 저작권(nameID 0)과 라이선스(13, 14)는 그대로 둔다.
 
 
+def balance_ui_spacing(font: TTFont):
+    """UI Medium 전용. 글자 윤곽과 영문 커닝을 유지하고 한글의 오른쪽 여백 편차만 줄인다."""
+    em = font["head"].unitsPerEm
+    metrics = font["hmtx"]
+    cmap = font.getBestCmap()
+    glyphs = font["glyf"]
+    # 여백이 극단적으로 좁거나 넓은 글자만 더 많이 보정한다.
+    for name in {name for cp, name in cmap.items() if 0xAC00 <= cp <= 0xD7A3}:
+        advance, left = metrics[name]
+        right = advance - glyphs[name].xMax
+        correction = round((em * 0.0645 - right) * 0.6)
+        metrics[name] = (advance + correction, left)
+    space = cmap[0x20]
+    metrics[space] = (round(em * 0.2734), metrics[space][1])
+
+
 def build(src: Path, style: str, out_dir: Path):
     options = subset.Options()
     # GDI+는 OpenType 조합 규칙(GSUB)을 쓰지 않는다. 규칙을 남기면 자모 조합 때문에 모든 한글이 딸려 와서 커지므로 자간(kern)만 남긴다.
@@ -87,6 +103,8 @@ def build(src: Path, style: str, out_dir: Path):
     sub.populate(unicodes=codepoints())
     sub.subset(font)
     rename(font, style)
+    if style == "Medium":
+        balance_ui_spacing(font)
 
     out = out_dir / f"LunaSans-{style}.ttf"
     font.save(str(out))
@@ -98,3 +116,5 @@ if __name__ == "__main__":
     out_dir.mkdir(parents=True, exist_ok=True)
     build(regular, "Regular", out_dir)
     build(bold, "Bold", out_dir)
+    if len(sys.argv) > 4:
+        build(Path(sys.argv[4]), "Medium", out_dir)

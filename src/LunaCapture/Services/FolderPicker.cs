@@ -17,6 +17,7 @@ internal static unsafe partial class FolderPicker
     const uint SIGDN_FILESYSPATH = 0x80058000;
 
     [LibraryImport("ole32.dll")] private static partial int CoInitializeEx(nint reserved, uint coinit);
+    [LibraryImport("ole32.dll")] private static partial void CoUninitialize();
     [LibraryImport("ole32.dll")] private static partial int CoCreateInstance(Guid* clsid, nint outer, uint ctx, Guid* iid, nint* obj);
     [LibraryImport("ole32.dll")] private static partial void CoTaskMemFree(nint p);
     [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
@@ -28,43 +29,45 @@ internal static unsafe partial class FolderPicker
     /// <summary>폴더를 고르게 한다. 취소하면 null.</summary>
     public static string? Pick(nint owner, string title, string? initialFolder)
     {
-        CoInitializeEx(0, 2 /* COINIT_APARTMENTTHREADED */);
+        // MTA에서 실패한 초기화를 무시하고 Show를 호출하면 소유 창이 응답하지 않는다.
+        Marshal.ThrowExceptionForHR(CoInitializeEx(0, 2 /* COINIT_APARTMENTTHREADED */));
 
         nint dialog = 0, folderItem = 0, result = 0;
         try
         {
             Guid clsid = CLSID_FileOpenDialog, iid = IID_IFileOpenDialog;
-            if (CoCreateInstance(&clsid, 0, CLSCTX_INPROC_SERVER, &iid, &dialog) < 0) return null;
+            Marshal.ThrowExceptionForHR(CoCreateInstance(&clsid, 0, CLSCTX_INPROC_SERVER, &iid, &dialog));
 
             // IFileDialog: 9 SetOptions, 12 SetFolder, 17 SetTitle, 20 GetResult / IModalWindow: 3 Show
-            ((delegate* unmanaged<nint, uint, int>)Slot(dialog, 9))(dialog, FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
+            Marshal.ThrowExceptionForHR(((delegate* unmanaged<nint, uint, int>)Slot(dialog, 9))(dialog, FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM));
             fixed (char* t = title)
                 ((delegate* unmanaged<nint, char*, int>)Slot(dialog, 17))(dialog, t);
 
             if (initialFolder != null && Directory.Exists(initialFolder))
             {
                 Guid itemIid = IID_IShellItem;
-                if (SHCreateItemFromParsingName(initialFolder, 0, &itemIid, &folderItem) >= 0)
+                if (SHCreateItemFromParsingName(Path.GetFullPath(initialFolder), 0, &itemIid, &folderItem) >= 0)
                     ((delegate* unmanaged<nint, nint, int>)Slot(dialog, 12))(dialog, folderItem);
             }
 
             int hr = ((delegate* unmanaged<nint, nint, int>)Slot(dialog, 3))(dialog, owner);
-            if (hr < 0) return null; // 취소 포함
+            if (hr == unchecked((int)0x800704C7)) return null; // ERROR_CANCELLED
+            Marshal.ThrowExceptionForHR(hr);
 
-            if (((delegate* unmanaged<nint, nint*, int>)Slot(dialog, 20))(dialog, &result) < 0) return null;
+            Marshal.ThrowExceptionForHR(((delegate* unmanaged<nint, nint*, int>)Slot(dialog, 20))(dialog, &result));
 
             // IShellItem: 5 GetDisplayName
             nint name;
-            if (((delegate* unmanaged<nint, uint, nint*, int>)Slot(result, 5))(result, SIGDN_FILESYSPATH, &name) < 0) return null;
-            string path = new((char*)name);
-            CoTaskMemFree(name);
-            return path;
+            Marshal.ThrowExceptionForHR(((delegate* unmanaged<nint, uint, nint*, int>)Slot(result, 5))(result, SIGDN_FILESYSPATH, &name));
+            try { return new string((char*)name); }
+            finally { CoTaskMemFree(name); }
         }
         finally
         {
             Release(result);
             Release(folderItem);
             Release(dialog);
+            CoUninitialize();
         }
     }
 }

@@ -17,7 +17,7 @@ internal abstract unsafe class PanelWindow : NativeWindow
         public bool Enabled = true;
     }
 
-    protected const uint PanelBg = 0xFF232329, PanelBorder = 0xFF3A3A44, TextMain = 0xFFECECF1, TextSub = 0xFF9A9AA6;
+    protected const uint PanelBg = 0xFF212129, PanelBorder = 0xFF40404D, TextMain = 0xFFF5F5FA, TextSub = 0xFFBBBDCD;
     protected const uint Accent = 0xFF8B7CF6, AccentHover = 0xFF9D90FF, ItemBg = 0xFF2F2F37, ItemHover = 0xFF3B3B45;
     protected const uint RecRed = 0xFFE5484D;
 
@@ -174,18 +174,7 @@ internal abstract unsafe class PanelWindow : NativeWindow
         g.FillRoundRect(bg, r.Left, r.Top, r.Width, r.Height, Px(6));
         uint fg = enabled ? (primary ? 0xFFFFFFFF : TextMain) : TextSub;
 
-        if (icon == IconKind.None)
-        {
-            g.CenterText(text, font, fg, r.Left, r.Top, r.Width, r.Height);
-            return;
-        }
-        // 아이콘 (+ 글자): 둘을 한 덩어리로 가운데 정렬
-        float iconSize = Px(12), gap = text.Length > 0 ? Px(7) : 0;
-        float tw = text.Length > 0 ? g.MeasureWidth(text, font) : 0;
-        float x = r.Left + (r.Width - iconSize - gap - tw) / 2;
-        float cy = r.Top + r.Height / 2f;
-        Icons.Draw(g, icon, x + iconSize / 2, cy, iconSize, fg);
-        if (text.Length > 0) g.Text(text, font, fg, x + iconSize + gap, cy - g.LineHeight(font) / 2);
+        Icons.Label(g, r, icon, Px(12), Px(8), text, font, fg);
     }
 
     /// <summary>여러 선택지 중 하나를 고르는 세그먼트 버튼.</summary>

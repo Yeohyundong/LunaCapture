@@ -31,6 +31,19 @@ internal sealed class AppSettings
 
     // 편집기: 마지막으로 고른 스티커 / 말풍선 꼬리 방향
     public int Sticker { get; set; }
+    public List<int> RecentStickers { get; set; } = [];
+    const int RecentLimit = 16;
+
+    public bool RememberSticker(int id)
+    {
+        if (!Editor.EmojiCatalog.IsKnown(id) || (Sticker == id && RecentStickers.Count > 0 && RecentStickers[0] == id)) return false;
+        Sticker = id;
+        RecentStickers.Remove(id);
+        RecentStickers.Insert(0, id);
+        if (RecentStickers.Count > RecentLimit) RecentStickers.RemoveAt(RecentLimit);
+        return true;
+    }
+
     public int BubbleTail { get; set; }
     public int ShapeStyle { get; set; }
     public uint SelectedColor { get; set; } = 0xFFE5484D;
@@ -95,6 +108,7 @@ internal sealed class AppSettings
             if (File.Exists(FilePath))
                 Current = JsonSerializer.Deserialize(File.ReadAllText(FilePath), SettingsJson.Default.AppSettings) ?? new();
             Current.SavedRegions ??= [];
+            Current.RecentStickers = (Current.RecentStickers ?? []).Where(Editor.EmojiCatalog.IsKnown).Distinct().Take(RecentLimit).ToList();
             Current.SavedRegions.RemoveAll(region => region == null || !region.IsValid);
         }
         catch (Exception ex)
@@ -113,7 +127,20 @@ internal sealed class AppSettings
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
             File.WriteAllText(temporary, JsonSerializer.Serialize(Current, SettingsJson.Default.AppSettings));
-            File.Move(temporary, FilePath, overwrite: true);
+            // 직전 설정 파일을 다른 프로세스가 잠깐 열어 둔 경우에만 짧게 재시도한다.
+            for (int retry = 0; ; retry++)
+            {
+                try
+                {
+                    File.Move(temporary, FilePath, overwrite: true);
+                    break;
+                }
+                catch (Exception ex) when (retry < 3 && (ex is UnauthorizedAccessException ||
+                    ex is IOException && (ex.HResult & 0xFFFF) is 32 or 33))
+                {
+                    Thread.Sleep(10 << retry);
+                }
+            }
             return true;
         }
         catch (Exception ex)

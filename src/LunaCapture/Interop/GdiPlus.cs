@@ -52,6 +52,7 @@ internal static unsafe partial class GdiPlus
 
     public static void Shutdown()
     {
+        EmbeddedPng.Clear();
         if (s_format != 0) GdipDeleteStringFormat(s_format);
         if (s_token != 0) GdiplusShutdown(s_token);
         s_format = s_token = 0;
@@ -176,6 +177,7 @@ internal static unsafe partial class UiFonts
 {
     /// <summary>앱 화면 글꼴: Pretendard를 앱에 필요한 글자만 남겨 줄인 "Luna Sans" (exe에 내장, tools/make_ui_font.py로 생성).</summary>
     public const string Family = "Luna Sans";
+    public const string Medium = "Luna Sans Medium";
     public const string BoldFamily = "Luna Sans Bold";
     /// <summary>편집기 텍스트 도구 글꼴: 사용자가 어떤 글자를 입력해도 깨지지 않게 모든 한글이 있는 글꼴.</summary>
     public const string Annotation = "Malgun Gothic";
@@ -237,20 +239,20 @@ internal sealed unsafe class Gfx : IDisposable
     const int UnitPixel = 2;
     const int LineCapRound = 2, LineJoinRound = 2;
     const int PixelOffsetNone = 3, PixelOffsetHalf = 4;
-    const int TextAntiAliasGridFit = 3, TextClearTypeGridFit = 5;
+    const int TextAntiAliasGridFit = 3, TextAntiAlias = 4;
 
     nint _g;
 
     /// <param name="forImage">
     /// true = 캡처 이미지에 직접 굽는 그림(주석). ClearType의 색 번짐이 이미지에 남지 않게 흑백 안티앨리어싱을 쓴다.
-    /// false = 화면에 보이는 UI. 윈도우와 같은 ClearType으로 또렷하게.
+    /// false = 화면 UI. 어두운 배경에서도 글자의 획이 뭉치거나 색이 번지지 않게 회색조로 렌더링한다.
     /// </param>
     public Gfx(nint hdc, bool forImage = false)
     {
         nint g;
         GdiPlus.GdipCreateFromHDC(hdc, &g);
         _g = g;
-        Setup(forImage ? TextAntiAliasGridFit : TextClearTypeGridFit);
+        Setup(forImage ? TextAntiAliasGridFit : TextAntiAlias);
     }
 
     /// <summary>GDI+ 비트맵(알파 채널 유지)에 그리는 Graphics.</summary>

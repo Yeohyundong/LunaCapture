@@ -121,8 +121,8 @@ internal sealed unsafe partial class EditorWindow
 
     void DrawMaskStrip(Gfx g, RECT r)
     {
-        using var label = new GdiFont(UiFonts.Family, 12 * _scale, false);
-        using var hint = new GdiFont(UiFonts.Family, 11 * _scale, false);
+        using var label = new GdiFont(UiFonts.Medium, 14 * _scale, false);
+        using var hint = new GdiFont(UiFonts.Medium, 12 * _scale, false);
         var options = CurrentMaskOptions;
         g.Text("가림 방식", label, 0xFFCECED8, r.Left + 10 * _scale, r.Top + 14 * _scale);
         g.Text("적용 범위", label, 0xFFCECED8, r.Left + 10 * _scale, r.Top + 48 * _scale);

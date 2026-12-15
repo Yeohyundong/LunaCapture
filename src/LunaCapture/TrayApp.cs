@@ -16,10 +16,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
 
     const uint CmdRegion = 100, CmdRecord = 103,
         CmdOpenImageFolder = 110, CmdOpenVideoFolder = 111,
-        CmdToggleEditor = 120, CmdToggleTrim = 121, CmdToggleCursor = 122, CmdToggleStartup = 123, CmdToggleTakeover = 124,
-        CmdUninstall = 140, CmdHistory = 150, CmdOpenEditor = 151, CmdHistoryMax = 160, // 160~163: 보관 개수 선택
-        CmdChangeImageFolder = 130, CmdChangeVideoFolder = 131,
-        CmdShortcutSettings = 141, CmdExit = 199;
+        CmdSettings = 120, CmdHistory = 150, CmdOpenEditor = 151, CmdExit = 199;
 
     static AppSettings Settings => AppSettings.Current;
     static string SaveFolder => Settings.ImageFolderOrDefault;
@@ -85,6 +82,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
                 return 0;
 
             case Win.WM_DESTROY:
+                _settingsWindow?.Destroy();
                 _hotkeySettings?.Destroy();
                 _prompt?.Destroy();
                 try { _editor?.Close(); } catch (Exception ex) { Log.Error(ex); }
@@ -234,8 +232,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
     {
         _editor?.Close();
         _editor = new EditorWindow(doc, status, () => { _editor = null; MemoryTrimmer.Trim(); },
-            Settings.HistoryMax > 0 ? OpenEntryAsDocument : null, HandleEditorSetting)
-            { UpdateMenuLabel = () => UpdateMenuText };
+            OpenEntryAsDocument, () => OpenSettings(fromEditor: true));
     }
 
     /// <summary>기록 항목 → 편집기 문서 (원본 + 그려 둔 주석).</summary>
@@ -282,33 +279,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
         User32.AppendMenuW(menu, Win.MF_STRING, CmdCheckUpdate, UpdateMenuText);
         User32.AppendMenuW(menu, Win.MF_STRING, CmdUpdateHistory, "업데이트 내역");
         User32.AppendMenuW(menu, Win.MF_STRING, CmdFeedback, "이거 고쳐주세요! ✉");
-        nint settings = User32.CreatePopupMenu();
-        uint Check(bool on) => Win.MF_STRING | (on ? Win.MF_CHECKED : 0);
-        User32.AppendMenuW(settings, Check(Settings.AutoUpdate), CmdAutoUpdate, "자동 업데이트 (작업 종료 후 적용)");
-        User32.AppendMenuW(settings, Check(Settings.OpenEditor), CmdToggleEditor, "캡처 후 편집기 열기");
-        User32.AppendMenuW(settings, Check(Settings.OpenGifTrim), CmdToggleTrim, "GIF 녹화 후 자르기 창 열기");
-        User32.AppendMenuW(settings, Check(Settings.ShowCursor), CmdToggleCursor, "녹화할 때 마우스 커서 표시");
-        nint historyMenu = User32.CreatePopupMenu();
-        for (int i = 0; i < HistoryStore.MaxOptions.Length; i++)
-        {
-            int n = HistoryStore.MaxOptions[i];
-            User32.AppendMenuW(historyMenu, Check(Settings.HistoryMax == n), CmdHistoryMax + (uint)i, n == 0 ? "기록 안 함" : $"최근 {n}개");
-        }
-        User32.AppendMenuW(settings, 0x10 /* MF_POPUP */, (nuint)historyMenu, "캡처 기록 보관");
-        User32.AppendMenuW(settings, Win.MF_SEPARATOR, 0, null);
-        User32.AppendMenuW(settings, Win.MF_STRING, CmdChangeImageFolder, "이미지·GIF 저장 폴더 바꾸기…\t" + ShortPath(SaveFolder));
-        User32.AppendMenuW(settings, Win.MF_STRING, CmdChangeVideoFolder, "동영상 저장 폴더 바꾸기…\t" + ShortPath(VideoFolder));
-        CaptureFileNameMenu.AppendTo(settings);
-        User32.AppendMenuW(settings, Win.MF_SEPARATOR, 0, null);
-        User32.AppendMenuW(settings, Win.MF_STRING, CmdShortcutSettings, "캡처 단축키 설정하기");
-        User32.AppendMenuW(settings, Check(Settings.PrintScreenTakeover == true), CmdToggleTakeover, "PrtSc 키를 LunaCapture가 우선 사용");
-        User32.AppendMenuW(settings, Check(StartupRegistration.IsEnabled), CmdToggleStartup, "Windows 시작 시 자동 실행");
-        if (Installer.IsRunningInstalled)
-        {
-            User32.AppendMenuW(settings, Win.MF_SEPARATOR, 0, null);
-            User32.AppendMenuW(settings, Win.MF_STRING, CmdUninstall, "LunaCapture 제거…");
-        }
-        User32.AppendMenuW(menu, 0x10 /* MF_POPUP */, (nuint)settings, "설정");
+        User32.AppendMenuW(menu, Win.MF_STRING, CmdSettings, "설정");
 
         User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
         User32.AppendMenuW(menu, Win.MF_STRING, CmdExit, "종료");
@@ -320,55 +291,21 @@ internal sealed unsafe partial class TrayApp : NativeWindow
             pt.X, pt.Y, 0, Handle, 0);
         User32.PostMessageW(Handle, Win.WM_NULL, 0, 0);
         User32.DestroyMenu(menu);
-        if (CaptureFileNameMenu.TryApply(cmd)) return;
 
         switch (cmd)
         {
             case CmdCheckUpdate: BeginUpdateCheck(true); break;
             case CmdUpdateHistory: ShowUpdateNotes(); break;
             case CmdFeedback: OpenFeedback(); break;
-            case CmdAutoUpdate:
-                ToggleAutoUpdate();
-                break;
+            case CmdSettings: OpenSettings(fromEditor: false); break;
             case CmdRegion: StartCapture(CaptureMode.Image); break;
             case CmdRecord: if (IsRecording) _recBar?.Stop(); else StartCapture(CaptureMode.Record); break;
             case CmdOpenImageFolder: OpenFolder(SaveFolder); break;
             case CmdOpenVideoFolder: OpenFolder(VideoFolder); break;
-            case CmdToggleEditor: Settings.OpenEditor = !Settings.OpenEditor; AppSettings.Save(); break;
-            case CmdToggleTrim: Settings.OpenGifTrim = !Settings.OpenGifTrim; AppSettings.Save(); break;
-            case CmdToggleCursor: Settings.ShowCursor = !Settings.ShowCursor; AppSettings.Save(); break;
-            case CmdChangeImageFolder:
-                if (FolderPicker.Pick(Handle, "이미지·GIF를 저장할 폴더", SaveFolder) is { } img) { Settings.ImageFolder = img; AppSettings.Save(); }
-                break;
-            case CmdChangeVideoFolder:
-                if (FolderPicker.Pick(Handle, "동영상을 저장할 폴더", VideoFolder) is { } vid) { Settings.VideoFolder = vid; AppSettings.Save(); }
-                break;
             case CmdHistory: OpenHistory(); break;
             case CmdOpenEditor: OpenEditorFromTray(); break;
-            case >= CmdHistoryMax and < CmdHistoryMax + 4:
-                Settings.HistoryMax = HistoryStore.MaxOptions[cmd - CmdHistoryMax];
-                AppSettings.Save();
-                HistoryStore.TrimToMax();
-                _history?.Reload();
-                break;
-            case CmdUninstall:
-                if (User32.MessageBoxW(Handle, "LunaCapture를 제거할까요?\n\n찍어 둔 캡처 파일과 설정은 지워지지 않아요.", "LunaCapture 제거", 0x4 | 0x20) == 6)
-                {
-                    Installer.Uninstall();
-                    Destroy(); // 앱 종료 → 잠시 뒤 설치 폴더 삭제
-                }
-                break;
-            case CmdToggleTakeover:
-                SetTakeover(Settings.PrintScreenTakeover != true);
-                break;
-            case CmdShortcutSettings: OpenHotkeySettings(); break;
-            case CmdToggleStartup:
-                try { StartupRegistration.Set(!StartupRegistration.IsEnabled); }
-                catch (Exception ex) { Log.Error(ex); Notify("자동 실행 설정 실패", ex.Message, Win.NIIF_WARNING); }
-                break;
             case CmdExit: Destroy(); break;
         }
-        User32.DestroyMenu(settings);
     }
 
     static void OpenFolder(string folder)
@@ -377,13 +314,6 @@ internal sealed unsafe partial class TrayApp : NativeWindow
         Shell32.ShellExecuteW(0, "open", folder, null, null, Win.SW_SHOW);
     }
 
-    /// <summary>메뉴에 보여 줄 짧은 경로: 사용자 폴더는 ~ 로, 너무 길면 앞을 줄인다.</summary>
-    static string ShortPath(string path)
-    {
-        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        if (path.StartsWith(home, StringComparison.OrdinalIgnoreCase)) path = "~" + path[home.Length..];
-        return path.Length > 40 ? "…" + path[^39..] : path;
-    }
 
     static void OpenInExplorer(string file) =>
         Shell32.ShellExecuteW(0, "open", "explorer.exe", $"/select,\"{file}\"", null, Win.SW_SHOW);

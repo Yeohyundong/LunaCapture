@@ -49,8 +49,8 @@ internal sealed unsafe class HistoryWindow : NativeWindow
         Dwmapi.DwmSetWindowAttribute(Handle, Dwmapi.DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(int));
         _s = User32.GetDpiForWindow(Handle) / 96f;
         _title = new GdiFont(UiFonts.Family, 17 * _s, true);
-        _body = new GdiFont(UiFonts.Family, 13 * _s, false);
-        _small = new GdiFont(UiFonts.Family, 12 * _s, false);
+        _body = new GdiFont(UiFonts.Medium, 14 * _s, false);
+        _small = new GdiFont(UiFonts.Medium, 13 * _s, false);
         _badge = new GdiFont(UiFonts.Family, 11 * _s, true);
 
         Reload();

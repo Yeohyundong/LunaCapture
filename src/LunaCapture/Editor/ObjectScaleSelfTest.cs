@@ -37,6 +37,10 @@ internal static class ObjectScaleSelfTest
             Check(!ReferenceEquals(source[i], scaled[i]), "크기 조절 원본 공유");
             Check(Near(scaled[i].Width, source[i].Width * factor), "선 굵기 배율 불일치");
             Check(Near(scaled[i].DetailScale, source[i].DetailScale * factor), "강조 테두리 배율 불일치");
+            if (source[i] is StickerAnnotation sticker)
+                Check(scaled[i] is StickerAnnotation resized && resized.Kind == sticker.Kind &&
+                    Near(resized.Size, sticker.Size * factor) && Same(resized.Center, ObjectScale.Point(sticker.Center, anchor, factor)),
+                    "스티커 크기 또는 위치 변경 실패");
             if (source[i] is BubbleAnnotation original && scaled[i] is BubbleAnnotation bubble)
             {
                 var oldBody = original.BodyBounds(g);

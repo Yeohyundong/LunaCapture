@@ -41,7 +41,7 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
 
     // UI 상태
     int _start, _end, _playhead;
-    bool _playing;
+    bool _playing, _selectingCrop;
     GifCrop _crop, _beforeDrag;
     int _anchorX, _anchorY;
     Task? _saving;
@@ -50,7 +50,7 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
     bool Changed => (_start, _end, _crop) != _saved;
     enum Drag { None, Start, End, Playhead, Crop }
     Drag _drag;
-    string? _hover;
+    string? _hover, _pressedButton;
     readonly List<(string id, RECT r, Action act)> _buttons = new();
 
     float _s = 1f;
@@ -89,8 +89,8 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
         int dark = 1;
         Dwmapi.DwmSetWindowAttribute(Handle, Dwmapi.DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(int));
         _s = User32.GetDpiForWindow(Handle) / 96f;
-        _body = new GdiFont(UiFonts.Family, 14 * _s, false);
-        _small = new GdiFont(UiFonts.Family, 13 * _s, false);
+        _body = new GdiFont(UiFonts.Medium, 14 * _s, false);
+        _small = new GdiFont(UiFonts.Medium, 13 * _s, false);
         _mono = new GdiFont(UiFonts.Family, 14 * _s, false); // 시간 표시: 숫자 폭 고정
 
         // 미리보기 크기: 화면의 70% 안, 원본보다 크게는 안 함
@@ -237,7 +237,7 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
                     User32.ScreenToClient(Handle, &p);
                     bool hand = HitButton(p.X, p.Y) != null || HitHandle(p.X, p.Y) != Drag.None;
                     User32.SetCursor(User32.LoadCursorW(0, hand ? Win.IDC_HAND :
-                        InPreview(p.X, p.Y) ? Win.IDC_CROSS : Win.IDC_ARROW));
+                        _selectingCrop && InPreview(p.X, p.Y) ? Win.IDC_CROSS : Win.IDC_ARROW));
                     return 1;
                 }
                 break;
@@ -253,15 +253,22 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
             case Win.WM_LBUTTONUP:
                 if (_drag != Drag.None)
                 {
-                    if (_drag == Drag.Crop) UpdateCrop(Win.LoWord(lParam), Win.HiWord(lParam));
+                    if (_drag == Drag.Crop && UpdateCrop(Win.LoWord(lParam), Win.HiWord(lParam)))
+                        _selectingCrop = false;
                     _drag = Drag.None;
                     User32.ReleaseCapture();
                     Invalidate();
                 }
-                else if (HitButton(Win.LoWord(lParam), Win.HiWord(lParam)) is { } b) b.act();
+                else if (_pressedButton is { } pressed)
+                {
+                    _pressedButton = null;
+                    User32.ReleaseCapture();
+                    if (HitButton(Win.LoWord(lParam), Win.HiWord(lParam)) is { } b && b.id == pressed) b.act();
+                }
                 return 0;
 
             case 0x0215: // WM_CAPTURECHANGED
+                _pressedButton = null;
                 if (_drag == Drag.Crop) _crop = _beforeDrag;
                 _drag = Drag.None;
                 Invalidate();
@@ -290,6 +297,13 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
 
     void OnKey(int vk)
     {
+        if (vk == Win.VK_ESCAPE && _selectingCrop)
+        {
+            _selectingCrop = false;
+            if (_drag != Drag.None || _pressedButton != null) User32.ReleaseCapture();
+            Invalidate();
+            return;
+        }
         if (_drag != Drag.None)
         {
             if (vk == Win.VK_ESCAPE) User32.ReleaseCapture();
@@ -309,9 +323,22 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
         }
     }
 
+    void ToggleCrop()
+    {
+        _selectingCrop = !_selectingCrop;
+        if (_selectingCrop && _playing) TogglePlay();
+        Invalidate();
+    }
+
     void OnMouseDown(int x, int y)
     {
-        if (InPreview(x, y))
+        if (HitButton(x, y) is { } button)
+        {
+            _pressedButton = button.id;
+            User32.SetCapture(Handle);
+            return;
+        }
+        if (_selectingCrop && InPreview(x, y))
         {
             if (_playing) TogglePlay();
             _anchorX = x;
@@ -321,7 +348,6 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
             User32.SetCapture(Handle);
             return;
         }
-        if (HitButton(x, y) != null) return;
         var h = HitHandle(x, y);
         if (h != Drag.None)
         {
@@ -363,12 +389,12 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
 
     bool InPreview(int x, int y) => x >= _preview.Left && x < _preview.Right && y >= _preview.Top && y < _preview.Bottom;
 
-    void UpdateCrop(int x, int y)
+    bool UpdateCrop(int x, int y)
     {
         var p = _preview;
         x = Math.Clamp(x, p.Left, p.Right - 1);
         y = Math.Clamp(y, p.Top, p.Bottom - 1);
-        if (x == _anchorX && y == _anchorY) { _crop = _beforeDrag; Invalidate(); return; }
+        if (x == _anchorX && y == _anchorY) { _crop = _beforeDrag; Invalidate(); return false; }
         int w = _gif!.Width, h = _gif.Height;
         int left = (Math.Min(x, _anchorX) - p.Left) * w / p.Width;
         int top = (Math.Min(y, _anchorY) - p.Top) * h / p.Height;
@@ -376,6 +402,7 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
         int bottom = ((Math.Max(y, _anchorY) + 1 - p.Top) * h + p.Height - 1) / p.Height;
         _crop = right - left == w && bottom - top == h ? default : new(left, top, right - left, bottom - top);
         Invalidate();
+        return true;
     }
 
     void SetPlayhead(int frame)
@@ -491,7 +518,13 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
 
         using (var g = new Gfx(dc))
         {
-            if (_crop != default) DrawCrop(g);
+            if (_selectingCrop && _drag != Drag.Crop)
+            {
+                int inset = Px(2);
+                g.Rect(AccentHover, Px(2), _preview.Left - inset, _preview.Top - inset,
+                    _preview.Width + 2 * inset, _preview.Height + 2 * inset);
+            }
+            else if (_crop != default) DrawCrop(g);
             DrawTimeline(g);
             DrawControls(g, panelTop);
         }
@@ -557,18 +590,25 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
         string info = $"{FormatTime(gif.Frames[_playhead].StartCs)}   ·   선택 {FormatTime(gif.Frames[_start].StartCs)} – {FormatTime(gif.Frames[_end].StartCs + Delay(_end))}  ({FormatTime(selCs)})   ·   {size}";
         g.TextTabular(info, _mono!, TextMain, pad, panelTop + Px(41));
 
-        var reset = new RECT(play.Right + Px(8), y, play.Right + Px(104), y + bh);
-        var folder = new RECT(reset.Right + Px(8), y, reset.Right + Px(106), y + bh);
+        var crop = new RECT(play.Right + Px(8), y, play.Right + Px(112), y + bh);
+        var reset = new RECT(crop.Right + Px(8), y, crop.Right + Px(92), y + bh);
         var save = new RECT(_cw - pad - Px(110), y, _cw - pad, y + bh);
-        var cancel = new RECT(save.Left - Px(88), y, save.Left - Px(8), y + bh);
-        Button(g, "reset", reset, "크롭 해제", () => { _crop = default; Invalidate(); }, enabled: _crop != default);
+        var cancel = new RECT(save.Left - Px(80), y, save.Left - Px(8), y + bh);
+        var folder = new RECT(cancel.Left - Px(100), y, cancel.Left - Px(8), y + bh);
+        Button(g, "crop", crop, _selectingCrop ? "선택 취소" : _crop == default ? "크롭" : "크롭 변경",
+            ToggleCrop, primary: _selectingCrop, icon: _selectingCrop ? IconKind.Close : IconKind.Crop);
+        if (_crop != default && !_selectingCrop)
+            Button(g, "reset", reset, "크롭 해제", () => { _crop = default; Invalidate(); });
         Button(g, "folder", folder, "저장 폴더", _openFolder);
         Button(g, "cancel", cancel, "닫기", Close);
-        Button(g, "save", save, "잘라서 저장", Save, primary: true, enabled: Changed);
+        Button(g, "save", save, "잘라서 저장", Save, primary: true, enabled: Changed && !_selectingCrop);
 
-        string hint = _saving != null ? "GIF 저장 중…" : _saveFailed || (!Changed && _status.Length > 0) ? _status :
-            "화면 드래그로 크롭 · 손잡이로 구간 선택 · Space 재생 · ←→ 한 장씩 · [ ] 시작/끝";
-        g.Text(hint, _small!, _saveFailed ? 0xFFFF8686 : TextSub, pad, panelTop + Px(66));
+        string hint = _saving != null ? "GIF 저장 중…" :
+            _selectingCrop ? "크롭 모드 · 미리보기에서 남길 영역을 드래그하세요.   Esc로 취소" :
+            _saveFailed || (!Changed && _status.Length > 0) ? _status :
+            _crop != default ? "선택한 영역만 저장돼요. ‘크롭 변경’으로 다시 선택할 수 있어요." :
+            "크롭 버튼으로 화면 선택 · 손잡이로 구간 선택 · Space 재생 · ←→ 한 장씩 · [ ] 시작/끝";
+        g.Text(hint, _small!, _selectingCrop ? 0xFFC5BDFF : _saveFailed ? 0xFFFF8686 : TextSub, pad, panelTop + Px(66));
     }
 
     int Delay(int f) => _gif!.Frames[f].DelayCs < 2 ? 10 : _gif.Frames[f].DelayCs;
@@ -589,7 +629,14 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
         uint bg = primary ? (enabled ? (_hover == id ? AccentHover : Accent) : ItemBg) : (_hover == id ? ItemHover : ItemBg);
         g.FillRoundRect(bg, r.Left, r.Top, r.Width, r.Height, Px(6));
         uint fg = enabled ? (primary ? 0xFFFFFFFF : TextMain) : TextSub;
-        if (icon != IconKind.None) Icons.Draw(g, icon, r.Left + r.Width / 2f, r.Top + r.Height / 2f, Px(12), fg);
+        if (icon != IconKind.None && text.Length > 0)
+        {
+            float offset = Px(22), labelWidth = g.MeasureWidth(text, _body!);
+            float left = r.Left + (r.Width - labelWidth - offset) / 2;
+            Icons.Draw(g, icon, left + Px(7), r.Top + r.Height / 2f, Px(14), fg);
+            g.CenterText(text, _body!, fg, left + offset, r.Top, labelWidth, r.Height);
+        }
+        else if (icon != IconKind.None) Icons.Draw(g, icon, r.Left + r.Width / 2f, r.Top + r.Height / 2f, Px(12), fg);
         else g.CenterText(text, _body!, fg, r.Left, r.Top, r.Width, r.Height);
     }
 
@@ -606,7 +653,7 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
 
     void Save()
     {
-        if (!Changed || _saving != null || _drag != Drag.None) return;
+        if (!Changed || _selectingCrop || _saving != null || _drag != Drag.None) return;
         if (_playing) TogglePlay();
         _saveFailed = false;
         _saving = Task.Run(WriteSelection);

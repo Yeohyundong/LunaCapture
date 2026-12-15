@@ -29,7 +29,7 @@ internal sealed class Toolbar : IDisposable
     static readonly string[] PaletteNames = ["빨강", "주황", "노랑", "초록", "파랑", "보라", "검정", "흰색"];
 
     public const uint Accent = 0xFF8B7CF6;
-    const uint Bg = 0xFF2A2A30, Hover = 0xFF3A3A44, IconColor = 0xFFE6E6EC, Dim = 0xFF6A6A74, Separator = 0xFF3C3C44;
+    const uint Bg = 0xFF25252D, Hover = 0xFF393942, IconColor = 0xFFF2F2F8, Dim = 0xFF797987, Separator = 0xFF42424F;
 
     public readonly List<ToolbarItem> Items = new();
     public int Height { get; private set; }
@@ -48,15 +48,17 @@ internal sealed class Toolbar : IDisposable
     public bool MaskThickness, MaskThicknessEnabled;
 
     float _s = 1f;
-    GdiFont? _label, _iconT;
+    GdiFont? _label, _iconT, _action;
+    bool _actionIcons;
 
     public void SetScale(float scale)
     {
         _s = scale;
-        _label?.Dispose(); _iconT?.Dispose();
-        _label = new GdiFont(UiFonts.Family, 14 * scale, bold: false);
+        Dispose();
+        _label = new GdiFont(UiFonts.Medium, 14 * scale, bold: false);
+        _action = new GdiFont(UiFonts.Medium, 16 * scale, bold: false);
         _iconT = new GdiFont(UiFonts.Family, 17 * scale, bold: true);
-        Height = (int)(48 * scale);
+        Height = S(52);
     }
 
     int S(float v) => (int)MathF.Round(v * _s);
@@ -64,7 +66,9 @@ internal sealed class Toolbar : IDisposable
     public void Layout(int width)
     {
         Items.Clear();
-        int btn = S(34), gap = S(2), sep = S(14), top = (Height - btn) / 2;
+        bool compact = width < S(1350);
+        int btn = S(compact ? 30 : 36), gap = S(compact ? 1 : 2), sep = S(compact ? 8 : 14);
+        int top = (S(52) - btn) / 2;
         int x = S(8);
 
         void Add(ItemKind kind, int value, int w, string tip)
@@ -82,7 +86,7 @@ internal sealed class Toolbar : IDisposable
         Add(ItemKind.Tool, (int)Tool.Text, btn, "텍스트 (T)");
         Add(ItemKind.Tool, (int)Tool.Bubble, btn, "말풍선 (B) · 클릭한 곳에 입력 · 선택 후 꼬리 시작·끝·폭 조절");
         Add(ItemKind.Tool, (int)Tool.Number, btn, "번호 (N) · 다시 누르면 옵션 열기/닫기 · Esc로 접기");
-        Add(ItemKind.Tool, (int)Tool.Sticker, btn, "스티커 (S) · 다시 누르면 옵션 열기/닫기");
+        Add(ItemKind.Tool, (int)Tool.Sticker, btn, "이모지·스티커 (S) · 다시 누르면 열기/닫기");
         Add(ItemKind.Tool, (int)Tool.Mosaic, btn, "모자이크·블러 (M)");
         x += sep;
         Add(ItemKind.Color, 0, S(36), "색상 팔레트 · 맞춤 색상 · 추천 색상");
@@ -99,19 +103,37 @@ internal sealed class Toolbar : IDisposable
         Add(ItemKind.Redo, 0, btn, "다시 실행 (Ctrl+Y)");
         int leftEnd = x;
 
-        // 오른쪽 정렬 버튼들
-        int tw = S(58);
-        int rightWidth = tw * 5 + S(90) + gap * 5 + S(8);
-        int rx = Math.Max(leftEnd + S(24), width - rightWidth);
-        x = rx;
+        // 너비가 충분하면 아이콘을 함께 표시한다. 작은 화면에서도 설정·완료를 창 밖으로 밀지 않는다.
+        int ActionsWidth(int regular, int folder) => regular * 5 + folder + gap * 5 + S(10);
+        int iconButton = S(compact ? 70 : 76), iconFolder = S(compact ? 102 : 108);
+        _actionIcons = width >= leftEnd + S(12) + ActionsWidth(iconButton, iconFolder);
+        bool tight = width < leftEnd + S(8) + ActionsWidth(S(56), S(84));
+        int tw = _actionIcons ? iconButton : S(tight ? 44 : 56);
+        int folder = _actionIcons ? iconFolder : S(tight ? 74 : 84);
+        int rightWidth = ActionsWidth(tw, folder);
+        bool wrap = width < leftEnd + S(8) + rightWidth;
+        if (wrap)
+        {
+            tw = S(58);
+            folder = S(90);
+            rightWidth = ActionsWidth(tw, folder);
+        }
+        // 좁은 창에서는 버튼 너비를 유지하고, 여유가 있으면 버튼 사이를 먼저 띄운다.
+        int spare = wrap ? width - rightWidth : width - leftEnd - rightWidth - S(12);
+        gap += Math.Clamp(spare / 5, 0, S(6) - gap);
+        rightWidth = ActionsWidth(tw, folder);
+        Height = S(wrap ? 94 : 52);
+        btn = S(36);
+        top = Height - S(8) - btn;
+        x = width - rightWidth;
         Add(ItemKind.History, 0, tw, "캡처 기록 패널 열기/닫기");
         Add(ItemKind.Copy, 0, tw, "선택 객체·영역 또는 이미지 복사 (Ctrl+C)");
         Add(ItemKind.SaveAs, 0, tw, "다른 이름으로 저장 (Ctrl+S)");
-        Add(ItemKind.OpenFolder, 0, S(90), "캡처 사진 저장 폴더 열기");
+        Add(ItemKind.OpenFolder, 0, folder, "캡처 사진 저장 폴더 열기");
         Add(ItemKind.Settings, 0, tw, "설정 · 업데이트 · 이거 고쳐주세요!");
         Add(ItemKind.Done, 0, tw, "완료 (Enter) · 편집 내용이 자동 저장돼요");
 
-        MinWidth = leftEnd + S(24) + rightWidth;
+        MinWidth = S(820);
     }
 
     public int HitTest(int x, int y)
@@ -126,10 +148,34 @@ internal sealed class Toolbar : IDisposable
         return -1;
     }
 
+    internal static void TestLayout()
+    {
+        using var toolbar = new Toolbar();
+        foreach (float scale in new[] { 1f, 1.25f, 1.5f, 1.75f, 2f })
+        {
+            toolbar.SetScale(scale);
+            foreach (int width in new[] { 820, 960, 1024, 1180, 1280, 1350, 1440, 1920 })
+            {
+                int pixels = toolbar.S(width);
+                toolbar.Layout(pixels);
+                for (int i = 0; i < toolbar.Items.Count; i++)
+                {
+                    var b = toolbar.Items[i].Bounds;
+                    if (b.Left < 0 || b.Right > pixels || b.Top < 0 || b.Bottom > toolbar.Height ||
+                        toolbar.HitTest(b.Left, b.Top) != i || toolbar.HitTest(b.Right - 1, b.Bottom - 1) != i)
+                        throw new Exception($"툴바 버튼 배치 오류 {width} / {scale} / {toolbar.Items[i].Kind}");
+                }
+            }
+        }
+    }
+
     public void Draw(Gfx g, int width)
     {
         g.FillRect(Bg, 0, 0, width, Height);
         g.FillRect(Separator, 0, Height - 1, width, 1);
+        foreach (var item in Items)
+            if (item.Kind is ItemKind.Color or ItemKind.Undo || item.Kind == ItemKind.FontSize && item.Value == -1)
+                g.FillRect(Separator, item.Bounds.Left - S(item.Bounds.Height == S(30) ? 5 : 8), S(15), S(1), S(22));
 
         for (int i = 0; i < Items.Count; i++)
         {
@@ -164,13 +210,13 @@ internal sealed class Toolbar : IDisposable
             };
 
             if (it.Kind == ItemKind.Done)
-                g.FillRect(i == HoverIndex ? 0xFF9D90FF : Accent, b.Left, b.Top, b.Width, b.Height);
+                g.FillRoundRect(i == HoverIndex ? 0xFF8876EF : 0xFF705EDC, b.Left, b.Top, b.Width, b.Height, S(9));
             else if (selected)
-                g.FillRect(it.Kind == ItemKind.Tool ? Accent : Hover, b.Left, b.Top, b.Width, b.Height);
+                g.FillRoundRect(it.Kind == ItemKind.Thickness ? Hover : 0xFF494065, b.Left, b.Top, b.Width, b.Height, S(8));
             else if (i == HoverIndex && enabled && it.Kind != ItemKind.Color)
-                g.FillRect(Hover, b.Left, b.Top, b.Width, b.Height);
+                g.FillRoundRect(Hover, b.Left, b.Top, b.Width, b.Height, S(8));
 
-            uint fg = !enabled ? Dim : (selected && it.Kind == ItemKind.Tool) ? 0xFFFFFFFF : IconColor;
+            uint fg = !enabled ? Dim : selected ? 0xFFDBD4FF : IconColor;
             DrawItem(g, it, fg, i == HoverIndex);
         }
 
@@ -189,11 +235,11 @@ internal sealed class Toolbar : IDisposable
         }
         if (text.Length > 0 && _label != null)
         {
-            int left = Items.Last(x => x.Kind == ItemKind.Redo).Bounds.Right + S(16);
+            int left = Height > S(52) ? S(14) : Items.Last(x => x.Kind == ItemKind.Redo).Bounds.Right + S(16);
             int right = Items.First(x => x.Kind == ItemKind.History).Bounds.Left - S(12);
             float w = g.MeasureWidth(text, _label);
             if (w <= right - left)
-                g.Text(text, _label, 0xFFA8A8B4, left, (Height - g.LineHeight(_label)) / 2);
+                g.Text(text, _label, 0xFFC1C1CE, left, Height - S(26) - g.LineHeight(_label) / 2);
         }
     }
 
@@ -236,23 +282,19 @@ internal sealed class Toolbar : IDisposable
                 Icons.Draw(g, it.Kind == ItemKind.Undo ? IconKind.Undo : IconKind.Redo, cx, cy, S(16), fg);
                 break;
 
-            case ItemKind.History:
-                CenterText(g, "기록", _label!, fg, b);
-                break;
-            case ItemKind.Copy:
-                CenterText(g, "복사", _label!, fg, b);
-                break;
-            case ItemKind.SaveAs:
-                CenterText(g, "저장", _label!, fg, b);
-                break;
-            case ItemKind.OpenFolder:
-                CenterText(g, "저장 폴더", _label!, fg, b);
-                break;
-            case ItemKind.Settings:
-                CenterText(g, "설정", _label!, fg, b);
-                break;
-            case ItemKind.Done:
-                CenterText(g, "완료", _label!, 0xFFFFFFFF, b);
+            default:
+                var (text, icon) = it.Kind switch
+                {
+                    ItemKind.History => ("기록", IconKind.Clock),
+                    ItemKind.Copy => ("복사", IconKind.Copy),
+                    ItemKind.SaveAs => ("저장", IconKind.Save),
+                    ItemKind.OpenFolder => ("저장 폴더", IconKind.Folder),
+                    ItemKind.Settings => ("설정", IconKind.Sliders),
+                    ItemKind.Done => ("완료", IconKind.Check),
+                    _ => throw new ArgumentOutOfRangeException()
+                };
+                if (it.Kind == ItemKind.Done) fg = 0xFFFFFFFF;
+                Icons.Label(g, b, _actionIcons ? icon : IconKind.None, S(16), S(8), text, _action!, fg);
                 break;
         }
     }
@@ -377,7 +419,7 @@ internal sealed class Toolbar : IDisposable
 
     public void Dispose()
     {
-        _label?.Dispose(); _iconT?.Dispose();
-        _label = _iconT = null;
+        _label?.Dispose(); _iconT?.Dispose(); _action?.Dispose();
+        _label = _iconT = _action = null;
     }
 }

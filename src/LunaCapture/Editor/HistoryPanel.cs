@@ -11,7 +11,7 @@ namespace LunaCapture.Editor;
 internal sealed unsafe class HistoryPanel : IDisposable
 {
     const uint Bg = 0xFF202026, Border = 0xFF2E2E36, CellHover = 0xFF2C2C34, Accent = 0xFF8B7CF6;
-    const uint TextMain = 0xFFECECF1, TextSub = 0xFF9A9AA6;
+    const uint TextMain = 0xFFF4F4FA, TextSub = 0xFFBCBDCA;
 
     List<HistoryEntry> _entries = new();
     readonly Dictionary<string, GdiSurface> _thumbs = new();
@@ -31,9 +31,9 @@ internal sealed unsafe class HistoryPanel : IDisposable
     {
         _s = scale;
         _title?.Dispose(); _small?.Dispose(); _badge?.Dispose();
-        _title = new GdiFont(UiFonts.Family, 13 * scale, true);
-        _small = new GdiFont(UiFonts.Family, 11 * scale, false);
-        _badge = new GdiFont(UiFonts.Family, 10 * scale, true);
+        _title = new GdiFont(UiFonts.Family, 15 * scale, true);
+        _small = new GdiFont(UiFonts.Medium, 13 * scale, false);
+        _badge = new GdiFont(UiFonts.Family, 11 * scale, true);
     }
 
     int Px(float v) => (int)MathF.Round(v * _s);

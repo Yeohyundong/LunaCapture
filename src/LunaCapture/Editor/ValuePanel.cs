@@ -18,7 +18,7 @@ internal abstract unsafe class ValuePanel : PanelWindow
     [DllImport("user32.dll")] static extern nint SetFocus(nint hwnd);
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] static extern nint SetWindowLongPtrW(nint hwnd, int index, nint value);
 
-    protected ValuePanel(nint owner, int width, int height, Action closed, POINT? center = null)
+    protected ValuePanel(nint owner, int width, int height, Action closed, POINT? center = null, bool fit = false)
     {
         _owner = owner; _closed = closed;
         RECT bounds;
@@ -28,6 +28,7 @@ internal abstract unsafe class ValuePanel : PanelWindow
         SetWindowLongPtrW(Handle, -20 /* GWL_EXSTYLE */, 8 /* WS_EX_TOPMOST */);
         var mi = new MONITORINFO { cbSize = (uint)sizeof(MONITORINFO) };
         User32.GetMonitorInfoW(User32.MonitorFromPoint(center ?? new POINT { X = bounds.Left + bounds.Width / 2, Y = bounds.Top + bounds.Height / 2 }, Win.MONITOR_DEFAULTTONEAREST), &mi);
+        if (fit) S = MathF.Min(S, MathF.Min(mi.rcWork.Width / (float)width, mi.rcWork.Height / (float)height));
         int x = center is { } point ? point.X - Px(width) / 2 : bounds.Left + 30;
         int y = center is { } position ? position.Y - Px(height) / 2 : bounds.Top + 60;
         SetBounds(Math.Clamp(x, mi.rcWork.Left, Math.Max(mi.rcWork.Left, mi.rcWork.Right - Px(width))),
@@ -62,15 +63,16 @@ internal abstract unsafe class ValuePanel : PanelWindow
     protected void Write(nint field, string value) => SetWindowTextW(field, value);
     protected void Label(Gfx g, string text, float x, float y, float size = 13, uint color = TextMain)
     {
-        using var font = new GdiFont(UiFonts.Family, size * S, bold: false);
+        using var font = new GdiFont(size >= 18 ? UiFonts.Family : UiFonts.Medium, size * S, bold: size >= 18);
         g.Text(text, font, color, x * S, y * S);
     }
     protected void Button(Gfx g, string id, string text, int x, int y, int width, Action click, bool primary = false)
     {
         var rect = new RECT(Px(x), Px(y), Px(x + width), Px(y + 30));
         uint background = primary ? (IsHover(id) ? 0xFF796ACF : 0xFF6757BF) : (IsHover(id) ? ItemHover : ItemBg);
-        g.FillRoundRect(background, rect.Left, rect.Top, rect.Width, rect.Height, Px(5));
-        Label(g, text, x + 10, y + 6);
+        g.FillRoundRect(background, rect.Left, rect.Top, rect.Width, rect.Height, Px(7));
+        using var font = new GdiFont(UiFonts.Medium, 14 * S, false);
+        g.CenterText(text, font, TextMain, rect.Left, rect.Top, rect.Width, rect.Height);
         AddItem(id, rect, click);
     }
     protected override nint WndProc(uint msg, nint wParam, nint lParam)

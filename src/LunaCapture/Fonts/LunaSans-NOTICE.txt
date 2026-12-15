@@ -6,6 +6,7 @@ Copyright (c) 2021, Kil Hyung-jin, with Reserved Font Name "Pretendard".
 Modification: subset to the characters LunaCapture needs (Latin, symbols,
 the 2,350 KS X 1001 Hangul syllables and Hangul compatibility jamo) and renamed
 to "Luna Sans" as required by the SIL Open Font License for modified versions.
+The Medium UI font also adjusts Hangul advance widths and word spacing.
 Generated with tools/make_ui_font.py.
 
 Luna Sans is licensed under the SIL Open Font License, Version 1.1.

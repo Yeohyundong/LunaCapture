@@ -8,7 +8,7 @@ internal sealed unsafe partial class TrayApp
 {
     const nuint UpdateTimer = 71;
     const uint NormalUpdateInterval = 10000, ActiveUpdateInterval = 500;
-    const uint CmdCheckUpdate = 170, CmdAutoUpdate = 171, CmdFeedback = 172, CmdUpdateHistory = 173;
+    const uint CmdCheckUpdate = 170, CmdFeedback = 172, CmdUpdateHistory = 173;
     Task<UpdateResult>? _updateCheck;
     PendingUpdate? _pendingUpdate;
     Process? _updateHelper;
@@ -288,14 +288,4 @@ internal sealed unsafe partial class TrayApp
         }
     }
 
-    void HandleEditorSetting(Editor.EditorSettingAction action)
-    {
-        switch (action)
-        {
-            case Editor.EditorSettingAction.CheckUpdates: BeginUpdateCheck(true); break;
-            case Editor.EditorSettingAction.ToggleAutoUpdate: ToggleAutoUpdate(); break;
-            case Editor.EditorSettingAction.Feedback: OpenFeedback(); break;
-            case Editor.EditorSettingAction.ShortcutSettings: OpenHotkeySettings(); break;
-        }
-    }
 }

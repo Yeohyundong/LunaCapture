@@ -1,7 +1,7 @@
 # LunaCapture 인수인계
 
 - 문서 갱신일: 2026-12-15 (한국 시간)
-- 코드 기준 버전: **1.2.22** (`src/LunaCapture/LunaCapture.csproj`)
+- 코드 기준 버전: **1.2.27** (`src/LunaCapture/LunaCapture.csproj`)
 - 1.2.15 공개 릴리스는 1.2.10 이후의 변경 사항을 모은다. 1.2.11~1.2.14의 작업 이력은 아래에 유지하고, 사용자용 CHANGELOG는 1.2.15 한 항목으로 통합했다.
 - 저장소: <https://github.com/Yeohyundong/LunaCapture> / 기본 브랜치 `main`
 - 시작할 때 Git 상태·현재 버전·요청 범위를 다시 확인한다. 아래 배포 결과는 이전 작업에서 확인한 사실이며 실시간 원격 조회 결과가 아니다.
@@ -27,7 +27,7 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 | 영역 | 주요 소스 |
 | --- | --- |
 | 진입·트레이·창 관리 | `Program.cs`, `TrayApp.cs`, `TrayApp.History.cs`, `TrayApp.PrintScreen.cs` |
-| 캡처·파일명 | `Capture/RegionOverlay.cs`, `Capture/CaptureFileName.cs`, `Capture/CaptureFileNameMenu.cs` |
+| 캡처·파일명 | `Capture/RegionOverlay.cs`, `Capture/CaptureFileName.cs`, `Editor/SettingsWindow.cs` |
 | 편집 이벤트·렌더링·도구 | `Editor/EditorWindow.cs`, `Editor/Toolbar.cs` |
 | 이미지 영역 선택·자르기 | `Editor/EditorWindow.Region.cs` |
 | 객체 선택·이동·전송·크기 조절 | `Editor/EditorWindow.Objects.cs`, `Editor/ObjectTransfer.cs`, `Editor/ObjectScale.cs` |
@@ -35,7 +35,7 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 | 색상 | `Editor/EditorWindow.Palettes.cs`, `Editor/ColorPaletteWindow.cs`, `Editor/ColorPaletteSections.cs`, `Editor/ScreenColorPicker.cs` |
 | 기록 | `Services/HistoryStore.cs`, `Editor/HistoryPanel.cs`, `Editor/HistoryWindow.cs`, `Editor/HistoryDeleteButton.cs` |
 | 모자이크·블러·네온 강조선 | `Editor/EditorWindow.Masks.cs`, `Editor/Annotations.cs`, `Editor/BlurFilter.cs`, `Editor/MaskGlow.cs`, `Editor/Composer.cs` |
-| 설정 | `Services/AppSettings.cs`, `Editor/EditorWindow.Settings.cs` |
+| 설정 | `Services/AppSettings.cs`, `Editor/SettingsWindow.cs`, `TrayApp.Settings.cs`, `Editor/EditorWindow.Settings.cs` |
 | GIF·동영상 | `TrayApp.Recording.cs`, `Recording/`, `Gif/`, `Editor/GifTrimWindow.cs` |
 | 클립보드 | `Services/ClipboardService.cs` |
 | 설치·업데이트 | `Services/Installer.cs`, `Services/UpdateService.cs`, `Services/UpdateInstaller.cs`, `Services/ReleaseChannel.cs`, `TrayApp.Updates.cs`, `Editor/UpdateFailureWindow.cs`, `src/LunaCapture.Maintenance/` |
@@ -56,6 +56,41 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 
 ## 최근 변경 사항
 
+### 1.2.27 — 저장 폴더 변경 시 응답 없음 수정
+
+- `Program.cs`의 UI 진입점은 `[STAThread]`로 유지한다. 1.2.26과 같은 Native AOT 시험판에서 MTA로 시작하면 `CoInitializeEx`가 `RPC_E_CHANGED_MODE`(0x80010106)를 반환하고 폴더 창 표시가 멈췄다. 녹화 자체 검사는 실제 MP4 인코더와 같이 별도 MTA에서 실행한다.
+- `Services/FolderPicker.cs`에서 COM 초기화와 결과를 확인하고 해제한다. `Editor/SettingsWindow.cs`는 취소와 선택 실패를 구분하며 기존 경로를 유지한다. `Services/AppSettings.cs`는 설정 교체 시 일시적 접근 거부·공유 위반에 한해 최대 70ms 대기하며 재시도한다.
+- `--history-selftest`에 UI 스레드 모드와 이미지·GIF / 동영상 경로 분리 복원 검사를 추가했다. 실제 폴더 창 표시와 선택·취소는 대화형 Windows 환경에서 별도 확인한다.
+- `Editor/EditorWindow.cs`의 `StripRect`는 낮은 창에서 메뉴 위 여백부터 줄인다. 1.2.27 배포 EXE 자체 검사 5종과 구버전 ZIP·복구 검사를 통과했다. 실제 Windows 폴더 창 시험, 이모지 메뉴 검증과 남은 제약은 [로컬 QA 결과](QA-1.2.27.md)에 정리했다.
+
+### 1.2.26 — 한글 자간과 설정 화면 정렬
+
+- `tools/make_ui_font.py`의 `balance_ui_spacing`이 Medium용 완성형 한글의 오른쪽 여백 편차를 줄이고 단어 사이를 소폭 넓힌다. 원본 Pretendard Medium TTF로 재생성한다. 이미 보정한 파일을 다시 입력하지 않는다. 폰트 파일의 폭을 바꾸므로 GDI+ 측정과 그리기에 동일하게 반영된다. Regular·Bold와 주석용 맑은 고딕은 유지한다.
+- `Interop/Icons.cs`의 `Icons.Label`에서 실제 문구 너비로 툴바·설정·녹화 버튼의 아이콘과 글자를 정렬한다. `Editor/Toolbar.cs`는 남은 너비 안에서 버튼 간격을 배분한다. `Editor/SettingsWindow.cs`는 행 중심을 기준으로 제목·설명을 배치하고 단축키 두 개가 한 줄에 안 들어가면 두 줄로 나눈다.
+- 로컬 1.2.26 Native AOT의 GIF·기록·업데이트·피드백·녹화 및 구버전 ZIP 호환·교체·복구 검사를 통과했다. 이전 Medium과 글자 윤곽·문자 매핑이 동일함을 확인했다. 별도 화면 검사에서 100~200% 배율과 긴 단축키 표시를 확인했다. 임시 설정을 연속 저장할 때 `AppSettings.TrySave`의 파일 교체에서 접근 거부가 한 번 발생했다. 입력 간격 160ms로 다시 실행해 저장·복원을 확인했으며 저장 코드는 변경하지 않았다.
+
+### 1.2.25 — 편집 툴바와 설정 창
+
+- 편집 창과 트레이의 설정 진입점은 `TrayApp.Settings.cs`에서 하나의 `Editor/SettingsWindow.cs`로 연결한다. 트레이 최상위 메뉴는 Windows 메뉴를 유지한다. 파일 이름은 기존 `CaptureNameStyle`과 `CaptureFileName.Create`를 사용한다. 보관 수 축소 시 확인 후에만 저장·정리하며 열려 있는 기록 목록과 편집기 패널을 갱신한다.
+- 캡처·녹화 / 저장·기록 / 시스템 탭과 공통 업데이트·피드백 버튼이 있다. 좌우로 탭을 바꾸고 Tab·Shift+Tab, Enter·Space, Esc를 지원한다. 설정 창이 열려 있는 동안 기존 업데이트 대기 조건을 유지한다. 단축키·업데이트·피드백으로 이동할 때 설정 창을 먼저 닫는다.
+- `Editor/Toolbar.cs`의 오른쪽 버튼은 16px Medium이다. 너비에 따라 아이콘을 생략하거나 두 줄로 배치한다. `Interop/GdiPlus.cs`에서 UI의 글자 표시만 바꾸며 이미지 합성은 기존 방식이다. `Fonts/LunaSans-Medium.ttf`는 Pretendard v1.3.9 Medium을 기존 방식으로 축소했다. `tools/make_ui_font.py`의 선택 인자에 Medium TTF를 전달하면 다시 만든다.
+- 로컬 렌더링 검사에서 100~200% 배율의 툴바 버튼, 설정 탭과 키보드 이동, 임시 설정 저장·복원을 확인했다. 설치 제거, Windows 시작 등록, 실제 사용자 기록 축소와 다중 모니터 간 이동은 실행하지 않았다.
+- 로컬 Native AOT 1.2.25에서 GIF·기록·업데이트·피드백·녹화 검사와 1.2.2·1.2.21 ZIP 호환, 교체·취소·복구 검사를 통과했다. 툴바 버튼 범위 검사는 `--history-selftest`에 포함된다. 개발용 `--preview-editor`에서는 트레이 연결이 없어 설정을 열 수 없다.
+
+### 1.2.24 — 이모지와 최근 스티커
+
+- 편집 창의 웃는 얼굴 또는 `S`로 연다. `Editor/EditorWindow.Emoji.cs`가 9열 선택 창, 탭, 휠·스크롤바, 미리보기와 교체를 처리한다. 시계 탭은 `AppSettings.RecentStickers`의 최근 16개, 별 탭은 기존 7개다. 캡처 화면의 `S`는 그대로 영역 저장이다.
+- `Editor/EmojiCatalog.cs`에 7개 분류 300종을 정의한다. `StickerAnnotation.Kind`와 설정의 정수는 기존 0~6을 유지하고 새 그림은 단일 유니코드 코드 포인트를 쓴다. 배열 순번을 저장하지 않는다. 여러 코드 포인트로 된 그림은 별도 ID 설계가 필요하다.
+- `Emoji/emoji_u*.png`는 Google Noto Emoji v2.051의 128px 원본이다. `Interop/EmbeddedPng.cs`가 필요할 때 읽고 최대 128개를 보관한다. 크게 확대하면 원본 해상도의 한계가 있다. EXE에 PNG와 `NotoEmoji-LICENSE.txt`를 내장하며 선택 창 하단에서 라이선스를 열 수 있다. ZIP에도 전문을 동봉한다.
+- `--history-selftest`에 전체 PNG 로딩, 기본 스티커, 최근 설정, 저장·복원, 객체 전송 및 그룹 크기 조절 검사를 포함한다. 로컬 테스트에서 100~200% 배율과 짧은 창에 대해 탭·셀 좌표, 휠·스크롤바 범위, 배치·교체·실행 취소·다시 실행을 확인했다.
+- 로컬 Native AOT 1.2.24의 GIF·기록·업데이트·피드백·녹화 검사, 1.2.2·1.2.21의 ZIP 인식과 격리 환경 교체·취소·복구 검사를 통과했다. 배율 검사는 편집기 코드를 별도 테스트에서 호출한 결과이며 실제 다중 모니터 간 이동은 미검증이다.
+
+### 1.2.23 — GIF 크롭 버튼
+
+`Editor/GifTrimWindow.cs`에서 재생 옆 **크롭** 또는 **크롭 변경**을 누르면 재생을 멈추고 한 번만 영역을 지정한다. `Interop/Icons.cs`의 크롭 아이콘과 선택 중 테두리·십자 커서·안내 문구로 상태를 구분한다. 드래그를 마치면 선택이 고정되며 **크롭 해제**로 전체 화면으로 돌아간다. 선택 중 Esc 또는 **선택 취소**는 이전 선택을 유지한다. 버튼은 같은 곳에서 누르고 놓아야 동작하며 크롭 모드에서는 저장을 막는다.
+
+합성 GIF로 숨긴 편집 창에서 기본 드래그 무시, 재생 일시정지, 클릭만 한 경우, 역방향 드래그, 선택 전·도중 취소, 재선택, 크롭 해제, 시간 구간과 함께 저장, 저장 실패 후 재시도와 원본 복원을 확인했다. 로컬 Native AOT 배포본의 GIF·기록·업데이트·피드백·녹화 selftest와 구버전 ZIP 호환 및 교체·복구 검사를 통과했다. 실제 사용자 녹화와 다중 DPI 조작은 미검증이다.
+
 ### 1.2.22 — 자동 업데이트 안정화
 
 - 설치본은 시작 시와 이후 4시간 간격으로 확인한다. 확인·다운로드·도우미 준비 실패 시 자동 업데이트가 켜져 있으면 5분 → 30분 → 60분 간격으로 재시도한다. 실행 중인 앱이 교체 후 곧바로 종료되어 복원한 경우에는 반복 재시작 방지를 위해 기존 24시간 보류를 유지한다.
@@ -66,7 +101,7 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 
 ### 1.2.21 — GIF 화면 크롭과 반복 편집
 
-`Editor/GifTrimWindow.cs`에서 미리보기를 드래그해 남길 영역을 고른다. 바깥 음영과 원본 기준 픽셀 크기를 표시한다. 다시 드래그하거나 크롭 해제로 변경하고 타임라인과 함께 저장한다. 저장 폴더 버튼은 `TrayApp.Recording.cs`에서 해당 GIF가 있는 폴더를 연다.
+`Editor/GifTrimWindow.cs`에서 남길 영역 바깥의 음영과 원본 기준 픽셀 크기를 표시한다. 1.2.23부터는 크롭 버튼을 누른 뒤 드래그한다. 타임라인 구간과 함께 저장할 수 있다. 저장 폴더 버튼은 `TrayApp.Recording.cs`에서 해당 GIF가 있는 폴더를 연다.
 
 `Gif/GifReader.Export.cs`는 녹화 GIF의 프레임별 변경 영역을 잘라 색상표·투명색·표시 시간을 유지한다. 중간부터 자르면 첫 장은 합성 후 다시 양자화한다. 저장은 같은 경로에 덮어쓴다. 첫 교체 전 `GifReader.DetachSource`가 원본을 임시 파일에 복사해 창이 닫힐 때까지 유지하므로 원본 크기만큼 임시 공간이 필요하다. 저장 중에는 재입력과 닫기를 막고 실패 시 편집 상태를 유지한다.
 

@@ -136,7 +136,7 @@ internal static class AnnotationJson
                 for (int i = 0; i < d.Pts.Length / 2; i++) pen.Points.Add(Pt(d.Pts, i));
                 return pen;
             }
-            case "sticker": return new StickerAnnotation { Center = Pt(d.Pts, 0), Kind = (StickerKind)d.Kind, Size = d.Size };
+            case "sticker": return new StickerAnnotation { Center = Pt(d.Pts, 0), Kind = EmojiCatalog.Restore(d.Kind), Size = d.Size };
             case "number": return new NumberAnnotation { Color = d.Color, Width = d.Width, Center = Pt(d.Pts, 0), End = Pt(d.Pts, 1), Number = d.Number, Size = d.Size, Square = d.Kind == 1, Glow = d.Glow, Outside = d.Outside, Corner = d.Corner, Quadrant = d.Quadrant, FontSize = d.FontSize, HasBox = d.HasBox, BadgePosition = d.BadgeX is { } x && d.BadgeY is { } y && float.IsFinite(x) && float.IsFinite(y) ? new(x, y) : null };
             case "mosaic": return new MosaicAnnotation { A = Pt(d.Pts, 0), B = Pt(d.Pts, 1), BlockSize = d.BlockSize,
                 Blur = d.Blur, Outside = d.Outside, Highlight = d.Highlight, GlowStrength = Math.Clamp(d.GlowStrength, 0, 100), Color = d.Color, Width = d.Width };

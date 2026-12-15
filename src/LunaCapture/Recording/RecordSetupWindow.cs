@@ -72,8 +72,8 @@ internal sealed unsafe class RecordSetupWindow : PanelWindow
 
         CreatePanel(_rect.Left, _rect.Top, noActivate: false);
         _title = new GdiFont(UiFonts.Family, 16 * S, true);
-        _body = new GdiFont(UiFonts.Family, 14 * S, false);
-        _small = new GdiFont(UiFonts.Family, 13 * S, false);
+        _body = new GdiFont(UiFonts.Medium, 14 * S, false);
+        _small = new GdiFont(UiFonts.Medium, 13 * S, false);
         _big = new GdiFont(UiFonts.Family, 17 * S, true);
 
         ApplyRecommendation();

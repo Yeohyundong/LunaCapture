@@ -18,7 +18,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     PixelImage _base;
     EditorDocument _doc;
     readonly Func<HistoryEntry, EditorDocument?>? _openEntry; // 기록 패널에서 다른 캡처를 열 때
-    readonly HistoryPanel? _panel;
+    HistoryPanel? _panel;
     readonly Action _onClosed;
     readonly List<Annotation> _items = new();
     // 되돌리기: 바뀌기 직전의 주석 목록 전체를 복사해 둔다(주석 수가 적어 가볍다). 옮기기·수정·삭제도 모두 되돌릴 수 있다.
@@ -46,7 +46,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     bool _closing;
 
     Tool _tool = Tool.Rect;
-    static StickerKind s_sticker = (StickerKind)Math.Clamp(Services.AppSettings.Current.Sticker, 0, Stickers.All.Length - 1); // 마지막으로 고른 스티커
+    static StickerKind s_sticker = EmojiCatalog.Restore(AppSettings.Current.Sticker);
     static readonly float[] StickerSizes = [36f, 52f, 72f];
     uint _color = AppSettings.Current.SelectedColor;
     int _thickness = 1;
@@ -57,12 +57,12 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     nint _imeContext;
 
     /// <param name="openEntry">캡처 기록 패널에서 항목을 눌렀을 때 그 캡처를 문서로 만들어 준다 (null이면 패널 없음)</param>
-    public EditorWindow(EditorDocument doc, string status, Action onClosed, Func<HistoryEntry, EditorDocument?>? openEntry = null, Action<EditorSettingAction>? settingAction = null)
+    public EditorWindow(EditorDocument doc, string status, Action onClosed, Func<HistoryEntry, EditorDocument?>? openEntry = null, Action? showSettings = null)
     {
         _doc = doc;
         _base = doc.Original;
         _onClosed = onClosed;
-        _settingAction = settingAction;
+        _showSettings = showSettings;
         _openEntry = openEntry;
         _items.AddRange(doc.Items);
         RestoreMaskView();
@@ -73,7 +73,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         CopyBaseInto(_committed);
         Composer.DrawAll(_committed, _items);
 
-        if (openEntry != null)
+        if (openEntry != null && AppSettings.Current.HistoryMax > 0)
         {
             _panel = new HistoryPanel { CurrentId = doc.HistoryId };
             _panel.Load();
@@ -118,9 +118,9 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     {
         _scale = scale;
         _toolbar.SetScale(scale);
-        _toolbar.Layout(1000);
+        _toolbar.Layout((int)(1180 * scale));
         _barFont?.Dispose();
-        _barFont = new GdiFont(UiFonts.Family, 13 * scale, bold: false);
+        _barFont = new GdiFont(UiFonts.Medium, 14 * scale, bold: false);
         _panel?.SetScale(scale);
     }
 
@@ -229,7 +229,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         int availH = (int)(work.Height * 0.9) - _toolbar.Height - pad * 2;
         float zoom = MathF.Min(1f, MathF.Min((float)availW / _base.Width, (float)availH / _base.Height));
 
-        int cw = Math.Max(_toolbar.MinWidth, (int)(_base.Width * zoom) + pad * 2 + PanelWidth);
+        int cw = Math.Max((int)(1180 * _scale), (int)(_base.Width * zoom) + pad * 2 + PanelWidth);
         int ch = _toolbar.Height + Math.Max((int)(_base.Height * zoom) + pad * 2, (int)(200 * _scale));
 
         var r = new RECT(0, 0, cw, ch);
@@ -260,7 +260,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             {
                 var min = (POINT*)((byte*)lParam + sizeof(POINT) * 3); // MINMAXINFO.ptMinTrackSize
                 min->X = _toolbar.MinWidth + (int)(20 * _scale);
-                min->Y = (int)(260 * _scale);
+                min->Y = _toolbar.Height + (int)(208 * _scale);
                 return 0;
             }
 
@@ -280,10 +280,11 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 }
                 break;
 
-            case 0x020A: // WM_MOUSEWHEEL: 기록 패널 스크롤
+            case 0x020A: // WM_MOUSEWHEEL
             {
                 var wp = new POINT { X = Win.LoWord(lParam), Y = Win.HiWord(lParam) };
                 User32.ScreenToClient(Handle, &wp);
+                if (ScrollEmoji(wp.X, wp.Y, Win.HiWord(wParam))) return 0;
                 if (PanelShown && !_panel!.IsScrolling && _panel.Contains(wp.X, wp.Y))
                 {
                     _panel.Scroll(-Win.HiWord(wParam) * (int)(90 * _scale) / 120);
@@ -301,6 +302,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 return 0;
 
             case Win.WM_LBUTTONUP:
+                if (_emojiDrag.HasValue) { DragEmojiScroll(Win.HiWord(lParam)); EndEmojiScroll(); return 0; }
                 if (_panel?.IsScrolling == true)
                 {
                     _panel.DragScrollbar(Win.HiWord(lParam));
@@ -314,6 +316,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 else OnMouseUp();
                 return 0;
             case 0x0215: // WM_CAPTURECHANGED
+                _emojiDrag = null;
                 EndHistoryScroll(releaseCapture: false);
                 EndMaskStrength(apply: false, releaseCapture: false);
                 if (_dragging && _mode == DragMode.ObjectResize)
@@ -379,6 +382,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
     void OnMouseMove(int x, int y)
     {
+        if (_emojiDrag.HasValue) { DragEmojiScroll(y); return; }
+        if (HasStrip && StripMode == 1) HoverEmoji(HitStrip(x, y));
         if (_panel?.IsScrolling == true) { _panel.DragScrollbar(y); Invalidate(); return; }
         if (_maskStrengthDraft.HasValue) { TrackMaskStrength(x); return; }
         if (PanelShown && !_dragging && _panel!.SetHover(x, y)) Invalidate();
@@ -441,6 +446,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         }
         if (HitStrip(x, y) is var si and >= 0)
         {
+            if (StripMode == 1) { ClickEmoji(si, y); return; }
             if (StripMode == 5 && si is StrengthSlider or GlowSlider)
             {
                 BeginMaskStrength(x, glow: si == GlowSlider);
@@ -527,6 +533,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 _active = new NumberAnnotation { Number = NextNumber(_items, new RectF(0, 0, _base.Width, _base.Height)), Center = p, End = p, Size = 32 * _scale, FontSize = Math.Clamp(AppSettings.Current.NumberFontSize, 8, 144) * _scale, Quadrant = AppSettings.Clamp(AppSettings.Current.NumberQuadrant, 4), Color = color, Width = width, Square = AppSettings.Current.NumberSquare, Glow = AppSettings.Current.NumberGlow };
                 break;
             case Tool.Sticker:
+                if (AppSettings.Current.RememberSticker((int)s_sticker)) AppSettings.Save();
                 Commit(new StickerAnnotation { Kind = s_sticker, Center = p, Size = StickerSizes[_thickness] * _scale });
                 return;
         }
@@ -672,6 +679,11 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
     void OnKeyDown(int vk)
     {
+        if (_emojiDrag.HasValue)
+        {
+            if (vk == Win.VK_ESCAPE) EndEmojiScroll();
+            return;
+        }
         if (_panel?.IsScrolling == true)
         {
             if (vk == Win.VK_ESCAPE) EndHistoryScroll();
@@ -815,6 +827,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         {
             _tool = tool;
             _stripOpen = !_stripOpen;
+            if (_stripOpen && tool == Tool.Sticker) OpenEmoji();
             Invalidate();
             return;
         }
@@ -823,6 +836,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         ClearSelection();
         _marquee = null;
         _stripOpen = StripMode != 0;
+        if (tool == Tool.Sticker) OpenEmoji();
         Invalidate();
     }
 
@@ -909,11 +923,10 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     bool _stripOpen;
     bool HasStrip => _stripOpen && StripMode != 0;
     Tool StripTool => StripMode switch { 1 => Tool.Sticker, 2 => Tool.Bubble, 4 => Tool.Number, 5 => Tool.Mosaic, _ => Tool.Rect };
-    int StripCount => StripMode switch { 1 => Stickers.All.Length, 2 => Stickers.Tails.Length, 4 => 3, _ => ShapeStyles.Length };
+    int StripCount => StripMode switch { 2 => Stickers.Tails.Length, 4 => 3, _ => ShapeStyles.Length };
     int StripSelected => StripMode switch
     {
         4 => _selected is NumberAnnotation sn ? (sn.Glow ? 2 : sn.Square ? 1 : 0) : AppSettings.Current.NumberGlow ? 2 : AppSettings.Current.NumberSquare ? 1 : 0,
-        1 => Array.IndexOf(Stickers.All, _selected is StickerAnnotation st ? st.Kind : s_sticker),
         2 => Array.IndexOf(Stickers.Tails, _selected is BubbleAnnotation sb ? sb.Dir : _active is BubbleAnnotation ab ? ab.Dir : s_tail),
         _ => (_selected as RectAnnotation ?? Editing as RectAnnotation) is { } r
             ? Array.IndexOf(ShapeStyles, (r.Shape, r.Fill))
@@ -927,6 +940,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         int cell = (int)(40 * _scale), pad = (int)(6 * _scale);
         int columns = StripMode == 3 ? 3 : StripCount;
         int w = cell * columns + pad * 2, h = cell * (StripMode == 3 ? 3 : 1) + pad * 2;
+        if (StripMode == 1) { w = EmojiPx(346); h = EmojiPx(123 + EmojiRows * EmojiCell); }
         if (StripMode == 4) { w = (int)(220 * _scale); h = (int)(240 * _scale); }
         if (StripMode == 5) { w = (int)(258 * _scale); h = (int)(MaskStripHeight * _scale); }
         int x = (int)(8 * _scale);
@@ -934,7 +948,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         foreach (var it in _toolbar.Items)
             if (it.Kind == ItemKind.Tool && it.Value == (int)anchor) x = Math.Max(x, it.Bounds.Left - w / 2 + it.Bounds.Width / 2);
         x = Math.Min(x, Math.Max(0, _clientW - w - (int)(8 * _scale)));
-        int y = _toolbar.Height + (int)(6 * _scale);
+        // 창이 낮으면 도구 모음과 메뉴 사이 여백부터 줄인다.
+        int y = _toolbar.Height + Math.Clamp(_clientH - _toolbar.Height - h, 0, (int)(6 * _scale));
         return new RECT(x, y, x + w, y + h);
     }
 
@@ -943,6 +958,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         if (!HasStrip) return -1;
         var r = StripRect();
         if (x < r.Left || x >= r.Right || y < r.Top || y >= r.Bottom) return -1;
+        if (StripMode == 1) return HitEmoji(r, x, y);
         if (StripMode == 5) return HitMaskStrip(r, x, y);
         int cell = (int)(40 * _scale), pad = (int)(6 * _scale);
         if (StripMode == 4)
@@ -990,11 +1006,6 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             AppSettings.Current.NumberGlow = i == 2;
             if (_selected is NumberAnnotation n) { PushUndo(); n.Square = i > 0; n.Glow = i == 2; RebuildCommitted(); }
         }
-        else if (StripMode == 1)
-        {
-            s_sticker = Stickers.All[i];
-            if (_selected is StickerAnnotation st) { PushUndo(); st.Kind = s_sticker; RebuildCommitted(); }
-        }
         else if (StripMode == 2)
         {
             s_tail = Stickers.Tails[i];
@@ -1008,7 +1019,6 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             if (Editing is RectAnnotation er) { (er.Shape, er.Fill) = ShapeStyles[i]; RenderActive(); }
             else if (_selected is RectAnnotation sr) { PushUndo(); (sr.Shape, sr.Fill) = ShapeStyles[i]; RebuildCommitted(); }
         }
-        Services.AppSettings.Current.Sticker = (int)s_sticker;
         Services.AppSettings.Current.BubbleTail = (int)s_tail;
         Services.AppSettings.Current.ShapeStyle = s_shapeStyle;
         Services.AppSettings.Save();
@@ -1021,12 +1031,13 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         int cell = (int)(40 * _scale), pad = (int)(6 * _scale);
         g.FillRoundRect(0x33000000, r.Left, r.Top + 2 * _scale, r.Width, r.Height, 10 * _scale);
         g.FillRoundRect(0xF22A2A30, r.Left, r.Top, r.Width, r.Height, 10 * _scale);
+        if (StripMode == 1) { DrawEmoji(g, r); return; }
         if (StripMode == 5) { DrawMaskStrip(g, r); return; }
         int selected = StripSelected;
         if (StripMode == 4)
         {
-            using var label = new GdiFont(UiFonts.Family, 12 * _scale, bold: false);
-            using var hint = new GdiFont(UiFonts.Family, 11 * _scale, bold: false);
+            using var label = new GdiFont(UiFonts.Medium, 14 * _scale, bold: false);
+            using var hint = new GdiFont(UiFonts.Medium, 12 * _scale, bold: false);
             int quadrant = _selected is NumberAnnotation ns ? ns.EffectiveQuadrant : AppSettings.Clamp(AppSettings.Current.NumberQuadrant, 4);
             void Option(string text, int x, int y, int w, bool chosen)
             {
@@ -1062,10 +1073,6 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             if (StripMode == 4)
             {
                 Stickers.Number(g, 1, cx, cy, cell * 0.65f, _color, i > 0, i == 2);
-            }
-            else if (StripMode == 1)
-            {
-                Stickers.Draw(g, Stickers.All[i], cx, cy, cell * 0.7f);
             }
             else if (StripMode == 3)
             {
