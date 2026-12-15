@@ -21,12 +21,13 @@ internal sealed class GifFrameInfo
 /// GIF 파일 읽기. 파일 전체를 메모리에 올리지 않고 메모리 맵(필요한 부분만 OS가 읽어 줌)으로 접근한다.
 /// 프레임 목록을 파싱하고, 순서대로 디코딩해 한 장의 캔버스(BGRA)에 합성한다.
 /// </summary>
-internal sealed unsafe class GifReader : IDisposable
+internal sealed unsafe partial class GifReader : IDisposable
 {
     MemoryMappedFile? _map;
     MemoryMappedViewAccessor? _view;
     byte* _data;
     readonly long _length;
+    bool _detached;
 
     public int Width { get; }
     public int Height { get; }
@@ -59,6 +60,38 @@ internal sealed unsafe class GifReader : IDisposable
     }
 
     public int DecodedIndex => _decoded;
+
+    // 최초 저장 직전에만 원본을 임시 파일로 옮겨 읽는다. 새 매핑이 준비될 때까지 기존 매핑은 유지한다.
+    void DetachSource()
+    {
+        if (_detached) return;
+        string name = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        using var copy = new FileStream(name, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None,
+            65536, FileOptions.DeleteOnClose);
+        using (var input = _map!.CreateViewStream(0, _length, MemoryMappedFileAccess.Read))
+            input.CopyTo(copy);
+        copy.Flush();
+        var map = MemoryMappedFile.CreateFromFile(copy, null, 0, MemoryMappedFileAccess.Read,
+            HandleInheritability.None, leaveOpen: true);
+        MemoryMappedViewAccessor? view = null;
+        byte* data = null;
+        try
+        {
+            view = map.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
+            view.SafeMemoryMappedViewHandle.AcquirePointer(ref data);
+        }
+        catch
+        {
+            view?.Dispose();
+            map.Dispose();
+            throw;
+        }
+        Dispose();
+        _map = map;
+        _view = view;
+        _data = data + view.PointerOffset;
+        _detached = true;
+    }
 
     void Parse()
     {

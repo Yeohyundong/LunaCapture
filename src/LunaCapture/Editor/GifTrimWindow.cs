@@ -5,14 +5,16 @@ using LunaCapture.Interop;
 namespace LunaCapture.Editor;
 
 /// <summary>
-/// 완성된 GIF의 앞뒤를 잘라내는 창.
+/// 녹화 GIF의 시간 구간과 화면 영역을 자르는 창.
 /// - 미리보기 디코딩은 별도 스레드에서 하고, 가장 최근 요청만 처리한다(타임라인을 끌어도 버벅이지 않게).
 /// - 중간 상태(체크포인트)를 메모리 예산 안에서 몇 장 저장해 두어 되감기를 빠르게 한다.
-/// - 저장할 때는 시작 프레임만 다시 압축하고 나머지는 원본 바이트를 그대로 복사한다(빠르고 화질 손실 없음).
+/// - 저장 후에도 창을 닫기 전까지 촬영 원본으로 다시 편집한다.
 /// </summary>
 internal sealed unsafe class GifTrimWindow : NativeWindow
 {
     const uint MsgFrameReady = Win.WM_APP + 10;
+    const uint MsgSaved = Win.WM_APP + 11;
+    const int PanelHeight = 142;
     const nuint PlayTimer = 1;
     const long CheckpointBudget = 48L * 1024 * 1024;
 
@@ -20,7 +22,7 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
     const uint TextMain = 0xFFECECF1, TextSub = 0xFF9A9AA6, ItemBg = 0xFF2F2F37, ItemHover = 0xFF3B3B45;
 
     readonly string _path;
-    readonly Action<bool> _onClosed; // true = 잘라서 저장함
+    readonly Action _onSaved, _openFolder;
     GifReader? _gif;
 
     // 디코딩 스레드 소유
@@ -40,7 +42,13 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
     // UI 상태
     int _start, _end, _playhead;
     bool _playing;
-    enum Drag { None, Start, End, Playhead }
+    GifCrop _crop, _beforeDrag;
+    int _anchorX, _anchorY;
+    Task? _saving;
+    bool _saveFailed;
+    (int Start, int End, GifCrop Crop) _saved;
+    bool Changed => (_start, _end, _crop) != _saved;
+    enum Drag { None, Start, End, Playhead, Crop }
     Drag _drag;
     string? _hover;
     readonly List<(string id, RECT r, Action act)> _buttons = new();
@@ -52,10 +60,11 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
     GdiFont? _body, _small, _mono;
     string _status = "";
 
-    public GifTrimWindow(string path, Action<bool> onClosed)
+    public GifTrimWindow(string path, Action onSaved, Action openFolder)
     {
         _path = path;
-        _onClosed = onClosed;
+        _onSaved = onSaved;
+        _openFolder = openFolder;
         _gif = new GifReader(path);
         _canvas = new uint[_gif.Width * _gif.Height];
         _display = new GdiSurface(_gif.Width, _gif.Height);
@@ -66,6 +75,7 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
 
         _start = 0;
         _end = _gif.Frames.Count - 1;
+        _saved = (_start, _end, default);
 
         POINT cursor;
         User32.GetCursorPos(&cursor);
@@ -75,7 +85,7 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
 
         const uint style = 0x00C00000 | 0x00080000 | 0x00020000; // CAPTION | SYSMENU | MINIMIZEBOX
         CreateHandle(0, style, work.Left, work.Top, 200, 200,
-            $"LunaCapture GIF 자르기 — {_gif.Width}×{_gif.Height} · {FormatTime(_gif.TotalCs)} · {FormatSize(_gif.FileLength)}");
+            $"LunaCapture GIF 자르기 — 원본 {_gif.Width}×{_gif.Height} · {FormatTime(_gif.TotalCs)} · {FormatSize(_gif.FileLength)}");
         int dark = 1;
         Dwmapi.DwmSetWindowAttribute(Handle, Dwmapi.DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(int));
         _s = User32.GetDpiForWindow(Handle) / 96f;
@@ -84,18 +94,16 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
         _mono = new GdiFont(UiFonts.Family, 14 * _s, false); // 시간 표시: 숫자 폭 고정
 
         // 미리보기 크기: 화면의 70% 안, 원본보다 크게는 안 함
-        int maxW = (int)(work.Width * 0.7), maxH = (int)(work.Height * 0.7) - Px(120);
+        int maxW = (int)(work.Width * 0.7), maxH = Math.Max(1, (int)(work.Height * 0.7) - Px(PanelHeight + 8));
         float zoom = MathF.Min(1f, MathF.Min(maxW / (float)_gif.Width, maxH / (float)_gif.Height));
-        int pw = Math.Max(Px(560), (int)(_gif.Width * zoom) + Px(32));
-        int ph = (int)(_gif.Height * zoom) + Px(32) + Px(112);
+        int pw = Math.Max(Px(580), (int)(_gif.Width * zoom) + Px(32));
+        int ph = (int)(_gif.Height * zoom) + Px(32) + Px(PanelHeight);
         var r = new RECT(0, 0, pw, ph);
         User32.AdjustWindowRectExForDpi(&r, style, 0, 0, User32.GetDpiForWindow(Handle));
         User32.SetWindowPos(Handle, 0, work.Left + (work.Width - r.Width) / 2, work.Top + (work.Height - r.Height) / 2,
             r.Width, r.Height, Win.SWP_NOZORDER | Win.SWP_NOACTIVATE);
 
-        _worker = new Thread(WorkerLoop) { Name = "GIF preview", IsBackground = true };
-        _worker.Start();
-        Request(0);
+        StartWorkerAgain();
 
         User32.ShowWindow(Handle, Win.SW_SHOW);
         User32.ForceForeground(Handle);
@@ -184,8 +192,13 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
 
     protected override nint WndProc(uint msg, nint wParam, nint lParam)
     {
+        if (_saving != null && msg is (Win.WM_KEYDOWN or Win.WM_LBUTTONDOWN or Win.WM_LBUTTONUP
+            or Win.WM_MOUSEMOVE or Win.WM_CLOSE)) return 0;
         switch (msg)
         {
+            case MsgSaved:
+                FinishSave();
+                return 0;
             case Win.WM_ERASEBKGND:
                 return 1;
 
@@ -223,7 +236,8 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
                     User32.GetCursorPos(&p);
                     User32.ScreenToClient(Handle, &p);
                     bool hand = HitButton(p.X, p.Y) != null || HitHandle(p.X, p.Y) != Drag.None;
-                    User32.SetCursor(User32.LoadCursorW(0, hand ? Win.IDC_HAND : Win.IDC_ARROW));
+                    User32.SetCursor(User32.LoadCursorW(0, hand ? Win.IDC_HAND :
+                        InPreview(p.X, p.Y) ? Win.IDC_CROSS : Win.IDC_ARROW));
                     return 1;
                 }
                 break;
@@ -237,8 +251,20 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
                 return 0;
 
             case Win.WM_LBUTTONUP:
-                if (_drag != Drag.None) { _drag = Drag.None; User32.ReleaseCapture(); Invalidate(); }
+                if (_drag != Drag.None)
+                {
+                    if (_drag == Drag.Crop) UpdateCrop(Win.LoWord(lParam), Win.HiWord(lParam));
+                    _drag = Drag.None;
+                    User32.ReleaseCapture();
+                    Invalidate();
+                }
                 else if (HitButton(Win.LoWord(lParam), Win.HiWord(lParam)) is { } b) b.act();
+                return 0;
+
+            case 0x0215: // WM_CAPTURECHANGED
+                if (_drag == Drag.Crop) _crop = _beforeDrag;
+                _drag = Drag.None;
+                Invalidate();
                 return 0;
 
             case Win.WM_KEYDOWN:
@@ -246,7 +272,7 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
                 return 0;
 
             case Win.WM_CLOSE:
-                Close(saved: false);
+                Close();
                 return 0;
 
             case Win.WM_DESTROY:
@@ -264,6 +290,11 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
 
     void OnKey(int vk)
     {
+        if (_drag != Drag.None)
+        {
+            if (vk == Win.VK_ESCAPE) User32.ReleaseCapture();
+            return;
+        }
         switch (vk)
         {
             case 0x20: TogglePlay(); break;                                   // Space
@@ -274,12 +305,22 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
             case 0xDB: _start = Math.Min(_playhead, _end); Invalidate(); break; // [
             case 0xDD: _end = Math.Max(_playhead, _start); Invalidate(); break; // ]
             case Win.VK_RETURN: Save(); break;
-            case Win.VK_ESCAPE: Close(saved: false); break;
+            case Win.VK_ESCAPE: Close(); break;
         }
     }
 
     void OnMouseDown(int x, int y)
     {
+        if (InPreview(x, y))
+        {
+            if (_playing) TogglePlay();
+            _anchorX = x;
+            _anchorY = y;
+            _beforeDrag = _crop;
+            _drag = Drag.Crop;
+            User32.SetCapture(Handle);
+            return;
+        }
         if (HitButton(x, y) != null) return;
         var h = HitHandle(x, y);
         if (h != Drag.None)
@@ -302,6 +343,7 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
         if (hover != _hover) { _hover = hover; Invalidate(); }
 
         if (_drag == Drag.None) return;
+        if (_drag == Drag.Crop) { UpdateCrop(x, y); return; }
         int f = FrameAtX(x);
         switch (_drag)
         {
@@ -317,6 +359,23 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
                 SetPlayhead(f);
                 break;
         }
+    }
+
+    bool InPreview(int x, int y) => x >= _preview.Left && x < _preview.Right && y >= _preview.Top && y < _preview.Bottom;
+
+    void UpdateCrop(int x, int y)
+    {
+        var p = _preview;
+        x = Math.Clamp(x, p.Left, p.Right - 1);
+        y = Math.Clamp(y, p.Top, p.Bottom - 1);
+        if (x == _anchorX && y == _anchorY) { _crop = _beforeDrag; Invalidate(); return; }
+        int w = _gif!.Width, h = _gif.Height;
+        int left = (Math.Min(x, _anchorX) - p.Left) * w / p.Width;
+        int top = (Math.Min(y, _anchorY) - p.Top) * h / p.Height;
+        int right = ((Math.Max(x, _anchorX) + 1 - p.Left) * w + p.Width - 1) / p.Width;
+        int bottom = ((Math.Max(y, _anchorY) + 1 - p.Top) * h + p.Height - 1) / p.Height;
+        _crop = right - left == w && bottom - top == h ? default : new(left, top, right - left, bottom - top);
+        Invalidate();
     }
 
     void SetPlayhead(int frame)
@@ -392,7 +451,7 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
             _back?.Dispose();
             _back = new GdiSurface(_cw, _ch);
         }
-        int panelH = Px(112), pad = Px(16);
+        int panelH = Px(PanelHeight), pad = Px(16);
         int availW = _cw - pad * 2, availH = _ch - panelH - pad * 2;
         float zoom = MathF.Min(1f, MathF.Min(availW / (float)_gif!.Width, availH / (float)_gif.Height));
         int pw = Math.Max(1, (int)(_gif.Width * zoom)), ph = Math.Max(1, (int)(_gif.Height * zoom));
@@ -411,7 +470,7 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
         if (_back == null || _gif == null) { User32.EndPaint(Handle, &ps); return; }
 
         nint dc = _back.Dc;
-        int panelTop = _ch - Px(112);
+        int panelTop = _ch - Px(PanelHeight);
         using (var g = new Gfx(dc))
         {
             g.FillRect(Bg, 0, 0, _cw, _ch);
@@ -432,12 +491,31 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
 
         using (var g = new Gfx(dc))
         {
+            if (_crop != default) DrawCrop(g);
             DrawTimeline(g);
             DrawControls(g, panelTop);
         }
 
         Gdi32.BitBlt(hdc, 0, 0, _cw, _ch, dc, 0, 0, Win.SRCCOPY);
         User32.EndPaint(Handle, &ps);
+    }
+
+    void DrawCrop(Gfx g)
+    {
+        var p = _preview;
+        float sx = p.Width / (float)_gif!.Width, sy = p.Height / (float)_gif.Height;
+        float x = p.Left + _crop.X * sx, y = p.Top + _crop.Y * sy;
+        float w = _crop.Width * sx, h = _crop.Height * sy;
+        const uint shade = 0x99000000;
+        g.FillRect(shade, p.Left, p.Top, p.Width, y - p.Top);
+        g.FillRect(shade, p.Left, y + h, p.Width, Math.Max(0, p.Bottom - y - h));
+        g.FillRect(shade, p.Left, y, x - p.Left, h);
+        g.FillRect(shade, x + w, y, Math.Max(0, p.Right - x - w), h);
+        float line = Math.Min(Px(2), Math.Min(w, h));
+        g.FillRect(AccentHover, x, y, w, line);
+        g.FillRect(AccentHover, x, y + h - line, w, line);
+        g.FillRect(AccentHover, x, y, line, h);
+        g.FillRect(AccentHover, x + w - line, y, line, h);
     }
 
     void DrawTimeline(Gfx g)
@@ -474,17 +552,23 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
 
         var gif = _gif!;
         int selCs = gif.Frames[_end].StartCs + Delay(_end) - gif.Frames[_start].StartCs;
-        string info = $"{FormatTime(gif.Frames[_playhead].StartCs)}   ·   선택 {FormatTime(gif.Frames[_start].StartCs)} – {FormatTime(gif.Frames[_end].StartCs + Delay(_end))}  ({FormatTime(selCs)}, 약 {FormatSize(EstimateSize())})";
-        g.TextTabular(info, _mono!, TextMain, play.Right + Px(12), y + (bh - g.LineHeight(_mono!)) / 2);
+        string size = _crop == default ? $"{gif.Width}×{gif.Height} · 약 {FormatSize(EstimateSize())}" :
+            $"크롭 {_crop.Width}×{_crop.Height} px";
+        string info = $"{FormatTime(gif.Frames[_playhead].StartCs)}   ·   선택 {FormatTime(gif.Frames[_start].StartCs)} – {FormatTime(gif.Frames[_end].StartCs + Delay(_end))}  ({FormatTime(selCs)})   ·   {size}";
+        g.TextTabular(info, _mono!, TextMain, pad, panelTop + Px(41));
 
+        var reset = new RECT(play.Right + Px(8), y, play.Right + Px(104), y + bh);
+        var folder = new RECT(reset.Right + Px(8), y, reset.Right + Px(106), y + bh);
         var save = new RECT(_cw - pad - Px(110), y, _cw - pad, y + bh);
-        var cancel = new RECT(save.Left - Px(8) - Px(80), y, save.Left - Px(8), y + bh);
-        Button(g, "cancel", cancel, "닫기", () => Close(saved: false));
-        bool trimmed = _start > 0 || _end < FrameCount - 1;
-        Button(g, "save", save, "잘라서 저장", Save, primary: true, enabled: trimmed);
+        var cancel = new RECT(save.Left - Px(88), y, save.Left - Px(8), y + bh);
+        Button(g, "reset", reset, "크롭 해제", () => { _crop = default; Invalidate(); }, enabled: _crop != default);
+        Button(g, "folder", folder, "저장 폴더", _openFolder);
+        Button(g, "cancel", cancel, "닫기", Close);
+        Button(g, "save", save, "잘라서 저장", Save, primary: true, enabled: Changed);
 
-        string hint = _status.Length > 0 ? _status : "손잡이를 끌어 범위 선택 · Space 재생 · ←→ 한 장씩 · [ ] 현재 위치를 시작/끝으로";
-        g.Text(hint, _small!, _status.Length > 0 ? 0xFF4CC38A : TextSub, pad, panelTop + Px(42));
+        string hint = _saving != null ? "GIF 저장 중…" : _saveFailed || (!Changed && _status.Length > 0) ? _status :
+            "화면 드래그로 크롭 · 손잡이로 구간 선택 · Space 재생 · ←→ 한 장씩 · [ ] 시작/끝";
+        g.Text(hint, _small!, _saveFailed ? 0xFFFF8686 : TextSub, pad, panelTop + Px(66));
     }
 
     int Delay(int f) => _gif!.Frames[f].DelayCs < 2 ? 10 : _gif.Frames[f].DelayCs;
@@ -500,6 +584,7 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
 
     void Button(Gfx g, string id, RECT r, string text, Action act, bool primary = false, bool enabled = true, IconKind icon = IconKind.None)
     {
+        enabled &= _saving == null;
         if (enabled) _buttons.Add((id, r, act));
         uint bg = primary ? (enabled ? (_hover == id ? AccentHover : Accent) : ItemBg) : (_hover == id ? ItemHover : ItemBg);
         g.FillRoundRect(bg, r.Left, r.Top, r.Width, r.Height, Px(6));
@@ -521,60 +606,72 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
 
     void Save()
     {
-        if (_start == 0 && _end == FrameCount - 1) return;
-        _playing = false;
-        StopWorker();
+        if (!Changed || _saving != null || _drag != Drag.None) return;
+        if (_playing) TogglePlay();
+        _saveFailed = false;
+        _saving = Task.Run(WriteSelection);
+        Invalidate();
+    }
 
-        string temp = _path + ".trim.tmp";
+    void WriteSelection()
+    {
         try
         {
+            StopWorker();
             var gif = _gif!;
             fixed (uint* canvas = _canvas)
             {
-                // 시작 프레임까지 합성 (체크포인트 활용)
-                int best = -1;
-                foreach (var k in _checkpoints.Keys) if (k <= _start && k > best) best = k;
-                if (gif.DecodedIndex > _start || best > gif.DecodedIndex)
+                if (_start > 0)
                 {
-                    if (best >= 0)
-                    {
-                        fixed (uint* cp = _checkpoints[best]) Buffer.MemoryCopy(cp, canvas, _canvas.Length * 4L, _canvas.Length * 4L);
-                        gif.RestoreState(best);
-                    }
-                    else gif.Reset(canvas);
+                    PrepareStart(gif, canvas);
                 }
-                while (gif.DecodedIndex < _start) gif.DecodeNext(canvas);
-
-                using (var fs = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
-                {
-                    fs.Write(gif.Bytes(0, gif.HeaderEnd));
-
-                    // 첫 프레임: 합성된 화면 전체를 새로 압축 (투명 없음)
-                    var enc = new FrameEncoder();
-                    enc.Encode(canvas, null, gif.Width, gif.Height);
-                    int delay = gif.Frames[_start].DelayCs;
-                    fs.Write([0x21, 0xF9, 0x04, 1 << 2, (byte)delay, (byte)(delay >> 8), 0, 0]);
-                    fs.Write(enc.Output.GetBuffer(), 0, (int)enc.Output.Length);
-
-                    // 나머지: 원본 바이트 그대로
-                    if (_end > _start)
-                        fs.Write(gif.Bytes(gif.Frames[_start + 1].Start, gif.Frames[_end].End));
-                    fs.WriteByte(0x3B);
-                }
+                gif.SaveSelection(_path, _start, _end, _crop, _canvas);
             }
+        }
+        finally
+        {
+            User32.PostMessageW(Handle, MsgSaved, 0, 0);
+        }
+    }
 
-            gif.Dispose();
-            _gif = null;
-            File.Move(temp, _path, overwrite: true);
-            Close(saved: true);
+    void PrepareStart(GifReader gif, uint* canvas)
+    {
+        int best = -1;
+        foreach (var k in _checkpoints.Keys) if (k <= _start && k > best) best = k;
+        if (gif.DecodedIndex > _start || best > gif.DecodedIndex)
+        {
+            if (best >= 0)
+            {
+                fixed (uint* cp = _checkpoints[best]) Buffer.MemoryCopy(cp, canvas, _canvas.Length * 4L, _canvas.Length * 4L);
+                gif.RestoreState(best);
+            }
+            else gif.Reset(canvas);
+        }
+        while (gif.DecodedIndex < _start) gif.DecodeNext(canvas);
+    }
+
+    void FinishSave()
+    {
+        if (_saving == null) return;
+        var task = _saving;
+        _saving = null;
+        try
+        {
+            task.GetAwaiter().GetResult();
+            _saved = (_start, _end, _crop);
+            _status = "저장 완료 · 창을 닫기 전까지 녹화 원본에서 다시 편집할 수 있어요.";
         }
         catch (Exception ex)
         {
             Log.Error(ex);
-            try { File.Delete(temp); } catch { }
-            _status = "저장 실패: " + ex.Message;
-            if (_gif != null) StartWorkerAgain();
-            Invalidate();
+            _saveFailed = true;
+            _status = "저장 실패 · " + ex.Message;
+        }
+        StartWorkerAgain();
+        Invalidate();
+        if (!_saveFailed)
+        {
+            try { _onSaved(); } catch (Exception ex) { Log.Error(ex); }
         }
     }
 
@@ -588,12 +685,12 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
 
     bool _closed;
 
-    void Close(bool saved)
+    void Close()
     {
         if (_closed) return;
         _closed = true;
         Destroy();
-        _onClosed(saved);
+        Services.MemoryTrimmer.Trim();
     }
 
     void StopWorker()
@@ -607,7 +704,9 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
     void Shutdown()
     {
         User32.KillTimer(Handle, PlayTimer);
+        try { _saving?.GetAwaiter().GetResult(); } catch (Exception ex) { Log.Error(ex); }
         StopWorker();
+        _wake.Dispose();
         _gif?.Dispose();
         _gif = null;
         lock (_displayLock)

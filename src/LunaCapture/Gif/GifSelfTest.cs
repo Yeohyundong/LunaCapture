@@ -75,6 +75,57 @@ internal static unsafe class GifSelfTest
 
     public static void Run(string path)
     {
+        CreateSample(path);
+        string test = path + "." + Guid.NewGuid().ToString("N") + ".gif";
+        File.Copy(path, test);
+        try
+        {
+            using var source = new GifReader(test);
+            var canvas = new uint[source.Width * source.Height];
+            var crop = new GifCrop(53, 65, 83, 61);
+            source.SaveSelection(test, 0, source.Frames.Count - 1, crop, canvas);
+            using (var result = new GifReader(test))
+            {
+                // 일부 프레임은 영역 밖에서만 변한다. 색상, 투명 처리, 정지 구간까지 비교한다.
+                if (result.Width != crop.Width || result.Height != crop.Height ||
+                    result.Frames.Count != source.Frames.Count || result.TotalCs != source.TotalCs)
+                    throw new InvalidDataException("GIF 크롭 크기 또는 재생 시간 오류");
+                fixed (uint* original = canvas, actual = new uint[crop.Width * crop.Height])
+                {
+                    source.Reset(original);
+                    result.Reset(actual);
+                    for (int i = 0; i < result.Frames.Count; i++)
+                    {
+                        source.DecodeNext(original);
+                        result.DecodeNext(actual);
+                        if (source.Frames[i].DelayCs != result.Frames[i].DelayCs)
+                            throw new InvalidDataException($"GIF {i}번 프레임 시간 오류");
+                        for (int y = 0; y < crop.Height; y++)
+                            if (!canvas.AsSpan((crop.Y + y) * source.Width + crop.X, crop.Width)
+                                .SequenceEqual(new ReadOnlySpan<uint>(actual + y * crop.Width, crop.Width)))
+                                throw new InvalidDataException($"GIF {i}번 프레임 크롭 오류");
+                    }
+                }
+            }
+            fixed (uint* original = canvas)
+            {
+                source.Reset(original);
+                while (source.DecodedIndex < 4) source.DecodeNext(original);
+            }
+            source.SaveSelection(test, 4, 12, new GifCrop(200, 40, 120, 160), canvas);
+            using (var result = new GifReader(test))
+                if (result.Width != 120 || result.Height != 160 || result.Frames.Count != 9 ||
+                    result.TotalCs != source.Frames[13].StartCs - source.Frames[4].StartCs)
+                    throw new InvalidDataException("GIF 구간·크롭 동시 저장 오류");
+            source.SaveSelection(test, 0, source.Frames.Count - 1, default, canvas);
+            if (!File.ReadAllBytes(test).AsSpan().SequenceEqual(File.ReadAllBytes(path)))
+                throw new InvalidDataException("GIF 원본 복원 오류");
+        }
+        finally { File.Delete(test); }
+    }
+
+    static void CreateSample(string path)
+    {
         const int w = 320, h = 200;
         var frame = new uint[w * h];
         using var fs = File.Create(path);

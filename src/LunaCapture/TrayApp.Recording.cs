@@ -136,19 +136,20 @@ internal sealed partial class TrayApp
         MemoryTrimmer.Trim();
     }
 
-    /// <summary>녹화 직후 앞뒤를 잘라낼 수 있는 창. 저장하면 같은 파일을 덮어쓴다(클립보드는 파일 경로라 그대로 유효).</summary>
+    /// <summary>녹화 직후 구간과 화면 영역을 자른다. 저장할 때마다 같은 파일을 갱신한다.</summary>
     void OpenGifTrim(string path)
     {
         try
         {
-            _ = new Editor.GifTrimWindow(path, saved =>
+            _ = new Editor.GifTrimWindow(path, () =>
             {
-                if (saved)
-                {
-                    _lastSavedPath = path;
-                    Notify("잘라낸 GIF 저장 완료", $"{FormatSize(new FileInfo(path).Length)} · 클립보드의 파일도 갱신됨", Win.NIIF_INFO);
-                }
+                _lastSavedPath = path;
+                Notify("잘라낸 GIF 저장 완료", FormatSize(new FileInfo(path).Length), Win.NIIF_INFO);
                 MemoryTrimmer.Trim();
+            }, () =>
+            {
+                try { OpenFolder(Path.GetDirectoryName(path)!); }
+                catch (Exception ex) { Notify("저장 폴더를 열지 못했어요", ex.Message, Win.NIIF_WARNING); }
             });
         }
         catch (Exception ex)
