@@ -9,6 +9,35 @@ internal static unsafe class FileDialog
 
     public static string? OpenImage(nint owner) => Show(owner, "", save: false);
 
+    public static string[] PickImages(nint owner)
+    {
+        // 탐색기 형식에서 한 개는 전체 경로, 여러 개는 폴더와 파일명 목록이다.
+        var buffer = new char[32768];
+        fixed (char* file = buffer)
+        fixed (char* filter = "이미지 파일 (*.png;*.jpg;*.jpeg;*.bmp;*.gif)\0*.png;*.jpg;*.jpeg;*.bmp;*.gif\0\0")
+        fixed (char* title = "이미지 넣기")
+        {
+            var ofn = new OPENFILENAMEW
+            {
+                lStructSize = (uint)sizeof(OPENFILENAMEW), hwndOwner = owner,
+                lpstrFilter = filter, nFilterIndex = 1, lpstrFile = file, nMaxFile = (uint)buffer.Length,
+                lpstrTitle = title, Flags = Comdlg32.OFN_FILEMUSTEXIST | Comdlg32.OFN_PATHMUSTEXIST |
+                    Comdlg32.OFN_NOCHANGEDIR | Comdlg32.OFN_EXPLORER | Comdlg32.OFN_ALLOWMULTISELECT
+            };
+            if (Comdlg32.GetOpenFileNameW(&ofn) == 0) return [];
+        }
+        return ParseImagePaths(buffer);
+    }
+
+    internal static string[] ParseImagePaths(ReadOnlySpan<char> buffer)
+    {
+        int end = buffer.IndexOf("\0\0".AsSpan());
+        if (end <= 0) return [];
+        var parts = buffer[..end].ToString().Split('\0');
+        if (parts.Length == 1) return parts;
+        return parts.Skip(1).Select(name => Path.Combine(parts[0], name)).ToArray();
+    }
+
     static string? Show(nint owner, string defaultName, bool save)
     {
         const int MaxPath = 1024;

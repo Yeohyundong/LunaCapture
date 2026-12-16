@@ -121,6 +121,7 @@ internal static class Win
     public const uint DI_NORMAL = 3, DI_DEFAULTSIZE = 8;
     public const int SM_CXCURSOR = 13;
     public const uint CF_HDROP = 15;
+    public const uint WM_DROPFILES = 0x0233, WS_EX_ACCEPTFILES = 0x00000010;
     public const uint DWMWA_WINDOW_CORNER_PREFERENCE = 33;
 
     public static bool IsKeyDown(int vk) => User32.GetKeyState(vk) < 0;
@@ -350,6 +351,7 @@ internal unsafe struct OPENFILENAMEW
 
 internal static unsafe partial class Comdlg32
 {
+    public const uint OFN_ALLOWMULTISELECT = 0x200, OFN_EXPLORER = 0x80000;
     public const uint OFN_OVERWRITEPROMPT = 0x2, OFN_NOCHANGEDIR = 0x8, OFN_PATHMUSTEXIST = 0x800, OFN_FILEMUSTEXIST = 0x1000;
 
     [LibraryImport("comdlg32.dll")] public static partial int GetSaveFileNameW(OPENFILENAMEW* ofn);
@@ -435,6 +437,9 @@ internal static unsafe partial class Kernel32
 internal static unsafe partial class Shell32
 {
     const string Dll = "shell32.dll";
+    [LibraryImport(Dll)] public static partial uint DragQueryFileW(nint drop, uint index, char* name, uint length);
+    [LibraryImport(Dll)] public static partial int DragQueryPoint(nint drop, POINT* point);
+    [LibraryImport(Dll)] public static partial void DragFinish(nint drop);
 
     [LibraryImport(Dll)] public static partial int Shell_NotifyIconW(uint msg, NOTIFYICONDATAW* data);
     [LibraryImport(Dll, StringMarshalling = StringMarshalling.Utf16)]

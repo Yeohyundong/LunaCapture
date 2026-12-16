@@ -90,7 +90,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         User32.GetMonitorInfoW(User32.MonitorFromPoint(cursor, Win.MONITOR_DEFAULTTONEAREST), &mi);
         var work = mi.rcWork;
 
-        CreateHandle(0, Win.WS_OVERLAPPEDWINDOW, work.Left, work.Top, 200, 200, $"LunaCapture 편집 — {image.Width}×{image.Height}");
+        CreateHandle(Win.WS_EX_ACCEPTFILES, Win.WS_OVERLAPPEDWINDOW, work.Left, work.Top, 200, 200, $"LunaCapture 편집 — {image.Width}×{image.Height}");
         int dark = 1;
         Dwmapi.DwmSetWindowAttribute(Handle, Dwmapi.DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(int));
 
@@ -249,6 +249,9 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     {
         switch (msg)
         {
+            case Win.WM_DROPFILES:
+                DropImages(wParam);
+                return 0;
             case Win.WM_ERASEBKGND:
                 return 1;
 
@@ -734,6 +737,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         switch (item.Kind)
         {
             case ItemKind.Tool: SetTool((Tool)item.Value); break;
+            case ItemKind.InsertImage: PickImages(); break;
             case ItemKind.Color: OpenColorPalette(); break;
             case ItemKind.Thickness:
                 if (SetMaskThickness(item.Value)) break;
@@ -827,7 +831,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 case 'C': CopySelectionOrImage(); break;
                 case 'S': if (_marquee != null) SaveRegion(); else SaveAs(); break;
                 case 'X': if (_marquee != null) CutRegion(); break;
-                case 'V': if (Editing == null) Paste(); break;
+                case 'I': if (Editing == null) PickImages(); break;
+                case 'V': if (Editing == null && !ViewBusy) Paste(); break;
                 case 'A':
                     if (Editing == null) { if (_tool == Tool.Objects) SelectAllObjects(); else SelectAll(); }
                     break;

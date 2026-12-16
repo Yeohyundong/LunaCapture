@@ -111,7 +111,7 @@ internal static unsafe partial class GdiPlus
     [LibraryImport(Dll)] public static partial int GdipBitmapUnlockBits(nint bitmap, BitmapData* data);
 
     /// <summary>이미지 파일(PNG 등)을 읽어 BGRA 픽셀로. 파일은 바로 놓아준다(잠그지 않음).</summary>
-    public static Graphics.PixelImage? LoadImage(string path)
+    public static Graphics.PixelImage? LoadImage(string path, int maxPixels = int.MaxValue / 4)
     {
         if (!File.Exists(path)) return null;
         nint bmp;
@@ -119,17 +119,20 @@ internal static unsafe partial class GdiPlus
         try
         {
             uint w, h;
-            GdipGetImageWidth(bmp, &w);
-            GdipGetImageHeight(bmp, &h);
+            if (GdipGetImageWidth(bmp, &w) != 0 || GdipGetImageHeight(bmp, &h) != 0 ||
+                w == 0 || h == 0 || (ulong)w * h > (ulong)maxPixels) return null;
             var rect = new GpRect { Width = (int)w, Height = (int)h };
-            BitmapData data;
+            BitmapData data = default;
             if (GdipBitmapLockBits(bmp, &rect, 1 /* Read */, 0x26200A /* 32bppARGB */, &data) != 0) return null;
-            var img = new Graphics.PixelImage((int)w, (int)h);
-            fixed (byte* dst = img.Bgra)
-                for (int y = 0; y < h; y++)
-                    Buffer.MemoryCopy(data.Scan0 + (long)y * data.Stride, dst + (long)y * img.Stride, img.Stride, img.Stride);
-            GdipBitmapUnlockBits(bmp, &data);
-            return img;
+            try
+            {
+                var img = new Graphics.PixelImage((int)w, (int)h);
+                fixed (byte* dst = img.Bgra)
+                    for (int y = 0; y < h; y++)
+                        Buffer.MemoryCopy(data.Scan0 + (long)y * data.Stride, dst + (long)y * img.Stride, img.Stride, img.Stride);
+                return img;
+            }
+            finally { GdipBitmapUnlockBits(bmp, &data); }
         }
         finally
         {

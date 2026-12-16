@@ -137,6 +137,33 @@ internal static unsafe class ClipboardService
         return SetData(owner, Win.CF_DIB, mem, objects);
     }
 
+    public static bool CanPaste => HasObjects || User32.IsClipboardFormatAvailable(Win.CF_HDROP) != 0 ||
+        User32.IsClipboardFormatAvailable(Win.CF_DIB) != 0 || User32.IsClipboardFormatAvailable(17 /* CF_DIBV5 */) != 0;
+
+    // WM_DROPFILES의 핸들만 DragFinish로 해제한다. 클립보드 핸들은 Windows가 소유한다.
+    public static string[] FilePaths(nint drop)
+    {
+        if (drop == 0) return [];
+        uint count = Shell32.DragQueryFileW(drop, uint.MaxValue, null, 0);
+        var paths = new List<string>();
+        for (uint i = 0; i < count; i++)
+        {
+            uint length = Shell32.DragQueryFileW(drop, i, null, 0);
+            if (length is 0 or > 32767) continue;
+            fixed (char* buffer = new char[length + 1])
+                if (Shell32.DragQueryFileW(drop, i, buffer, length + 1) == length)
+                    paths.Add(new string(buffer, 0, (int)length));
+        }
+        return paths.ToArray();
+    }
+
+    public static string[] GetFiles(nint owner)
+    {
+        if (User32.IsClipboardFormatAvailable(Win.CF_HDROP) == 0 || User32.OpenClipboard(owner) == 0) return [];
+        try { return FilePaths(User32.GetClipboardData(Win.CF_HDROP)); }
+        finally { User32.CloseClipboard(); }
+    }
+
     /// <summary>클립보드의 그림을 읽는다 (24/32bpp DIB). 그림이 없거나 읽을 수 없으면 null.</summary>
     public static PixelImage? GetImage(nint owner)
     {
@@ -145,7 +172,11 @@ internal static unsafe class ClipboardService
             : User32.IsClipboardFormatAvailable(Win.CF_DIB) != 0 ? Win.CF_DIB : 0;
         if (format == 0) return null;
 
-        for (int i = 0; i < 10 && User32.OpenClipboard(owner) == 0; i++) Thread.Sleep(20);
+        for (int i = 0; User32.OpenClipboard(owner) == 0; i++)
+        {
+            if (i >= 9) return null;
+            Thread.Sleep(20);
+        }
         try
         {
             nint h = User32.GetClipboardData(format);
@@ -161,18 +192,21 @@ internal static unsafe class ClipboardService
 
     static PixelImage? ParseDib(byte* p, long size)
     {
+        if (size < 40) return null;
         uint hdr = *(uint*)p;
+        if (hdr < 40 || hdr > size) return null;
         int w = *(int*)(p + 4), hRaw = *(int*)(p + 8);
         int bpp = *(ushort*)(p + 14);
         uint compression = *(uint*)(p + 16), clrUsed = *(uint*)(p + 32);
         if (w <= 0 || hRaw == 0 || (bpp != 32 && bpp != 24) || (compression != 0 && compression != 3)) return null;
+        if ((long)w * Math.Abs((long)hRaw) > Editor.ObjectTransfer.MaxImagePixels) return null;
         int h = Math.Abs(hRaw);
         bool topDown = hRaw < 0;
         // BI_BITFIELDS면 색 마스크 12바이트가 헤더 뒤에 붙을 수 있다: 기본 헤더(40바이트)면 항상,
         // 큰 헤더(V4/V5)도 Windows가 변환해 넣은 경우엔 헤더 안 마스크를 한 번 더 붙인다 → 같은 값이면 건너뛴다
         bool masksFollow = compression == 3 && (hdr == 40 ||
-            (hdr >= 52 && size >= hdr + 12 && *(uint*)(p + hdr) == *(uint*)(p + 40) && *(uint*)(p + hdr + 4) == *(uint*)(p + 44) && *(uint*)(p + hdr + 8) == *(uint*)(p + 48)));
-        long offset = hdr + (masksFollow ? 12 : 0) + clrUsed * 4;
+            (hdr >= 52 && size >= (long)hdr + 12 && *(uint*)(p + hdr) == *(uint*)(p + 40) && *(uint*)(p + hdr + 4) == *(uint*)(p + 44) && *(uint*)(p + hdr + 8) == *(uint*)(p + 48)));
+        long offset = (long)hdr + (masksFollow ? 12 : 0) + (long)clrUsed * 4;
         int stride = ((w * bpp / 8) + 3) & ~3;
         if (offset + (long)stride * h > size) return null;
 

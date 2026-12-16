@@ -761,12 +761,17 @@ internal sealed unsafe class ImageAnnotation : Annotation
         int xa = Math.Clamp(ix, 0, w - 1), xb = Math.Clamp(ix + 1, 0, w - 1);
         int ya = Math.Clamp(iy, 0, h - 1), yb = Math.Clamp(iy + 1, 0, h - 1);
         uint c00 = src[ya * w + xa], c10 = src[ya * w + xb], c01 = src[yb * w + xa], c11 = src[yb * w + xb];
-        uint result = 0;
-        for (int s = 0; s < 32; s += 8)
+        // 투명 PNG 가장자리에 투명 픽셀의 RGB가 번지지 않도록 알파로 가중한다.
+        float a00 = (c00 >> 24) * (1 - tx) * (1 - ty), a10 = (c10 >> 24) * tx * (1 - ty);
+        float a01 = (c01 >> 24) * (1 - tx) * ty, a11 = (c11 >> 24) * tx * ty;
+        float alpha = a00 + a10 + a01 + a11;
+        if (alpha < 0.5f) return 0;
+        uint result = (uint)(alpha + 0.5f) << 24;
+        for (int s = 0; s < 24; s += 8)
         {
-            float top = ((c00 >> s) & 0xFF) * (1 - tx) + ((c10 >> s) & 0xFF) * tx;
-            float bottom = ((c01 >> s) & 0xFF) * (1 - tx) + ((c11 >> s) & 0xFF) * tx;
-            result |= (uint)Math.Clamp((int)(top * (1 - ty) + bottom * ty + 0.5f), 0, 255) << s;
+            float value = ((c00 >> s) & 255) * a00 + ((c10 >> s) & 255) * a10
+                + ((c01 >> s) & 255) * a01 + ((c11 >> s) & 255) * a11;
+            result |= (uint)(value / alpha + 0.5f) << s;
         }
         return result;
     }

@@ -1,7 +1,7 @@
 namespace LunaCapture.Interop;
 
 internal enum IconKind { None, Play, Pause, Stop, Close, RecordDot, Undo, Redo, Crop,
-    Clock, Copy, Save, Folder, Sliders, Check, Message, Refresh, Camera, Keyboard, Cursor, Chevron }
+    Clock, Copy, Save, Folder, Sliders, Check, Message, Refresh, Camera, Keyboard, Cursor, Chevron, Picture }
 
 /// <summary>
 /// 버튼용 작은 아이콘을 도형으로 직접 그린다.
@@ -29,6 +29,11 @@ internal static class Icons
         PointF P(float x, float y) => new(cx + x * r, cy + y * r);
         switch (kind)
         {
+            case IconKind.Picture:
+                g.RoundRect(color, w, cx - .92f*r, cy - .72f*r, 1.84f*r, 1.5f*r, .2f*r);
+                g.FillEllipse(color, cx - .60f*r, cy - .43f*r, .34f*r, .34f*r);
+                g.Lines(color, w, [P(-.87f,.48f), P(-.39f,.07f), P(-.12f,.32f), P(.36f,-.26f), P(.88f,.29f)]);
+                break;
             case IconKind.Clock:
                 g.Ellipse(color, w, cx - .86f*r, cy - .86f*r, 1.72f*r, 1.72f*r);
                 g.Lines(color, w, [P(0,-.5f),P(0,0),P(.36f,.22f)]);

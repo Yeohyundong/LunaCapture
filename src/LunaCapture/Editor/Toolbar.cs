@@ -2,7 +2,7 @@
 
 namespace LunaCapture.Editor;
 
-internal enum ItemKind { Tool, Color, ShapeColor, ShapeOpacity, ShapePreset, Thickness, FontSize, Undo, Redo, Zoom, History, Copy, SaveAs, OpenFolder, Settings, Done }
+internal enum ItemKind { Tool, InsertImage, Color, ShapeColor, ShapeOpacity, ShapePreset, Thickness, FontSize, Undo, Redo, Zoom, History, Copy, SaveAs, OpenFolder, Settings, Done }
 
 internal struct ToolbarItem
 {
@@ -72,7 +72,7 @@ internal sealed partial class Toolbar : IDisposable
         ShapeControls = shapes;
         Items.Clear();
         bool compact = width < S(1350);
-        int btn = S(compact ? 30 : 36), gap = S(compact ? 1 : 2), sep = S(compact ? 8 : 14);
+        int btn = S(width < S(860) ? 28 : compact ? 30 : 36), gap = S(compact ? 1 : 2), sep = S(compact ? 8 : 14);
         int top = (S(52) - btn) / 2;
         int x = S(8);
 
@@ -91,6 +91,7 @@ internal sealed partial class Toolbar : IDisposable
         Add(ItemKind.Tool, (int)Tool.Text, btn, "텍스트 (T)");
         Add(ItemKind.Tool, (int)Tool.Number, btn, "번호 (N) · 다시 누르면 옵션 열기/닫기 · Esc로 접기");
         Add(ItemKind.Tool, (int)Tool.Sticker, btn, "이모지·스티커 (S) · 다시 누르면 열기/닫기");
+        Add(ItemKind.InsertImage, 0, width >= S(1200) ? S(74) : btn, "이미지 넣기 (Ctrl+I) · 파일을 끌어 놓거나 선택 영역에 맞추기");
         Add(ItemKind.Tool, (int)Tool.Mosaic, btn, "모자이크·블러·딤드 (M)");
         x += sep;
         if (!shapes)
@@ -168,7 +169,7 @@ internal sealed partial class Toolbar : IDisposable
         {
             toolbar.SetScale(scale);
             foreach (bool shapes in new[] { false, true })
-            foreach (int width in new[] { 820, 960, 1024, 1180, 1280, 1350, 1440, 1920 })
+            foreach (int width in new[] { 820, 860, 960, 1024, 1180, 1200, 1280, 1350, 1440, 1920 })
             {
                 int pixels = toolbar.S(width);
                 toolbar.Layout(pixels, shapes);
@@ -276,6 +277,9 @@ internal sealed partial class Toolbar : IDisposable
                 DrawToolIcon(g, (Tool)it.Value, fg, cx, cy, r);
                 break;
 
+            case ItemKind.InsertImage:
+                Icons.Label(g, b, IconKind.Picture, S(18), S(6), b.Width > S(40) ? "이미지" : "", _label!, fg);
+                break;
             case ItemKind.Color:
             {
                 float d = S(hover ? 18 : 16);

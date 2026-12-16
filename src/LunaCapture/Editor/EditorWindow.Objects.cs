@@ -248,6 +248,15 @@ internal sealed unsafe partial class EditorWindow
             byte[] data = ClipboardService.GetObjects(Handle) ?? throw new InvalidDataException("객체 읽기 실패");
             var items = ObjectTransfer.Decode(data);
             using var g = MeasureGfx();
+            if (items.All(a => a is ImageAnnotation))
+            {
+                var area = RegionRect();
+                if (!ImagePlacement.FitGroup(items, ObjectTransfer.Bounds(items, g), area ?? CanvasRect, area != null))
+                {
+                    ShowStatus("그림 묶음이 들어갈 공간이 부족해요 · 영역을 넓히거나 그림을 나눠서 붙여넣어 주세요");
+                    return true;
+                }
+            }
             ObjectTransfer.FitInto(items, _base.Width, _base.Height, g);
             CommitText();
             PushUndo();
@@ -315,9 +324,13 @@ internal sealed unsafe partial class EditorWindow
             }
             uint available = Win.MF_STRING | (HasObjectSelection ? 0u : 1u);
             User32.AppendMenuW(menu, available, 1, "객체 복사\tCtrl+C");
-            bool canPaste = ClipboardService.HasObjects || User32.IsClipboardFormatAvailable(Win.CF_DIB) != 0 ||
-                User32.IsClipboardFormatAvailable(17 /* CF_DIBV5 */) != 0;
-            User32.AppendMenuW(menu, Win.MF_STRING | (canPaste ? 0u : 1u), 2, "붙여넣기\tCtrl+V");
+            User32.AppendMenuW(menu, Win.MF_STRING, 7, "이미지 넣기…\tCtrl+I");
+            if (_selected is ImageAnnotation)
+            {
+                User32.AppendMenuW(menu, Win.MF_STRING, 8, "이미지를 캔버스에 맞추기");
+                User32.AppendMenuW(menu, Win.MF_STRING, 9, "이미지를 원본 크기로");
+            }
+            User32.AppendMenuW(menu, Win.MF_STRING | (ClipboardService.CanPaste ? 0u : 1u), 2, "붙여넣기\tCtrl+V");
             User32.AppendMenuW(menu, Win.MF_STRING, 3, "추가한 객체 모두 선택");
             User32.AppendMenuW(menu, available, 4, "선택 객체 삭제\tDel");
             POINT point = new() { X = x, Y = y };
@@ -331,6 +344,9 @@ internal sealed unsafe partial class EditorWindow
                 case 4: DeleteObjects(); break;
                 case 5: _stripOpen = true; Invalidate(); break;
                 case 6: CycleOverlap(ToImage(x, y)); break;
+                case 7: PickImages(); break;
+                case 8: FitSelectedImage(false); break;
+                case 9: FitSelectedImage(true); break;
                 case >= 10 and <= 13: Reorder((ZMove)(command - 10)); break;
             }
         }

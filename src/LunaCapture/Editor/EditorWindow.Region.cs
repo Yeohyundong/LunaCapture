@@ -23,6 +23,7 @@ internal sealed unsafe partial class EditorWindow
         ("오려내기", "오려내서 옮기기 (Ctrl+X) · 빈 자리는 주변 색으로 채워요"),
         ("자르기", "선택 영역만 남기고 나머지는 잘라내기"),
         ("강조", "선택 영역만 밝게, 나머지는 어둡게"),
+        ("이미지 넣기", "선택 영역에 비율을 맞춰 이미지 넣기 (Ctrl+I)"),
     ];
 
     void RunBarAction(int i)
@@ -34,6 +35,7 @@ internal sealed unsafe partial class EditorWindow
             case 2: CutRegion(); break;
             case 3: CropToRegion(); break;
             case 4: SpotlightRegion(); break;
+            case 5: PickImages(); break;
         }
         _barHover = -1;
         Invalidate();
@@ -152,21 +154,23 @@ internal sealed unsafe partial class EditorWindow
         User32.AppendMenuW(menu, Win.MF_STRING, 4, "자르기 (이 영역만 남기기)");
         User32.AppendMenuW(menu, Win.MF_STRING, 5, "강조 (나머지 어둡게)");
         User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
+        User32.AppendMenuW(menu, Win.MF_STRING, 7, "선택 영역에 이미지 넣기…\tCtrl+I");
         User32.AppendMenuW(menu, Win.MF_STRING, 6, "추가한 객체 모두 선택");
         POINT pt = new() { X = x, Y = y };
         User32.ClientToScreen(Handle, &pt);
         int cmd = User32.TrackPopupMenu(menu, Win.TPM_RIGHTBUTTON | Win.TPM_RETURNCMD | Win.TPM_NONOTIFY, pt.X, pt.Y, 0, Handle, 0);
         User32.DestroyMenu(menu);
-        if (cmd == 6) SelectAllObjects();
+        if (cmd == 7) PickImages();
+        else if (cmd == 6) SelectAllObjects();
         else if (cmd > 0) RunBarAction(cmd - 1);
     }
 
     /// <summary>빈 곳을 오른쪽 클릭: 붙여넣기 · 전체 선택.</summary>
     void ShowCanvasMenu(int x, int y)
     {
-        bool hasImage = User32.IsClipboardFormatAvailable(Win.CF_DIB) != 0 || User32.IsClipboardFormatAvailable(17 /* CF_DIBV5 */) != 0;
         nint menu = User32.CreatePopupMenu();
-        User32.AppendMenuW(menu, Win.MF_STRING | (hasImage || ClipboardService.HasObjects ? 0u : 0x1u /* MF_GRAYED */), 1, "붙여넣기\tCtrl+V");
+        User32.AppendMenuW(menu, Win.MF_STRING | (ClipboardService.CanPaste ? 0u : 0x1u /* MF_GRAYED */), 1, "붙여넣기\tCtrl+V");
+        User32.AppendMenuW(menu, Win.MF_STRING, 4, "이미지 넣기…\tCtrl+I");
         User32.AppendMenuW(menu, Win.MF_STRING, 2, "이미지 전체 영역 선택\tCtrl+A");
         User32.AppendMenuW(menu, Win.MF_STRING, 3, "추가한 객체 모두 선택");
         POINT pt = new() { X = x, Y = y };
@@ -176,6 +180,7 @@ internal sealed unsafe partial class EditorWindow
         if (cmd == 1) Paste();
         else if (cmd == 2) SelectAll();
         else if (cmd == 3) SelectAllObjects();
+        else if (cmd == 4) PickImages();
     }
 
     // ───────────────────────── 동작 ─────────────────────────
@@ -255,24 +260,14 @@ internal sealed unsafe partial class EditorWindow
         ShowStatus("강조했어요 · 여러 곳을 강조할 수 있어요 · 테두리를 잡아 옮겨요");
     }
 
-    /// <summary>클립보드의 그림을 붙인다: 영역이 있으면 그 자리, 없으면 가운데. 너무 크면 맞게 줄인다.</summary>
     void Paste()
     {
         if (TryPasteObjects()) return;
+        var files = ClipboardService.GetFiles(Handle);
+        if (files.Length > 0) { InsertFiles(files); return; }
         var img = ClipboardService.GetImage(Handle);
         if (img == null) { ShowStatus("클립보드에 그림이 없어요"); return; }
-        CommitText();
-        float k = MathF.Min(1f, MathF.Min(_base.Width * 0.9f / img.Width, _base.Height * 0.9f / img.Height));
-        float w = MathF.Round(img.Width * k), h = MathF.Round(img.Height * k);
-        float x = MathF.Round((_base.Width - w) / 2), y = MathF.Round((_base.Height - h) / 2);
-        if (_marquee is { } m) { x = m.X; y = m.Y; }
-        PushUndo();
-        var a = new ImageAnnotation { Image = img, A = new(x, y), B = new(x + w, y + h) };
-        _items.Add(a);
-        _selected = a;
-        _marquee = null;
-        RebuildCommitted();
-        ShowStatus(k < 1 ? "붙여넣었어요 (크기에 맞게 줄였어요) · 끌어서 옮기세요" : "붙여넣었어요 · 끌어서 옮기고, 모서리로 크기를 바꿔요");
+        InsertImages([img]);
     }
 
     /// <summary>영역 바로 바깥 테두리 픽셀에서 가장 많은 색 (비슷한 색끼리 묶어서 평균).</summary>
@@ -351,7 +346,7 @@ internal sealed unsafe partial class EditorWindow
         float by = y + h + 8 * _scale;
         if (by + barH > _clientH - 4 * _scale) by = y - barH - 8 * _scale;               // 아래 자리가 없으면 위
         if (by < _toolbar.Height + 4 * _scale) by = y + h - barH - 8 * _scale;           // 위도 없으면 영역 안쪽 아래
-        by = MathF.Max(by, _toolbar.Height + 4 * _scale);
+        by = Math.Clamp(by, _toolbar.Height + 4 * _scale, Math.Max(_toolbar.Height + 4 * _scale, _clientH - barH - 4 * _scale));
 
         g.FillRoundRect(0x40000000, bx, by + 2 * _scale, total, barH, 10 * _scale);
         g.FillRoundRect(0xF62A2A30, bx, by, total, barH, 10 * _scale);

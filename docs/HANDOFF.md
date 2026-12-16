@@ -1,7 +1,7 @@
 # LunaCapture 인수인계
 
 - 문서 갱신일: 2026-12-16 (한국 시간)
-- 코드 기준 버전: **1.2.30** (`src/LunaCapture/LunaCapture.csproj`)
+- 코드 기준 버전: **1.2.31** (`src/LunaCapture/LunaCapture.csproj`)
 - 1.2.15 공개 릴리스는 1.2.10 이후의 변경 사항을 모은다. 1.2.11~1.2.14의 작업 이력은 아래에 유지하고, 사용자용 CHANGELOG는 1.2.15 한 항목으로 통합했다.
 - 저장소: <https://github.com/Yeohyundong/LunaCapture> / 기본 브랜치 `main`
 - 시작할 때 Git 상태·현재 버전·요청 범위를 다시 확인한다. 아래 배포 결과는 이전 작업에서 확인한 사실이며 실시간 원격 조회 결과가 아니다.
@@ -31,6 +31,7 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 | 편집 이벤트·렌더링·도구 | `Editor/EditorWindow.cs`, `Editor/Toolbar.cs` |
 | 도형 툴바·불투명도 미리보기·순서 버튼 | `Editor/Toolbar.Shapes.cs`, `Editor/EditorWindow.ShapeControls.cs` |
 | 도형 모양·색상·전체 크기 | `Editor/EditorWindow.Shapes.cs`, `Editor/Annotations.cs`, `Editor/ColorPaletteSections.cs` |
+| 이미지 추가·배치·파일 드롭 | `Editor/EditorWindow.Images.cs`, `Editor/ImagePlacement.cs`, `Editor/ImageInsertionSelfTest.cs`, `Services/FileDialog.cs`, `Services/ClipboardService.cs` |
 | 이미지 영역 선택·자르기 | `Editor/EditorWindow.Region.cs` |
 | 객체 선택·이동·전송·크기 조절 | `Editor/EditorWindow.Objects.cs`, `Editor/ObjectTransfer.cs`, `Editor/ObjectScale.cs` |
 | 연결선·도형 접점 | `Editor/ArrowAnnotation.cs`, `Editor/Connectors.cs`, `Editor/EditorWindow.Lines.cs`, `Editor/ConnectorSelfTest.cs` |
@@ -51,6 +52,7 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 
 - PrtSc 캡처, 캡처 화면 Tab 녹화 모드, Shift+PrtSc 기록 창. 편집 도구 모음에 저장 폴더 열기가 있다.
 - 선(A)은 직선·L자형·곡선과 양끝 장식을 고른다. 도형의 상하좌우 접점에서 끌어 연결한다. 선 더블클릭으로 옵션 변경, 양끝 손잡이로 재연결, 몸통 이동으로 분리한다. L자형 선의 노란 마름모를 끌면 양 끝은 고정되고 꺾이는 위치만 바뀐다.
+- 상단 이미지 버튼(Ctrl+I), 탐색기 파일 드롭, Ctrl+V로 캡처 위에 이미지를 추가한다. E로 영역을 먼저 지정하면 그 안에 비율을 유지해 맞춘다.
 - 도형(R)은 기본 사각형·둥근 사각형·타원과 테두리·채우기별 색상 및 불투명도를 제공한다. R 메뉴에서 꼬리를 추가하고 B로 켜고 끈다. 텍스트·도형 안 글자·말풍선·번호의 폰트 크기를 조절한다.
 - 마우스 휠이나 상단 − / +로 편집 화면 배율을 바꾼다. 휠 버튼으로 화면 이동, 배율 숫자나 Ctrl+0으로 창에 맞춘다. M에서 모자이크·블러·딤드와 안쪽·바깥쪽을 고른다.
 - 도형을 그리거나 하나 선택하면 상단에 채우기와 테두리 조절 행이 나타난다. 다른 도구는 단일 색상 버튼을 쓴다. 팝업은 My color·추천 컬러·기본 팔레트로 나뉜다. HEX/RGBA·색조·투명도·스포이드 상세 설정, 맞춤 색상 최근 24개, 추천 무드 9가지(각 6색), 마지막 설정 저장을 지원한다. 추천 RGB를 공식 PANTONE 측색값으로 간주하지 않는다.
@@ -61,6 +63,14 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 - 파일명은 앱 이름 우선 / 날짜·시간 우선 / Luna 고정 3가지다. 타임스탬프는 `yyyyMMdd_HHmmss_fff`, 전체 화면·앱 판별 실패는 Luna 대체. 금지 문자 치환과 앱 이름 길이 제한을 적용한다.
 
 ## 최근 변경 사항
+
+### 1.2.31 — 이미지 파일 추가와 크기 맞춤
+
+- 편집 창의 이미지 버튼·Ctrl+I·우클릭·E 영역 메뉴는 다중 선택 파일 창을 연다. 탐색기 드롭(WM_DROPFILES)과 파일 복사(CF_HDROP)도 같은 경로로 처리한다. 트레이에서 문서를 여는 동작은 그대로다.
+- 파일 한 장은 드롭 지점 또는 중앙에 놓고 캔버스 안으로 보정한다. 큰 그림만 줄인다. E 영역을 지정하면 드롭 위치보다 영역을 우선하고 작은 그림도 확대한다. 여러 파일은 격자로 놓고 한 번에 되돌린다. 추가한 그림은 V로 선택되며 우클릭으로 캔버스 맞춤·원본 크기를 바꾼다. 원본 크기는 캔버스를 넘을 수 있다.
+- PNG·JPEG·BMP·GIF 첫 프레임을 지원한다. 한 번에 읽을 원본 BGRA 합계는 128 MiB까지이며 읽지 못한 파일 수를 알린다. 파일을 닫은 뒤에도 기존 ImageAnnotation에 원본 픽셀을 유지하고 표시 좌표만 변경한다. 투명 경계는 알파 가중 보간한다. 기존 JSON 형식을 유지한다.
+- 숨겨진 편집 창에서 합성한 파일 드롭 메시지로 가장자리·확대 상태·E 영역·다중 배치와 실행 취소·다시 실행을 검사했다. 실제 탐색기 마우스 조작과 파일 대화상자 선택, 사용자 클립보드 교체는 진행하지 않았다.
+- 로컬 1.2.31 Native AOT에서 history·update·feedback·gif·recording 검사를 통과했다. 주석 30개 저장·복원 후 합성 결과 차이는 0바이트였다. `tools/test-update.ps1 -Version 1.2.31`에서 구버전(1.2.2·1.2.21) 호환과 격리된 취소·복구·교체를 확인했다. 루트·dist·빌드·배포 폴더·ZIP 실행 파일 해시와 ZIP의 7개 파일이 배포 폴더와 일치했다.
 
 ### 1.2.30 — 도형 꼬리·화면 확대·딤드
 
@@ -205,7 +215,7 @@ Windows에서 수정 전·후 Native AOT 실행 파일을 숨김 상태로 시�
 - `_selected`는 단일 선택, `_objectSelection`은 멀티 선택이다. `SelectedObjects()`는 `_items` 순서를 유지한다. `ClearSelection()`으로 상태를 정리해 오래된 선택 참조가 남지 않게 한다.
 - 전용 클립보드 형식은 `LunaCapture.EditableObjects.v1`. JSON 객체와 이미지 미리보기를 함께 넣고 다른 이미지에 붙여도 각각 수정할 수 있다. `ObjectTransfer`가 스키마·좌표·용량을 검증한다.
 - 캡처·자동 저장·녹화의 클립보드 갱신은 `preserveObjects`로 복사 객체를 유지한다. 명시적인 이미지 복사는 일반 클립보드 동작으로 대체한다.
-- 붙여넣기는 상대 위치·크기·겹침 순서를 유지하고 대상 이미지에 맞춰 위치를 보정한다. 자동 크기 축소는 하지 않는다. 픽셀 이미지도 전송 후 원본과 독립적으로 복원한다.
+- 붙여넣기는 상대 위치·크기·겹침 순서를 유지하고 대상 이미지에 맞춰 위치를 보정한다. 1.2.31부터 그림만 복사한 경우에는 대상보다 큰 묶음을 비율대로 축소하고 E 영역에도 맞춘다. 다른 객체가 섞인 경우 크기는 유지한다. 픽셀 이미지도 전송 후 원본과 독립적으로 복원한다.
 
 ### 1.2.9 — 멀티 선택 비율 유지 크기 조절
 

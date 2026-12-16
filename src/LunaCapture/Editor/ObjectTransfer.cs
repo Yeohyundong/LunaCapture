@@ -16,6 +16,8 @@ internal sealed partial class ObjectTransferJson : JsonSerializerContext;
 
 internal static class ObjectTransfer
 {
+    internal const int MaxImagePixels = 128 * 1024 * 1024 / 4;
+
     public static byte[] Encode(IEnumerable<Annotation> items)
     {
         var data = new ObjectTransferData { Items = items.Select(AnnotationJson.ToDto).ToList() };
@@ -50,9 +52,9 @@ internal static class ObjectTransfer
             {
                 if (dto.Iw <= 0 || dto.Ih <= 0) throw new InvalidDataException("그림 크기가 잘못되었습니다.");
                 long pixels = (long)dto.Iw * dto.Ih;
-                if (pixels > 128 * 1024 * 1024 / 4) throw new InvalidDataException("그림 객체가 너무 큽니다.");
+                if (pixels > MaxImagePixels) throw new InvalidDataException("그림 객체가 너무 큽니다.");
                 imageBytes += pixels * 4;
-                if (imageBytes > 128 * 1024 * 1024) throw new InvalidDataException("그림 객체가 너무 큽니다.");
+                if (imageBytes > MaxImagePixels * 4) throw new InvalidDataException("그림 객체가 너무 큽니다.");
             }
             items.Add(AnnotationJson.FromDto(dto) ?? throw new InvalidDataException("지원하지 않는 객체입니다."));
         }
