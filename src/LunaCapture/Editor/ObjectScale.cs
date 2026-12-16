@@ -34,7 +34,7 @@ internal static class ObjectScale
             if (item is TextAnnotation text) Include(text.FontSize, 8 * editorScale, 144 * editorScale);
             if (item is NumberAnnotation number) Include(number.EffectiveFontSize, 8 * editorScale, 144 * editorScale);
             if (item is StickerAnnotation sticker) Include(sticker.Size, 12 * editorScale);
-            if (item is MosaicAnnotation { Outside: false } mosaic) Include(mosaic.BlockSize, 2);
+            if (item is MosaicAnnotation { Outside: false, Method: not MaskMethod.Dim } mosaic) Include(mosaic.BlockSize, 2);
             Include(item.Width, 0.5f * editorScale);
         }
         return (minimum, maximum);
@@ -50,6 +50,8 @@ internal static class ObjectScale
             case RectAnnotation shape:
                 shape.A = Map(shape.A); shape.B = Map(shape.B);
                 shape.FontSize *= factor;
+                if (shape.Tail is { } tail)
+                    shape.Tail = tail with { Tip = Map(tail.Tip), Width = tail.Width * factor };
                 break;
             case BubbleAnnotation bubble:
                 bubble.AnchorBody(g);
@@ -79,7 +81,7 @@ internal static class ObjectScale
                 break;
             case MosaicAnnotation mosaic:
                 mosaic.A = Map(mosaic.A); mosaic.B = Map(mosaic.B);
-                if (!mosaic.Outside)
+                if (!mosaic.Outside && mosaic.Method != MaskMethod.Dim)
                     mosaic.BlockSize = (int)Math.Clamp(Math.Round(mosaic.BlockSize * (double)factor), 2, int.MaxValue);
                 break;
             case ImageAnnotation image:

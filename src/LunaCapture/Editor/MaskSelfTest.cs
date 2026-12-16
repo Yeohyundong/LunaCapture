@@ -18,7 +18,7 @@ internal static unsafe class MaskSelfTest
         }
 
         int Blue(PixelImage frame, int x, int y) => frame.Bgra[y * frame.Stride + x * 4];
-        var local = new MosaicAnnotation { A = new(6, 6), B = new(24, 24), BlockSize = 6, Blur = true };
+        var local = new MosaicAnnotation { A = new(6, 6), B = new(24, 24), BlockSize = 6, Method = MaskMethod.Blur };
         var blurred = Composer.Compose(image, [local]);
         int blurredPixel = Blue(blurred, 12, 12);
         if (blurredPixel is <= 0 or >= 255 || Blue(blurred, 5, 10) != Blue(image, 5, 10) ||
@@ -31,7 +31,7 @@ internal static unsafe class MaskSelfTest
         MosaicAnnotation[] holes = [left, right];
         foreach (bool blur in new[] { false, true })
         {
-            left.Blur = right.Blur = blur;
+            left.Method = right.Method = blur ? MaskMethod.Blur : MaskMethod.Mosaic;
             var output = Composer.Compose(image, holes);
             if (Blue(output, 12, 12) != Blue(image, 12, 12) || Blue(output, 30, 12) != Blue(image, 30, 12) ||
                 Blue(output, 2, 2) == Blue(image, 2, 2) || Blue(output, 22, 12) == Blue(image, 22, 12))
@@ -67,6 +67,18 @@ internal static unsafe class MaskSelfTest
             left.Width = right.Width = 2;
         }
 
+        // 두 예외에 같은 바깥 딤드를 적용해도 픽셀을 한 번만 어둡게 한다.
+        var dim = new MosaicAnnotation { A = local.A, B = local.B, Method = MaskMethod.Dim, DimStrength = 60 };
+        var dark = Composer.Compose(image, [dim]);
+        if (Blue(dark, 12, 13) != 102 || Blue(dark, 4, 5) != 255 ||
+            !Composer.Compose(image, ObjectTransfer.Decode(ObjectTransfer.Encode([dim]))).Bgra.SequenceEqual(dark.Bgra))
+            throw new Exception("딤드 안쪽·강도·복사 오류");
+        left.Method = right.Method = MaskMethod.Dim;
+        var outsideDim = Composer.Compose(image, holes);
+        if (Blue(outsideDim, 12, 13) != 255 || Blue(outsideDim, 30, 13) != 255 || Blue(outsideDim, 22, 13) != 128)
+            throw new Exception("딤드 바깥 예외 합성 오류");
+        left.Method = right.Method = MaskMethod.Blur;
+
         // Reopen an on-disk record and reuse its rectangles with the opposite scope.
         left.Highlight = right.Highlight = true;
         left.GlowStrength = right.GlowStrength = 78;
@@ -79,11 +91,11 @@ internal static unsafe class MaskSelfTest
             var reopenedImage = HistoryStore.LoadOriginal(id)!;
             var reopenedMasks = HistoryStore.LoadItems(entry).OfType<MosaicAnnotation>().ToArray();
             if (reopenedMasks.Length != holes.Length ||
-                !reopenedMasks.All(mask => mask.Outside && mask.Blur && mask.Highlight && mask.GlowStrength == 78) ||
+                !reopenedMasks.All(mask => mask.Outside && mask.Method == MaskMethod.Blur && mask.Highlight && mask.GlowStrength == 78) ||
                 !Composer.Compose(reopenedImage, reopenedMasks).Bgra.SequenceEqual(expectedOutside.Bgra))
                 throw new Exception("기록을 다시 열었을 때 바깥 블러가 복원되지 않음");
 
-            EditorWindow.ApplyMaskScope(reopenedMasks, outside: false, blur: true, strength: 6, highlight: false);
+            EditorWindow.ApplyMaskScope(reopenedMasks, outside: false, method: MaskMethod.Blur, strength: 6, highlight: false);
             var inside = Composer.Compose(reopenedImage, reopenedMasks);
             if (Blue(inside, 12, 12) == Blue(image, 12, 12) || Blue(inside, 30, 12) == Blue(image, 30, 12) ||
                 Blue(inside, 22, 12) != Blue(image, 22, 12))

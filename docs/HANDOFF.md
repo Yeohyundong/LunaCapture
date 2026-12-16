@@ -1,7 +1,7 @@
 # LunaCapture 인수인계
 
 - 문서 갱신일: 2026-12-16 (한국 시간)
-- 코드 기준 버전: **1.2.29** (`src/LunaCapture/LunaCapture.csproj`)
+- 코드 기준 버전: **1.2.30** (`src/LunaCapture/LunaCapture.csproj`)
 - 1.2.15 공개 릴리스는 1.2.10 이후의 변경 사항을 모은다. 1.2.11~1.2.14의 작업 이력은 아래에 유지하고, 사용자용 CHANGELOG는 1.2.15 한 항목으로 통합했다.
 - 저장소: <https://github.com/Yeohyundong/LunaCapture> / 기본 브랜치 `main`
 - 시작할 때 Git 상태·현재 버전·요청 범위를 다시 확인한다. 아래 배포 결과는 이전 작업에서 확인한 사실이며 실시간 원격 조회 결과가 아니다.
@@ -37,7 +37,8 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 | 주석 모델·그리기·직렬화 | `Editor/Annotations.cs`, `Editor/Stickers.cs`, `Editor/AnnotationJson.cs`, `Editor/Composer.cs` |
 | 색상 | `Editor/EditorWindow.Palettes.cs`, `Editor/ColorPaletteWindow.cs`, `Editor/ColorPaletteSections.cs`, `Editor/ScreenColorPicker.cs` |
 | 기록 | `Services/HistoryStore.cs`, `Editor/HistoryPanel.cs`, `Editor/HistoryWindow.cs`, `Editor/HistoryDeleteButton.cs` |
-| 모자이크·블러·네온 강조선 | `Editor/EditorWindow.Masks.cs`, `Editor/Annotations.cs`, `Editor/BlurFilter.cs`, `Editor/MaskGlow.cs`, `Editor/Composer.cs` |
+| 도형 꼬리·편집 화면 배율 | `Editor/ShapeTail.cs`, `Editor/EditorWindow.Shapes.cs`, `Editor/EditorWindow.Zoom.cs` |
+| 모자이크·블러·딤드·네온 강조선 | `Editor/EditorWindow.Masks.cs`, `Editor/Annotations.cs`, `Editor/BlurFilter.cs`, `Editor/MaskGlow.cs`, `Editor/Composer.cs` |
 | 설정 | `Services/AppSettings.cs`, `Editor/SettingsWindow.cs`, `TrayApp.Settings.cs`, `Editor/EditorWindow.Settings.cs` |
 | GIF·동영상 | `TrayApp.Recording.cs`, `Recording/`, `Gif/`, `Editor/GifTrimWindow.cs` |
 | 클립보드 | `Services/ClipboardService.cs` |
@@ -50,7 +51,8 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 
 - PrtSc 캡처, 캡처 화면 Tab 녹화 모드, Shift+PrtSc 기록 창. 편집 도구 모음에 저장 폴더 열기가 있다.
 - 선(A)은 직선·L자형·곡선과 양끝 장식을 고른다. 도형의 상하좌우 접점에서 끌어 연결한다. 선 더블클릭으로 옵션 변경, 양끝 손잡이로 재연결, 몸통 이동으로 분리한다. L자형 선의 노란 마름모를 끌면 양 끝은 고정되고 꺾이는 위치만 바뀐다.
-- 도형(R)은 기본 사각형·둥근 사각형·타원과 테두리·채우기별 색상 및 불투명도를 제공한다. 텍스트·도형 안 글자·말풍선·번호의 폰트 크기를 조절한다.
+- 도형(R)은 기본 사각형·둥근 사각형·타원과 테두리·채우기별 색상 및 불투명도를 제공한다. R 메뉴에서 꼬리를 추가하고 B로 켜고 끈다. 텍스트·도형 안 글자·말풍선·번호의 폰트 크기를 조절한다.
+- 마우스 휠이나 상단 − / +로 편집 화면 배율을 바꾼다. 휠 버튼으로 화면 이동, 배율 숫자나 Ctrl+0으로 창에 맞춘다. M에서 모자이크·블러·딤드와 안쪽·바깥쪽을 고른다.
 - 도형을 그리거나 하나 선택하면 상단에 채우기와 테두리 조절 행이 나타난다. 다른 도구는 단일 색상 버튼을 쓴다. 팝업은 My color·추천 컬러·기본 팔레트로 나뉜다. HEX/RGBA·색조·투명도·스포이드 상세 설정, 맞춤 색상 최근 24개, 추천 무드 9가지(각 6색), 마지막 설정 저장을 지원한다. 추천 RGB를 공식 PANTONE 측색값으로 간주하지 않는다.
 - 번호는 테두리 없는 원·사각형·광택 사각형이다. 광택 선의 바깥→안쪽 순서는 **그림자→흰색→선택 색상**이다.
 - 번호 클릭은 배지, 드래그는 영역 박스다. 시작 꼭짓점 주변 4사분면을 고르면 드래그 방향에 따라 반전한다. 폰트에 맞춰 여러 자리 배지 크기를 계산하고 마지막 설정을 기억한다.
@@ -59,6 +61,15 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 - 파일명은 앱 이름 우선 / 날짜·시간 우선 / Luna 고정 3가지다. 타임스탬프는 `yyyyMMdd_HHmmss_fff`, 전체 화면·앱 판별 실패는 Luna 대체. 금지 문자 치환과 앱 이름 길이 제한을 적용한다.
 
 ## 최근 변경 사항
+
+### 1.2.30 — 도형 꼬리·화면 확대·딤드
+
+- 별도 말풍선 도구를 없앴다. 사각형·둥근 사각형·타원에 R 메뉴의 꼬리 여섯 방향이나 없음을 적용한다. B는 마지막으로 선택한 방향을 켜거나 끈다. 새 문서의 기본값은 꼬리가 없는 테두리 사각형이다. R로 덧그릴 때는 손잡이 외의 기존 도형을 이동하지 않는다. 몸통 더블클릭으로 글자를 입력한다.
+- 새 도형의 `RectAnnotation.Tail`은 선택적 값 형식이다. `AnnotationJson.cs`의 기존 꼬리 필드에 부착 방향, 상대 위치, 폭, 이미지 좌표 끝점을 저장한다. 필드가 없으면 꼬리 없는 도형이다. 예전 `bubble` 기록은 글자에 맞춰 몸통을 배치하던 방식을 유지하며 R로 꼬리를 바꾼다. 그룹 변환은 끝점과 폭도 변환한다. 도형 손잡이 0~3은 몸통, 4~6은 시작·끝·폭이다. 이전 말풍선은 0~2가 꼬리다.
+- 휠은 포인터 위치를 기준으로, 버튼과 Ctrl+−/Ctrl++는 화면 가운데를 기준으로 최대 1600%까지 확대한다. 휠 버튼 드래그로 이동한다. 보기만 바꾸므로 저장·복사 픽셀과 실행 취소 기록은 그대로다. 문서 전환이나 자르기로 원본이 바뀌면 자동 맞춤으로 돌아간다.
+- `MosaicMode`는 기존 0~3을 유지하며 4·5는 안쪽·바깥쪽 딤드다. 어둡기는 0~100%, 기본 50%다. 블록 크기·블러 반경과 분리해 저장한다. 딤드는 밝기를 낮추는 효과라 글자가 남을 수 있다. 바깥 딤드는 `Composer`에서 한 번만 적용하고 예외를 모두 복원한다.
+- 숨김 편집 창에서 채워진 도형 위에 덧그리기, 더블클릭 입력, 손잡이 세 개, 몸통 크기 조절, 취소·실행 취소·다시 실행, 이전 말풍선 편집, 포인터 중심 확대와 화면 이동, 원본 픽셀 보존, 두 예외 영역에 딤드 적용, 세 방식 전환, 100~200% 화면 배율에서 작은 도형의 손잡이와 메뉴 판정을 확인했다. 실제 마우스 대신 편집기 이벤트를 호출했다.
+- 로컬 1.2.30 Native AOT 실행 파일에서 history·update·feedback·gif·recording 검사를 통과했다. 꼬리 도형과 딤드가 포함된 주석 30개를 재합성해 원본과 비교한 결과 차이는 0바이트였다. `tools/test-update.ps1 -Version 1.2.30`에서 구버전 호환과 격리된 취소·복구·교체를 확인했다. 루트·dist·배포 폴더·ZIP의 실행 파일 해시가 일치했다.
 
 ### 1.2.29 — 도형 선택 툴바와 순서 버튼
 
@@ -276,7 +287,7 @@ foreach ($kind in @('history', 'update', 'feedback')) {
 }
 ```
 
-- history: `Program.cs`에 `BubbleSelfTest`·`ObjectTransferSelfTest`·`ObjectScaleSelfTest`·`ConnectorSelfTest`를 연결한다. 28개 주석 샘플의 저장·재합성, 테두리·채우기·선택 판정, 번호·설정·파일명·기록 삭제를 확인한다.
+- history: `Program.cs`에 `BubbleSelfTest`·`ObjectTransferSelfTest`·`ObjectScaleSelfTest`·`ConnectorSelfTest`를 연결한다. 30개 주석 샘플의 저장·재합성, 테두리·채우기·선택 판정, 번호·설정·파일명·기록 삭제를 확인한다.
 - update: `Services/UpdateSelfTest.cs`. 버전·자산·ZIP 검증, 작업 중 적용 차단, 교체·복구, 누적 변경 내역.
 - feedback: `Services/FeedbackSelfTest.cs`. 입력·성공·실패·빈도 제한·오프라인 처리. 모의 통신을 사용하며 공개 피드백에 시험 요청을 보내지 않는다.
 

@@ -190,7 +190,7 @@ internal static unsafe class Program
             log.AppendLine("툴바 100~200% 배율 · 창 너비별 모든 버튼 클릭 영역 통과");
             log.AppendLine("이모지 300개 · 기본 스티커 · 최근 목록 · 라이선스 통과");
             LunaCapture.Editor.BubbleSelfTest.Run(bubbleTestDirectory);
-            log.AppendLine("말풍선 클릭 위치 · 꼬리 시작/끝/폭 독립 조절 · 이전 기록 호환 통과");
+            log.AppendLine("도형 꼬리 18종 · 말풍선 클릭 위치 · 꼬리 시작/끝/폭 독립 조절 · 이전 기록 호환 통과");
             var orig = new LunaCapture.Graphics.PixelImage(640, 400);
             for (int i = 0; i < orig.Bgra.Length; i += 4) { orig.Bgra[i] = (byte)(i / 4 % 640 * 255 / 640); orig.Bgra[i + 1] = 180; orig.Bgra[i + 2] = 90; orig.Bgra[i + 3] = 255; }
             var piece = new LunaCapture.Graphics.PixelImage(30, 20); // 반투명 그라데이션 조각 (붙여넣기 그림 시험)
@@ -220,6 +220,9 @@ internal static unsafe class Program
             items.Add(new LunaCapture.Editor.RectAnnotation { A = new(170, 190), B = new(350, 290), Color = 0x0000FF00, Width = 8, FillColor = 0x4DFF2222 });
             items.Add(new LunaCapture.Editor.RectAnnotation { A = new(210, 210), B = new(390, 325), Color = 0xFF2255CC, Width = 6, FillColor = 0x9900ADDA, Shape = LunaCapture.Editor.ShapeKind.RoundedRect });
             items.Add(new LunaCapture.Editor.RectAnnotation { A = new(400, 200), B = new(530, 275), Color = 0xAA553311, Width = 5, FillColor = 0x40EEDD77, Shape = LunaCapture.Editor.ShapeKind.Ellipse });
+            items.Add(new LunaCapture.Editor.RectAnnotation { A = new(230, 48), B = new(410, 138), Color = 0xFF483C84, FillColor = 0x99FFFFFF,
+                Width = 3, Shape = LunaCapture.Editor.ShapeKind.RoundedRect, Tail = new LunaCapture.Editor.ShapeTail(LunaCapture.Editor.TailDir.BottomLeft, 0.4f, 20, new(275, 194)) });
+            items.Add(new LunaCapture.Editor.MosaicAnnotation { A = new(16, 120), B = new(98, 225), Method = LunaCapture.Editor.MaskMethod.Dim, DimStrength = 63 });
             var expected = LunaCapture.Editor.Composer.Compose(orig, items);
             LunaCapture.Editor.ObjectTransferSelfTest.Run(orig, items);
             LunaCapture.Editor.ObjectScaleSelfTest.Run(orig, items);
@@ -237,7 +240,7 @@ internal static unsafe class Program
                 LunaCapture.Editor.HistoryPanel.GetScrollbar(scrollArea, 36, 200, 0, 1).HasValue)
                 throw new Exception("기록 스크롤바 범위 또는 최소 손잡이 크기가 잘못됐어요.");
             log.AppendLine("기록 스크롤바 손잡이 최소 크기 · 처음/끝 이동 · 짧은 목록 통과");
-            log.AppendLine("영역 블러 · 복수 예외 · 기록 복원 · 범위 전환 · 네온 강조선 밝기와 퍼짐 검증 통과");
+            log.AppendLine("영역 블러 · 딤드 · 복수 예외 · 기록 복원 · 범위 전환 · 네온 강조선 밝기와 퍼짐 검증 통과");
             log.AppendLine("멀티 선택 4개 모서리 · 글자·선·번호·말풍선 확대 · 복사·저장 모양 유지 통과");
             log.AppendLine("객체 복사 · 개별 편집 · 겹침 순서 · 반복 붙여넣기 · 상대 위치·크기 유지 통과");
 

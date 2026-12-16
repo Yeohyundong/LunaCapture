@@ -157,7 +157,7 @@ internal sealed unsafe partial class EditorWindow
 
     void CancelDrawingDrag(bool release = true)
     {
-        bool revert = MovingLineHandle && _dragChanged;
+        bool revert = (MovingLineHandle || MovingTail) && _dragChanged;
         _lineBeforeDrag = null;
         _dragging = false;
         _mode = DragMode.None;

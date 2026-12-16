@@ -255,7 +255,8 @@ internal sealed unsafe partial class EditorWindow
             {
                 foreach (var mask in items.OfType<MosaicAnnotation>().Where(m => m.Outside))
                 {
-                    mask.Blur = existingMask.Blur;
+                    mask.Method = existingMask.Method;
+                    mask.DimStrength = existingMask.DimStrength;
                     mask.BlockSize = existingMask.BlockSize;
                     mask.Highlight = existingMask.Highlight;
                     mask.GlowStrength = existingMask.GlowStrength;
@@ -298,9 +299,9 @@ internal sealed unsafe partial class EditorWindow
         nint menu = User32.CreatePopupMenu();
         try
         {
-            if (_selected is RectAnnotation)
+            if (_selected is RectAnnotation or BubbleAnnotation)
             {
-                User32.AppendMenuW(menu, Win.MF_STRING, 5, "도형 모양 · 이미지 전체에 맞추기\tR");
+                User32.AppendMenuW(menu, Win.MF_STRING, 5, "도형 · 꼬리 설정\tR");
                 User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
             }
             if (HasObjectSelection)

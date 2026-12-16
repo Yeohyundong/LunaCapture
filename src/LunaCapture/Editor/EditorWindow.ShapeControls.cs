@@ -72,10 +72,10 @@ internal sealed unsafe partial class EditorWindow
     RectF? ShapeOrderBar()
     {
         if (_selected is not RectAnnotation shape || _dragging || HasStrip || _items.Count < 2) return null;
-        var b = Geo.FromPoints(shape.A, shape.B);
+        var b = shape.ShapeBounds();
         float left = _imgX + b.X * _zoom, top = _imgY + b.Y * _zoom;
         float right = left + b.Width * _zoom, bottom = top + b.Height * _zoom;
-        float k = _scale, w = 256*k, h = 34*k, gap = 15*k;
+        float k = _scale, w = 256*k, h = 34*k, gap = (shape.Tail != null ? 32 : 15)*k;
         float canvasRight = _clientW - PanelWidth, minY = _toolbar.Height + 3*k, maxY = _clientH - h - 3*k;
         if (canvasRight < w+6*k || maxY < minY || bottom < minY || top >= _clientH || right < 0 || left > canvasRight)
             return null;

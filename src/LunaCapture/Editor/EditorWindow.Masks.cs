@@ -4,17 +4,20 @@ using LunaCapture.Services;
 
 namespace LunaCapture.Editor;
 
+internal enum MaskMethod { Mosaic, Blur, Dim }
+
 internal sealed unsafe partial class EditorWindow
 {
-    enum MaskMethod { Mosaic, Blur }
     readonly record struct MaskOptions(MaskMethod Method, bool Outside)
     {
-        public int SavedValue => (int)Method + (Outside ? 2 : 0);
+        // 0~3은 기존 설정값을 유지하고 딤드 안쪽·바깥쪽은 4·5에 저장한다.
+        public int SavedValue => Method == MaskMethod.Dim ? (Outside ? 5 : 4) : (int)Method + (Outside ? 2 : 0);
+        public static MaskOptions Load(int mode) => new(mode >= 4 ? MaskMethod.Dim : (MaskMethod)(mode & 1), mode is 2 or 3 or 5);
     }
     const int MaskViewKey = 0x20; // Space
     const int MinMaskStrength = 4, MaxMaskStrength = 40;
-    const int StrengthSlider = 5, GlowSlider = 6;
-    const int StrengthLeft = 86, StrengthRight = 195, StrengthY = 90, GlowY = 156;
+    const int StrengthSlider = 6, GlowSlider = 7;
+    const int StrengthLeft = 86, StrengthRight = 255, StrengthY = 90, GlowY = 156;
     const int MaskStripHeight = 200;
     static readonly float[] MaskStrokeWidths = [2, 4, 7];
 
@@ -24,7 +27,7 @@ internal sealed unsafe partial class EditorWindow
     void RestoreMaskView()
     {
         var mask = OutsideMask ?? _items.OfType<MosaicAnnotation>().FirstOrDefault();
-        _documentMaskMode = mask == null ? null : new MaskOptions(mask.Blur ? MaskMethod.Blur : MaskMethod.Mosaic, mask.Outside).SavedValue;
+        _documentMaskMode = mask == null ? null : new MaskOptions(mask.Method, mask.Outside).SavedValue;
         _showMaskResult = true;
     }
 
@@ -39,11 +42,9 @@ internal sealed unsafe partial class EditorWindow
         get
         {
             // 기존 설정 파일에는 방식과 범위가 숫자 하나로 저장되어 있다.
-            int mode = _documentMaskMode ?? AppSettings.Clamp(AppSettings.Current.MosaicMode, 4);
-            bool outside = _selected is MosaicAnnotation selected ? selected.Outside : mode >= 2;
-            bool blur = outside ? OutsideMask?.Blur ?? (mode & 1) == 1
-                : (_selected as MosaicAnnotation)?.Blur ?? (mode & 1) == 1;
-            return new(blur ? MaskMethod.Blur : MaskMethod.Mosaic, outside);
+            var saved = MaskOptions.Load(_documentMaskMode ?? AppSettings.Clamp(AppSettings.Current.MosaicMode, 6));
+            if (_selected is MosaicAnnotation mask) return new(mask.Method, mask.Outside);
+            return saved.Outside && OutsideMask is { } outside ? new(outside.Method, true) : saved;
         }
     }
 
@@ -59,10 +60,20 @@ internal sealed unsafe partial class EditorWindow
     List<Annotation>? _maskStrengthPreview;
     bool _maskStrengthPreviewDirty;
 
-    MosaicAnnotation? CurrentMask => CurrentMaskOptions.Outside ? OutsideMask :
-        _selected as MosaicAnnotation ?? _items.OfType<MosaicAnnotation>().FirstOrDefault(m => !m.Outside);
+    MosaicAnnotation? CurrentMask
+    {
+        get
+        {
+            var options = CurrentMaskOptions;
+            if (options.Outside) return OutsideMask;
+            return _selected as MosaicAnnotation ??
+                _items.OfType<MosaicAnnotation>().FirstOrDefault(m => !m.Outside && m.Method == options.Method);
+        }
+    }
+    bool Dimming => CurrentMaskOptions.Method == MaskMethod.Dim;
     int MaskStrength => (_adjustingGlow ? null : _maskStrengthDraft) ??
-        Math.Clamp(CurrentMask?.BlockSize ?? AppSettings.Current.MaskStrength, MinMaskStrength, MaxMaskStrength);
+        (Dimming ? Math.Clamp(CurrentMask?.DimStrength ?? AppSettings.Current.DimStrength, 0, 100) :
+        Math.Clamp(CurrentMask?.BlockSize ?? AppSettings.Current.MaskStrength, MinMaskStrength, MaxMaskStrength));
     bool CanAdjustMaskGlow => CurrentMaskOptions.Outside && MaskHighlight;
     int MaskGlowStrength => (_adjustingGlow ? _maskStrengthDraft : null) ??
         Math.Clamp(OutsideMask?.GlowStrength ?? AppSettings.Current.MaskGlowStrength, 0, 100);
@@ -81,14 +92,15 @@ internal sealed unsafe partial class EditorWindow
     {
         var mask = new MosaicAnnotation
         {
-            A = p, B = p, Blur = options.Method == MaskMethod.Blur, Outside = options.Outside,
+            A = p, B = p, Method = options.Method, Outside = options.Outside,
             Highlight = MaskHighlight, Color = _color, Width = MaskStrokeWidths[MaskStrokeIndex] * _scale,
             BlockSize = Math.Clamp(AppSettings.Current.MaskStrength, MinMaskStrength, MaxMaskStrength),
-            GlowStrength = MaskGlowStrength,
+            GlowStrength = MaskGlowStrength, DimStrength = Math.Clamp(AppSettings.Current.DimStrength, 0, 100),
         };
         if (mask.Outside && OutsideMask is { } outside)
         {
             mask.BlockSize = outside.BlockSize;
+            mask.DimStrength = outside.DimStrength;
             mask.Width = outside.Width / outside.DetailScale;
         }
         return mask;
@@ -97,9 +109,9 @@ internal sealed unsafe partial class EditorWindow
     // 실제 메뉴와 클릭 영역을 같은 좌표로 배치한다.
     static readonly (int X, int Y, int W, string Label)[] MaskButtons =
     [
-        (78, 8, 82, "모자이크"), (166, 8, 82, "블러"),
-        (78, 42, 82, "안쪽"), (166, 42, 82, "바깥쪽"),
-        (78, 110, 170, "영역 강조"),
+        (78, 8, 76, "모자이크"), (160, 8, 76, "블러"), (242, 8, 76, "딤드"),
+        (78, 42, 117, "안쪽"), (201, 42, 117, "바깥쪽"),
+        (78, 110, 240, "영역 강조"),
     ];
 
     int HitMaskStrip(RECT r, int x, int y)
@@ -112,7 +124,7 @@ internal sealed unsafe partial class EditorWindow
         }
         for (int i = 0; i < MaskButtons.Length; i++)
         {
-            if (i == 4 && !CurrentMaskOptions.Outside) break;
+            if (i == 5 && !CurrentMaskOptions.Outside) break;
             var option = MaskButtons[i];
             if (lx >= option.X && lx < option.X + option.W && ly >= option.Y && ly < option.Y + 28) return i;
         }
@@ -126,23 +138,23 @@ internal sealed unsafe partial class EditorWindow
         var options = CurrentMaskOptions;
         g.Text("가림 방식", label, 0xFFCECED8, r.Left + 10 * _scale, r.Top + 14 * _scale);
         g.Text("적용 범위", label, 0xFFCECED8, r.Left + 10 * _scale, r.Top + 48 * _scale);
-        g.Text("적용 강도", label, 0xFFCECED8, r.Left + 10 * _scale, r.Top + 82 * _scale);
+        g.Text(Dimming ? "어둡기" : "적용 강도", label, 0xFFCECED8, r.Left + 10 * _scale, r.Top + 82 * _scale);
         g.Text("강조선", label, 0xFFCECED8, r.Left + 10 * _scale, r.Top + 116 * _scale);
         g.Text("발광 강도", label, CanAdjustMaskGlow ? 0xFFCECED8 : 0xFF9D9DAA,
             r.Left + 10 * _scale, r.Top + (GlowY - 8) * _scale);
-        DrawMaskSlider(g, r, label, StrengthY, (MaskStrength - MinMaskStrength) / (float)(MaxMaskStrength - MinMaskStrength),
-            $"{MaskStrength} px", enabled: true);
+        DrawMaskSlider(g, r, label, StrengthY, Dimming ? MaskStrength / 100f : (MaskStrength - MinMaskStrength) / (float)(MaxMaskStrength - MinMaskStrength),
+            Dimming ? $"{MaskStrength}%" : $"{MaskStrength} px", enabled: true);
         DrawMaskSlider(g, r, label, GlowY, MaskGlowStrength / 100f, $"{MaskGlowStrength}%", CanAdjustMaskGlow);
         for (int i = 0; i < MaskButtons.Length; i++)
         {
             var option = MaskButtons[i];
             float x = r.Left + option.X * _scale, y = r.Top + option.Y * _scale;
-            bool enabled = i != 4 || options.Outside;
-            bool chosen = i == (int)options.Method || i == (options.Outside ? 3 : 2) || (i == 4 && enabled && MaskHighlight);
+            bool enabled = i != 5 || options.Outside;
+            bool chosen = i == (int)options.Method || i == (options.Outside ? 4 : 3) || (i == 5 && enabled && MaskHighlight);
             g.FillRoundRect(chosen ? 0xFF51477B : 0xFF383840, x, y, option.W * _scale, 28 * _scale, 5 * _scale);
             string text = enabled ? option.Label : "바깥쪽에서 사용";
-            g.Text(text, label, enabled ? 0xFFF0F0F5 : 0xFF9D9DAA, x + 9 * _scale, y + 6 * _scale);
-            if (i == 4) DrawMaskHighlightCheck(g, x + (option.W - 24) * _scale, y + 7 * _scale, enabled, chosen);
+            g.CenterText(text, label, enabled ? 0xFFF0F0F5 : 0xFF9D9DAA, x, y, option.W * _scale, 28 * _scale);
+            if (i == 5) DrawMaskHighlightCheck(g, x + (option.W - 24) * _scale, y + 7 * _scale, enabled, chosen);
         }
         string help = options.Outside ? "남길 영역을 드래그 · Space로 결과 전환" : "가릴 영역을 드래그";
         g.Text(help, hint, 0xFFE4E0FF, r.Left + 10 * _scale, r.Top + 180 * _scale);
@@ -156,7 +168,7 @@ internal sealed unsafe partial class EditorWindow
         g.Line(0xFF62616E, 3 * _scale, left, y, right, y);
         g.Line(enabled ? Toolbar.Accent : 0xFF79758D, 3 * _scale, left, y, thumb, y);
         g.FillEllipse(enabled ? 0xFFF0EDFF : 0xFF9D9DAA, thumb - 5 * _scale, y - 5 * _scale, 10 * _scale, 10 * _scale);
-        g.Text(value, label, enabled ? 0xFFF0F0F5 : 0xFF9D9DAA, r.Left + 210 * _scale, r.Top + (row - 8) * _scale);
+        g.Text(value, label, enabled ? 0xFFF0F0F5 : 0xFF9D9DAA, r.Left + 268 * _scale, r.Top + (row - 8) * _scale);
     }
 
     void DrawMaskHighlightCheck(Gfx g, float x, float y, bool enabled, bool chosen)
@@ -173,7 +185,7 @@ internal sealed unsafe partial class EditorWindow
     {
         float local = (x - StripRect().Left) / _scale;
         float fraction = Math.Clamp((local - StrengthLeft) / (StrengthRight - StrengthLeft), 0, 1);
-        int strength = _adjustingGlow ? (int)MathF.Round(fraction * 100) :
+        int strength = _adjustingGlow || Dimming ? (int)MathF.Round(fraction * 100) :
             MinMaskStrength + (int)MathF.Round(fraction * (MaxMaskStrength - MinMaskStrength));
         if (_maskStrengthDraft == strength) return;
         _maskStrengthDraft = strength;
@@ -190,7 +202,8 @@ internal sealed unsafe partial class EditorWindow
     void BeginMaskStrength(int x, bool glow)
     {
         _adjustingGlow = glow;
-        _maskStrengthTargets = MaskTargets(CurrentMaskOptions.Outside);
+        var options = CurrentMaskOptions;
+        _maskStrengthTargets = MaskTargets(options.Outside).Where(m => m.Method == options.Method).ToList();
         if (_maskStrengthTargets.Count > 0)
         {
             _maskStrengthPreview = _items.Select(a =>
@@ -226,9 +239,10 @@ internal sealed unsafe partial class EditorWindow
         if (apply)
         {
             if (_adjustingGlow) AppSettings.Current.MaskGlowStrength = strength;
+            else if (Dimming) AppSettings.Current.DimStrength = strength;
             else AppSettings.Current.MaskStrength = strength;
             if (ShowMaskViewControl) _showMaskResult = true;
-            if (targets.Any(mask => (_adjustingGlow ? mask.GlowStrength : mask.BlockSize) != strength))
+            if (targets.Any(mask => (_adjustingGlow ? mask.GlowStrength : mask.Method == MaskMethod.Dim ? mask.DimStrength : mask.BlockSize) != strength))
             {
                 PushUndo();
                 foreach (var mask in targets) SetSliderValue(mask, strength);
@@ -243,13 +257,14 @@ internal sealed unsafe partial class EditorWindow
     void SetSliderValue(MosaicAnnotation mask, int value)
     {
         if (_adjustingGlow) mask.GlowStrength = value;
+        else if (mask.Method == MaskMethod.Dim) mask.DimStrength = value;
         else mask.BlockSize = value;
     }
 
     void ChooseMaskOption(int option)
     {
         var settings = AppSettings.Current;
-        if (option == 4)
+        if (option == 5)
         {
             bool show = !MaskHighlight;
             settings.MaskHighlight = show;
@@ -259,22 +274,22 @@ internal sealed unsafe partial class EditorWindow
         else
         {
             var prior = CurrentMaskOptions;
-            var options = option < 2 ? prior with { Method = (MaskMethod)option }
-                : prior with { Outside = option == 3 };
+            var options = option < 3 ? prior with { Method = (MaskMethod)option }
+                : prior with { Outside = option == 4 };
             RememberMaskMode(options);
-            bool blur = options.Method == MaskMethod.Blur;
             if (options.Outside != prior.Outside)
             {
                 SetMaskScope(prior, options);
             }
             else if (options.Outside)
             {
-                ChangeOutsideMasks(blur: blur);
+                ChangeOutsideMasks(method: options.Method);
+                if (ShowMaskViewControl) _showMaskResult = true;
             }
-            else if (_selected is MosaicAnnotation { Outside: false } mask && mask.Blur != blur)
+            else if (_selected is MosaicAnnotation { Outside: false } mask && mask.Method != options.Method)
             {
                 PushUndo();
-                mask.Blur = blur;
+                mask.Method = options.Method;
                 RebuildCommitted();
             }
         }
@@ -287,7 +302,7 @@ internal sealed unsafe partial class EditorWindow
         var targets = MaskTargets(prior.Outside);
         if (targets.Count == 0)
         {
-            if (next.Outside) ChangeOutsideMasks(blur: next.Method == MaskMethod.Blur);
+            if (next.Outside) ChangeOutsideMasks(method: next.Method);
         }
         else
         {
@@ -298,14 +313,14 @@ internal sealed unsafe partial class EditorWindow
                 var style = existing ?? targets[0];
                 var group = MaskTargets(outside: true);
                 group.AddRange(targets);
-                ApplyMaskScope(group, outside: true, blur: next.Method == MaskMethod.Blur,
+                ApplyMaskScope(group, outside: true, method: next.Method,
                     strength: style.BlockSize, highlight: existing?.Highlight ?? AppSettings.Current.MaskHighlight);
                 int glow = existing?.GlowStrength ?? AppSettings.Current.MaskGlowStrength;
-                foreach (var mask in group) mask.GlowStrength = glow;
+                foreach (var mask in group) { mask.GlowStrength = glow; mask.DimStrength = style.DimStrength; }
             }
             else
             {
-                ApplyMaskScope(targets, outside: false, blur: next.Method == MaskMethod.Blur,
+                ApplyMaskScope(targets, outside: false, method: next.Method,
                     strength: targets[0].BlockSize, highlight: false);
             }
             RebuildCommitted();
@@ -314,12 +329,12 @@ internal sealed unsafe partial class EditorWindow
         _showMaskResult = true;
     }
 
-    internal static void ApplyMaskScope(IEnumerable<MosaicAnnotation> masks, bool outside, bool blur, int strength, bool highlight)
+    internal static void ApplyMaskScope(IEnumerable<MosaicAnnotation> masks, bool outside, MaskMethod method, int strength, bool highlight)
     {
         foreach (var mask in masks)
         {
             mask.Outside = outside;
-            mask.Blur = blur;
+            mask.Method = method;
             mask.BlockSize = strength;
             mask.Highlight = highlight;
         }
@@ -345,16 +360,16 @@ internal sealed unsafe partial class EditorWindow
         return true;
     }
 
-    void ChangeOutsideMasks(bool? blur = null, bool? highlight = null, uint? color = null, float? stroke = null)
+    void ChangeOutsideMasks(MaskMethod? method = null, bool? highlight = null, uint? color = null, float? stroke = null)
     {
         var masks = _items.OfType<MosaicAnnotation>().Where(m => m.Outside).ToList();
-        if (!masks.Any(m => (blur.HasValue && m.Blur != blur) || (highlight.HasValue && m.Highlight != highlight) ||
+        if (!masks.Any(m => (method.HasValue && m.Method != method) || (highlight.HasValue && m.Highlight != highlight) ||
             (color.HasValue && m.Color != color) ||
             (stroke.HasValue && m.Width != stroke.Value * m.DetailScale))) return;
         PushUndo();
         foreach (var mask in masks)
         {
-            mask.Blur = blur ?? mask.Blur;
+            mask.Method = method ?? mask.Method;
             mask.Highlight = highlight ?? mask.Highlight;
             mask.Color = color ?? mask.Color;
             if (stroke.HasValue) mask.Width = stroke.Value * mask.DetailScale;
@@ -362,7 +377,7 @@ internal sealed unsafe partial class EditorWindow
         RebuildCommitted();
     }
 
-    bool PreviewMask => _active is MosaicAnnotation { Outside: true } or MosaicAnnotation { Blur: true };
+    bool PreviewMask => _active is MosaicAnnotation { Outside: true } or MosaicAnnotation { Method: MaskMethod.Blur };
 
     void ToggleMaskView()
     {

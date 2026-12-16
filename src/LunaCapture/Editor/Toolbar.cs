@@ -2,7 +2,7 @@
 
 namespace LunaCapture.Editor;
 
-internal enum ItemKind { Tool, Color, ShapeColor, ShapeOpacity, ShapePreset, Thickness, FontSize, Undo, Redo, History, Copy, SaveAs, OpenFolder, Settings, Done }
+internal enum ItemKind { Tool, Color, ShapeColor, ShapeOpacity, ShapePreset, Thickness, FontSize, Undo, Redo, Zoom, History, Copy, SaveAs, OpenFolder, Settings, Done }
 
 internal struct ToolbarItem
 {
@@ -51,6 +51,7 @@ internal sealed partial class Toolbar : IDisposable
     float _s = 1f;
     GdiFont? _label, _iconT, _action, _preset;
     bool _actionIcons;
+    public int ZoomPercent = 100;
 
     public void SetScale(float scale)
     {
@@ -82,16 +83,15 @@ internal sealed partial class Toolbar : IDisposable
         }
 
         Add(ItemKind.Tool, (int)Tool.Objects, btn, "객체 선택 (V) · 드래그로 여러 개 선택 · Shift+클릭 추가 · Ctrl+A 객체 전체");
-        Add(ItemKind.Tool, (int)Tool.Rect, btn, "도형 (R) · 테두리와 채우기 · 겹쳐 그리기 · V로 이동");
+        Add(ItemKind.Tool, (int)Tool.Rect, btn, "도형 (R) · 꼬리 추가·제거 (B) · 겹쳐 그리기 · V로 이동");
         Add(ItemKind.Tool, (int)Tool.Select, btn, "영역 선택 (E) · 복사·저장·오려내기·자르기·강조 · Ctrl+A 전체");
         Add(ItemKind.Tool, (int)Tool.Arrow, btn, "선 · L자형 · 곡선 커넥터 (A)");
         Add(ItemKind.Tool, (int)Tool.Pen, btn, "펜 (P)");
         Add(ItemKind.Tool, (int)Tool.Highlighter, btn, "형광펜 (H)");
         Add(ItemKind.Tool, (int)Tool.Text, btn, "텍스트 (T)");
-        Add(ItemKind.Tool, (int)Tool.Bubble, btn, "말풍선 (B) · 클릭한 곳에 입력 · 선택 후 꼬리 시작·끝·폭 조절");
         Add(ItemKind.Tool, (int)Tool.Number, btn, "번호 (N) · 다시 누르면 옵션 열기/닫기 · Esc로 접기");
         Add(ItemKind.Tool, (int)Tool.Sticker, btn, "이모지·스티커 (S) · 다시 누르면 열기/닫기");
-        Add(ItemKind.Tool, (int)Tool.Mosaic, btn, "모자이크·블러 (M)");
+        Add(ItemKind.Tool, (int)Tool.Mosaic, btn, "모자이크·블러·딤드 (M)");
         x += sep;
         if (!shapes)
         {
@@ -108,6 +108,10 @@ internal sealed partial class Toolbar : IDisposable
         x += sep;
         Add(ItemKind.Undo, 0, btn, "되돌리기 (Ctrl+Z)");
         Add(ItemKind.Redo, 0, btn, "다시 실행 (Ctrl+Y)");
+        x += sep;
+        Add(ItemKind.Zoom, -1, S(27), "축소 (Ctrl+−)");
+        Add(ItemKind.Zoom, 0, S(57), "화면에 맞추기 (Ctrl+0) · 휠 확대 · 휠 버튼으로 이동");
+        Add(ItemKind.Zoom, 1, S(27), "확대 (Ctrl++)");
         int leftEnd = x;
 
         // 너비가 충분하면 아이콘을 함께 표시한다. 작은 화면에서도 설정·완료를 창 밖으로 밀지 않는다.
@@ -252,7 +256,7 @@ internal sealed partial class Toolbar : IDisposable
         }
         if (text.Length > 0 && _label != null)
         {
-            int left = MainHeight > S(52) ? S(14) : Items.Last(x => x.Kind == ItemKind.Redo).Bounds.Right + S(16);
+            int left = MainHeight > S(52) ? S(14) : Items.Last(x => x.Kind == ItemKind.Zoom).Bounds.Right + S(16);
             int right = Items.First(x => x.Kind == ItemKind.History).Bounds.Left - S(12);
             float w = g.MeasureWidth(text, _label);
             if (w <= right - left)
@@ -294,6 +298,10 @@ internal sealed partial class Toolbar : IDisposable
                 CenterText(g, it.Value < 0 ? "A−" : it.Value > 0 ? "A+" : $"{TextSize:0.#} px", _label!, fg, b);
                 break;
 
+            case ItemKind.Zoom:
+                CenterText(g, it.Value < 0 ? "−" : it.Value > 0 ? "+" : $"{ZoomPercent}%",
+                    it.Value == 0 ? _label! : _iconT!, fg, b);
+                break;
             case ItemKind.Undo:
             case ItemKind.Redo:
                 Icons.Draw(g, it.Kind == ItemKind.Undo ? IconKind.Undo : IconKind.Redo, cx, cy, S(16), fg);
@@ -357,16 +365,6 @@ internal sealed partial class Toolbar : IDisposable
             case Tool.Highlighter:
                 Marker(g, fg, cx, cy, r);
                 break;
-            case Tool.Bubble:
-            {
-                var body = new RectF(cx - r * 1.05f, cy - r * 0.85f, r * 2.1f, r * 1.35f);
-                nint p = Stickers.BubblePath(body, new PointF(cx - r * 0.55f, cy + r * 1.0f), r * 0.45f, TailDir.BottomLeft);
-                g.DrawPath(p, fg, S(1.6f));
-                Gfx.DeletePath(p);
-                for (int i = 0; i < 3; i++)
-                    g.FillEllipse(fg, cx - r * 0.5f + i * r * 0.5f - S(1.3f), cy - r * 0.2f - S(1.3f), S(2.6f), S(2.6f));
-                break;
-            }
             case Tool.Number:
             {
                 g.Ellipse(fg, S(1.6f), cx - r, cy - r, r * 2, r * 2);

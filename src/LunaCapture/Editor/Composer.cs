@@ -52,7 +52,7 @@ internal static unsafe class Composer
             fixed (byte* source = original)
             {
                 Buffer.MemoryCopy(target.Bits, source, bytes, bytes);
-                MosaicAnnotation.Apply(target, new RECT(0, 0, target.Width, target.Height), effect.BlockSize, effect.Blur);
+                effect.Apply(target, new RECT(0, 0, target.Width, target.Height));
                 foreach (var hole in holes)
                 {
                     var box = MosaicAnnotation.PixelBounds(target, hole.Box);

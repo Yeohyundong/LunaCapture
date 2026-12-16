@@ -45,6 +45,8 @@ internal sealed class AnnotationDto
     public float Size { get; set; }
     public int BlockSize { get; set; }
     public bool Blur { get; set; }
+    public bool Dim { get; set; }
+    public int DimStrength { get; set; } = 50;
     public bool Highlight { get; set; }
     public int GlowStrength { get; set; } = MosaicAnnotation.DefaultGlowStrength;
     public bool Highlighter { get; set; }
@@ -74,7 +76,9 @@ internal static class AnnotationJson
     {
         ArrowAnnotation x => new() { Type = "arrow", Color = x.Color, Width = x.Width, Pts = P(x.From, x.To),
             Route = x.Route, Bends = x.Bends, Start = x.Start, End = x.End, StartLink = x.StartLink, EndLink = x.EndLink },
-        RectAnnotation x => new() { Type = "shape", ShapeId = x.ShapeId, Color = x.Color, Width = x.Width, Pts = P(x.A, x.B), Kind = (int)x.Shape, Fill = (int)x.Fill, FillColor = x.FillColor, Text = x.Text, FontSize = x.FontSize },
+        RectAnnotation x => new() { Type = "shape", ShapeId = x.ShapeId, Color = x.Color, Width = x.Width, Pts = P(x.A, x.B), Kind = (int)x.Shape, Fill = (int)x.Fill, FillColor = x.FillColor, Text = x.Text, FontSize = x.FontSize,
+            TailSide = (int?)x.Tail?.Side, TailPosition = x.Tail?.Position, TailWidth = x.Tail?.Width,
+            BubbleTip = x.Tail is { } tail ? P(tail.Tip) : null },
         BubbleAnnotation x => new()
         {
             Type = "bubble", Color = x.Color, Pts = P(x.Tail), Kind = (int)x.Dir, Text = x.Text, FontSize = x.FontSize,
@@ -87,7 +91,8 @@ internal static class AnnotationJson
         StickerAnnotation x => new() { Type = "sticker", Pts = P(x.Center), Kind = (int)x.Kind, Size = x.Size },
         NumberAnnotation x => new() { Type = "number", Color = x.Color, Width = x.Width, Pts = P(x.Center, x.End), Number = x.Number, Size = x.Size, Kind = x.Square ? 1 : 0, Glow = x.Glow, Outside = x.Outside, Corner = x.Corner, Quadrant = x.Quadrant, FontSize = x.FontSize, HasBox = x.HasBox, BadgeX = x.BadgePosition?.X, BadgeY = x.BadgePosition?.Y },
         MosaicAnnotation x => new() { Type = "mosaic", Pts = P(x.A, x.B), BlockSize = x.BlockSize,
-            Blur = x.Blur, Outside = x.Outside, Highlight = x.Highlight, GlowStrength = x.GlowStrength, Color = x.Color, Width = x.Width },
+            Blur = x.Method == MaskMethod.Blur, Dim = x.Method == MaskMethod.Dim, DimStrength = x.DimStrength,
+            Outside = x.Outside, Highlight = x.Highlight, GlowStrength = x.GlowStrength, Color = x.Color, Width = x.Width },
         ImageAnnotation x => new() { Type = "image", Pts = P(x.A, x.B), Iw = x.Image.Width, Ih = x.Image.Height, Data = Pack(x.Image.Bgra) },
         PatchAnnotation x => new() { Type = "patch", Color = x.Color, Pts = P(x.A, x.B) },
         SpotlightAnnotation x => new() { Type = "spotlight", Pts = P(x.A, x.B) },
@@ -141,6 +146,9 @@ internal static class AnnotationJson
                 return new RectAnnotation
                 {
                     Color = d.Color, Width = d.Width, A = Pt(d.Pts, 0), B = Pt(d.Pts, 1),
+                    Tail = d.TailSide is >= 0 and < 6 && OptionalPoint(d.BubbleTip) is { } end &&
+                        d.TailPosition is { } pos && float.IsFinite(pos) && d.TailWidth is { } size && float.IsFinite(size)
+                        ? new ShapeTail((TailDir)d.TailSide.Value, Math.Clamp(pos, 0, 1), Math.Max(0, size), end) : null,
                     ShapeId = d.ShapeId is { } id && id != Guid.Empty ? id : Guid.NewGuid(),
                     Shape = (ShapeKind)d.Kind, Fill = (FillStyle)d.Fill, FillColor = d.FillColor, Text = d.Text ?? "", FontSize = d.FontSize,
                 };
@@ -162,7 +170,8 @@ internal static class AnnotationJson
             case "sticker": return new StickerAnnotation { Center = Pt(d.Pts, 0), Kind = EmojiCatalog.Restore(d.Kind), Size = d.Size };
             case "number": return new NumberAnnotation { Color = d.Color, Width = d.Width, Center = Pt(d.Pts, 0), End = Pt(d.Pts, 1), Number = d.Number, Size = d.Size, Square = d.Kind == 1, Glow = d.Glow, Outside = d.Outside, Corner = d.Corner, Quadrant = d.Quadrant, FontSize = d.FontSize, HasBox = d.HasBox, BadgePosition = d.BadgeX is { } x && d.BadgeY is { } y && float.IsFinite(x) && float.IsFinite(y) ? new(x, y) : null };
             case "mosaic": return new MosaicAnnotation { A = Pt(d.Pts, 0), B = Pt(d.Pts, 1), BlockSize = d.BlockSize,
-                Blur = d.Blur, Outside = d.Outside, Highlight = d.Highlight, GlowStrength = Math.Clamp(d.GlowStrength, 0, 100), Color = d.Color, Width = d.Width };
+                Method = d.Dim ? MaskMethod.Dim : d.Blur ? MaskMethod.Blur : MaskMethod.Mosaic,
+                DimStrength = Math.Clamp(d.DimStrength, 0, 100), Outside = d.Outside, Highlight = d.Highlight, GlowStrength = Math.Clamp(d.GlowStrength, 0, 100), Color = d.Color, Width = d.Width };
             case "image": try { return Unpack(d); } catch { return null; }
             case "patch": return new PatchAnnotation { Color = d.Color, A = Pt(d.Pts, 0), B = Pt(d.Pts, 1) };
             case "spotlight": return new SpotlightAnnotation { A = Pt(d.Pts, 0), B = Pt(d.Pts, 1) };

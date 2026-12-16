@@ -54,6 +54,7 @@ internal sealed class AppSettings
     public int RecommendedPalette { get; set; }
     public int MosaicMode { get; set; }
     public bool MaskHighlight { get; set; }
+    public int DimStrength { get; set; } = 50;
     public int MaskStrength { get; set; } = 12;
     public int MaskGlowStrength { get; set; } = Editor.MosaicAnnotation.DefaultGlowStrength;
     public int MaskStrokeIndex { get; set; }

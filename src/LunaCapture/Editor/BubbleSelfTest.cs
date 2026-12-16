@@ -16,10 +16,41 @@ internal static class BubbleSelfTest
     static bool Same(RectF a, RectF b) => Near(a.X, b.X) && Near(a.Y, b.Y) &&
         Near(a.Width, b.Width) && Near(a.Height, b.Height);
 
+    static void CheckShapeTails(Gfx g)
+    {
+        var baseImage = new PixelImage(300, 220);
+        Array.Fill(baseImage.Bgra, (byte)255);
+        foreach (var kind in Enum.GetValues<ShapeKind>())
+        foreach (var side in Stickers.Tails)
+        {
+            var shape = new RectAnnotation { A = new(60, 50), B = new(240, 160), Color = 0xFF140754,
+                FillColor = 0x80000000, Shape = kind, Width = 3, FontSize = 16 };
+            shape.SetTail(side, 1);
+            if (side == TailDir.None) { Check(shape.Tail == null, "꼬리 제거 실패"); continue; }
+            var h = shape.TailHandles();
+            var bounds = shape.Bounds(g);
+            Check(Geo.Inside(bounds, h.End) && shape.HitTest(h.End, 2, g), "도형 꼬리 범위 오류");
+            var restored = (RectAnnotation)ObjectTransfer.Decode(ObjectTransfer.Encode([shape])).Single();
+            var original = Composer.Compose(baseImage, [shape]);
+            int Blue(PointF p) => original.Bgra[(int)p.Y * original.Stride + (int)p.X * 4];
+            var mid = new PointF((h.End.X+h.Start.X)/2, (h.End.Y+h.Start.Y)/2);
+            Check(Blue(new(150, 100)) is >= 125 and <= 130 && Blue(mid) < 240, $"도형 꼬리 채움 오류 {kind} {side}");
+            Check(original.Bgra.SequenceEqual(Composer.Compose(baseImage, [restored]).Bgra), "도형 꼬리 복원 오류");
+            restored.Offset(3, -4);
+            Check(Same(restored.TailHandles().End, new PointF(h.End.X+3, h.End.Y-4)), "꼬리 이동 오류");
+            var larger = (RectAnnotation)ObjectScale.Apply(shape, default, 2, g);
+            Check(Same(larger.TailHandles().End, new PointF(h.End.X*2, h.End.Y*2)) &&
+                Near(larger.Tail!.Value.Width, shape.Tail!.Value.Width*2), "그룹 꼬리 배율 오류");
+            larger.DragTail(1, new(7, 9));
+            Check(Same(shape.TailHandles().End, h.End), "꼬리 복제 오류");
+        }
+    }
+
     public static void Run(string outputDirectory)
     {
         using var surface = new GdiSurface(1000, 600);
         using var g = new Gfx(surface.Dc, forImage: true);
+        CheckShapeTails(g);
         var bubble = new BubbleAnnotation
         {
             BodyPosition = new(86, 90.2f), Text = "", FontSize = 20,

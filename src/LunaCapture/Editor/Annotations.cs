@@ -3,7 +3,7 @@ using LunaCapture.Interop;
 
 namespace LunaCapture.Editor;
 
-internal enum Tool { Arrow, Rect, Pen, Highlighter, Text, Mosaic, Bubble, Number, Sticker, Select, Objects }
+internal enum Tool { Arrow, Rect, Pen, Highlighter, Text, Mosaic, Number, Sticker, Select, Objects }
 
 /// <summary>이미지 좌표계(실제 픽셀)에 그려지는 주석 하나.</summary>
 internal abstract class Annotation
@@ -63,7 +63,7 @@ internal enum FillStyle { Outline, Solid, Tint }
 /// 도형 (테두리와 채우기의 색·불투명도를 각각 지정). 더블클릭하면 가운데에 글자를 넣을 수 있어
 /// 텍스트 주석(TextAnnotation)의 입력 기능을 그대로 물려받는다.
 /// </summary>
-internal sealed class RectAnnotation : TextAnnotation
+internal sealed partial class RectAnnotation : TextAnnotation
 {
     public PointF A, B;
     public Guid ShapeId = Guid.NewGuid();
@@ -93,6 +93,12 @@ internal sealed class RectAnnotation : TextAnnotation
     {
         var b = Box;
         if (b.Width <= 0 || b.Height <= 0) return;
+        if (Tail is { } tail && !ContainsInside(tail.Tip))
+        {
+            DrawCallout(g, tail);
+            DrawCenteredText(g);
+            return;
+        }
         if ((Interior >> 24) > 0)
         {
             if (Shape == ShapeKind.Ellipse) g.FillEllipse(Interior, b.X, b.Y, b.Width, b.Height);
@@ -147,11 +153,21 @@ internal sealed class RectAnnotation : TextAnnotation
     float StrokeInset => FillColor == null ? 0 :
         MathF.Max(0, MathF.Min(Width, MathF.Min(Box.Width, Box.Height) - 1) / 2);
 
-    public override RectF Bounds(Gfx g) => Box;
+    public override RectF Bounds(Gfx g) => ShapeBounds();
+
+    internal RectF ShapeBounds()
+    {
+        var b = Box;
+        if (Tail is not { } tail) return b;
+        float x = Math.Min(b.X, tail.Tip.X), y = Math.Min(b.Y, tail.Tip.Y);
+        return new(x, y, Math.Max(b.X + b.Width, tail.Tip.X) - x, Math.Max(b.Y + b.Height, tail.Tip.Y) - y);
+    }
 
     public override bool HitTest(PointF p, float tol, Gfx g)
     {
         var b = Box;
+        // 아래에 채워진 도형이 있어도 빈 말풍선 안쪽을 더블클릭해 글자를 쓸 수 있다.
+        if (Tail is { } tail && (ContainsInside(p) || HitTail(tail, p, tol))) return true;
         if ((Interior >> 24) > 0)
             return Shape == ShapeKind.Ellipse ? EllipseDistance(b, p) <= 1 + tol / MathF.Max(1, MathF.Min(b.Width, b.Height) / 2) : Geo.Inside(Geo.Inflate(b, tol), p);
         b = Geo.Inflate(b, -StrokeInset);
@@ -175,7 +191,12 @@ internal sealed class RectAnnotation : TextAnnotation
     public bool ContainsInside(PointF p) =>
         Shape == ShapeKind.Ellipse ? EllipseDistance(Box, p) <= 1 : Geo.Inside(Box, p);
 
-    public override void Offset(float dx, float dy) { A = new(A.X + dx, A.Y + dy); B = new(B.X + dx, B.Y + dy); }
+    public override void Offset(float dx, float dy)
+    {
+        A = new(A.X + dx, A.Y + dy);
+        B = new(B.X + dx, B.Y + dy);
+        if (Tail is { } tail) Tail = tail with { Tip = new(tail.Tip.X + dx, tail.Tip.Y + dy) };
+    }
 }
 
 internal sealed class PenAnnotation : Annotation
@@ -343,7 +364,7 @@ internal sealed class BubbleAnnotation : TextAnnotation
 
     public RectF BodyBounds(Gfx g) => Layout(g).body;
 
-    TailDir EffectiveSide => TailSide ?? Dir;
+    internal TailDir EffectiveSide => TailSide ?? Dir;
     PointF Tip(RectF body) => TailTip ?? (BodyPosition.HasValue ? Stickers.TipFor(body, Dir, FontSize * 1.3f) : Tail);
 
     public (PointF Start, PointF End, PointF Width, PointF BaseA, PointF BaseB) TailHandles(Gfx g)
@@ -591,7 +612,9 @@ internal sealed unsafe class MosaicAnnotation : Annotation
     public PointF A, B;
     public int BlockSize = 12;
     public int GlowStrength = DefaultGlowStrength;
-    public bool Blur, Outside, Highlight;
+    public MaskMethod Method;
+    public int DimStrength = 50;
+    public bool Outside, Highlight;
     public RectF Box => Geo.FromPoints(A, B);
 
     public override bool IsMeaningful => MathF.Abs(A.X - B.X) > 3 && MathF.Abs(A.Y - B.Y) > 3;
@@ -604,7 +627,7 @@ internal sealed unsafe class MosaicAnnotation : Annotation
     public override void Draw(GdiSurface target, Gfx g)
     {
         if (Outside) return; // Composer에서 여러 예외 영역을 한 번에 처리한다.
-        Apply(target, PixelBounds(target, Box), BlockSize, Blur);
+        Apply(target, PixelBounds(target, Box));
     }
 
     public static RECT PixelBounds(GdiSurface target, RectF box) => new(
@@ -613,17 +636,28 @@ internal sealed unsafe class MosaicAnnotation : Annotation
         (int)Math.Clamp(MathF.Ceiling(box.X + box.Width), 0, target.Width),
         (int)Math.Clamp(MathF.Ceiling(box.Y + box.Height), 0, target.Height));
 
-    public static void Apply(GdiSurface target, RECT bounds, int blockSize, bool blur)
+    public void Apply(GdiSurface target, RECT bounds)
     {
         if (bounds.Width <= 0 || bounds.Height <= 0) return;
         Gdi32.GdiFlush();
-        if (blur)
+        if (Method == MaskMethod.Dim)
         {
-            BlurFilter.Apply(target, bounds, Math.Clamp(blockSize, 2, 256));
+            int keep = 100 - Math.Clamp(DimStrength, 0, 100);
+            for (int y = bounds.Top; y < bounds.Bottom; y++)
+            {
+                byte* pixel = target.Bits + y * target.Stride + bounds.Left * 4;
+                for (int x = bounds.Left; x < bounds.Right; x++, pixel += 4)
+                    for (int c = 0; c < 3; c++) pixel[c] = (byte)((pixel[c] * keep + 50) / 100);
+            }
+            return;
+        }
+        if (Method == MaskMethod.Blur)
+        {
+            BlurFilter.Apply(target, bounds, Math.Clamp(BlockSize, 2, 256));
             return;
         }
         int x0 = bounds.Left, y0 = bounds.Top, x1 = bounds.Right, y1 = bounds.Bottom;
-        int bs = Math.Clamp(blockSize, 2, Math.Max(2, Math.Max(bounds.Width, bounds.Height)));
+        int bs = Math.Clamp(BlockSize, 2, Math.Max(2, Math.Max(bounds.Width, bounds.Height)));
 
         for (int by = y0; by < y1; by += bs)
         {

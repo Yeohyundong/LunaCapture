@@ -327,6 +327,17 @@ internal static class Stickers
         bool bottom = dir is TailDir.BottomLeft or TailDir.BottomRight;
 
         nint p = Gfx.NewPath();
+        if (r <= 0)
+        {
+            Line(p, x, y, top ? b0 : x + w, y);
+            if (top) { Line(p, tip.X, tip.Y, b1, y); Line(p, b1, y, x + w, y); }
+            if (dir == TailDir.Right) { Line(p, x + w, b0, tip.X, tip.Y); Line(p, tip.X, tip.Y, x + w, b1); }
+            Line(p, x + w, y + h, bottom ? b1 : x, y + h);
+            if (bottom) { Line(p, tip.X, tip.Y, b0, y + h); Line(p, b0, y + h, x, y + h); }
+            if (dir == TailDir.Left) { Line(p, x, b1, tip.X, tip.Y); Line(p, tip.X, tip.Y, x, b0); }
+            GdiPlus.GdipClosePathFigure(p);
+            return p;
+        }
         GdiPlus.GdipAddPathArc(p, x, y, d, d, 180, 90);                       // 왼쪽 위 모서리
         if (top) { Line(p, b0, y, tip.X, tip.Y); Line(p, tip.X, tip.Y, b1, y); }
         GdiPlus.GdipAddPathArc(p, x + w - d, y, d, d, 270, 90);               // 오른쪽 위
