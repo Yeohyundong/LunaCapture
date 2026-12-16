@@ -94,6 +94,15 @@ internal sealed unsafe partial class EditorWindow
     void FinishObjectMarquee()
     {
         if (_objectMarquee is not { } rectangle) return;
+        if (_objectSelectionBeforeDrag.Count == 0 && MathF.Max(rectangle.Width, rectangle.Height) * _zoom < 3 * _scale &&
+            _items.Exists(a => a is RectAnnotation shape && shape.ContainsInside(_objectAnchor)))
+        {
+            _objectMarquee = null;
+            TrySelectAt((int)(_imgX + _objectAnchor.X * _zoom), (int)(_imgY + _objectAnchor.Y * _zoom),
+                _objectAnchor, clickOnly: true);
+            Invalidate();
+            return;
+        }
         using var g = MeasureGfx();
         var selected = _items.Where(x => ObjectTransfer.Contains(rectangle, x.Bounds(g))).ToArray();
         SetObjectSelection(_objectSelectionBeforeDrag.Concat(selected));
@@ -291,7 +300,7 @@ internal sealed unsafe partial class EditorWindow
         {
             if (_selected is RectAnnotation)
             {
-                User32.AppendMenuW(menu, Win.MF_STRING, 5, "도형 옵션 · 테두리와 채우기\tR");
+                User32.AppendMenuW(menu, Win.MF_STRING, 5, "도형 모양 · 이미지 전체에 맞추기\tR");
                 User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
             }
             if (HasObjectSelection)

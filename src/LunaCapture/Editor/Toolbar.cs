@@ -2,18 +2,19 @@
 
 namespace LunaCapture.Editor;
 
-internal enum ItemKind { Tool, Color, Thickness, FontSize, Undo, Redo, History, Copy, SaveAs, OpenFolder, Settings, Done }
+internal enum ItemKind { Tool, Color, ShapeColor, ShapeOpacity, ShapePreset, Thickness, FontSize, Undo, Redo, History, Copy, SaveAs, OpenFolder, Settings, Done }
 
 internal struct ToolbarItem
 {
     public ItemKind Kind;
     public int Value;
+    public bool Inside;
     public RECT Bounds;
     public string Tip;
 }
 
 /// <summary>편집기 상단 툴바: 배치, 그리기, 클릭 판정.</summary>
-internal sealed class Toolbar : IDisposable
+internal sealed partial class Toolbar : IDisposable
 {
     public static readonly uint[] Palette =
     [
@@ -48,13 +49,14 @@ internal sealed class Toolbar : IDisposable
     public bool MaskThickness, MaskThicknessEnabled;
 
     float _s = 1f;
-    GdiFont? _label, _iconT, _action;
+    GdiFont? _label, _iconT, _action, _preset;
     bool _actionIcons;
 
     public void SetScale(float scale)
     {
         _s = scale;
         Dispose();
+        _preset = new GdiFont(UiFonts.Medium, 12 * scale, bold: false);
         _label = new GdiFont(UiFonts.Medium, 14 * scale, bold: false);
         _action = new GdiFont(UiFonts.Medium, 16 * scale, bold: false);
         _iconT = new GdiFont(UiFonts.Family, 17 * scale, bold: true);
@@ -63,8 +65,10 @@ internal sealed class Toolbar : IDisposable
 
     int S(float v) => (int)MathF.Round(v * _s);
 
-    public void Layout(int width)
+    public void Layout(int width, bool shapes = false)
     {
+        if (ShapeControls != shapes) HoverIndex = -1;
+        ShapeControls = shapes;
         Items.Clear();
         bool compact = width < S(1350);
         int btn = S(compact ? 30 : 36), gap = S(compact ? 1 : 2), sep = S(compact ? 8 : 14);
@@ -89,8 +93,11 @@ internal sealed class Toolbar : IDisposable
         Add(ItemKind.Tool, (int)Tool.Sticker, btn, "이모지·스티커 (S) · 다시 누르면 열기/닫기");
         Add(ItemKind.Tool, (int)Tool.Mosaic, btn, "모자이크·블러 (M)");
         x += sep;
-        Add(ItemKind.Color, 0, S(36), "색상 팔레트 · 맞춤 색상 · 추천 색상");
-        x += sep;
+        if (!shapes)
+        {
+            Add(ItemKind.Color, 0, S(36), "색상 팔레트 · 맞춤 색상 · 추천 색상");
+            x += sep;
+        }
         Add(ItemKind.Thickness, 0, S(30), "얇게 (1)");
         Add(ItemKind.Thickness, 1, S(30), "보통 (2)");
         Add(ItemKind.Thickness, 2, S(30), "굵게 (3)");
@@ -134,6 +141,8 @@ internal sealed class Toolbar : IDisposable
         Add(ItemKind.Done, 0, tw, "완료 (Enter) · 편집 내용이 자동 저장돼요");
 
         MinWidth = S(820);
+        MainHeight = Height;
+        if (shapes) LayoutShapeControls(width);
     }
 
     public int HitTest(int x, int y)
@@ -154,10 +163,12 @@ internal sealed class Toolbar : IDisposable
         foreach (float scale in new[] { 1f, 1.25f, 1.5f, 1.75f, 2f })
         {
             toolbar.SetScale(scale);
+            foreach (bool shapes in new[] { false, true })
             foreach (int width in new[] { 820, 960, 1024, 1180, 1280, 1350, 1440, 1920 })
             {
                 int pixels = toolbar.S(width);
-                toolbar.Layout(pixels);
+                toolbar.Layout(pixels, shapes);
+                if (shapes) toolbar.TestShapeControls();
                 for (int i = 0; i < toolbar.Items.Count; i++)
                 {
                     var b = toolbar.Items[i].Bounds;
@@ -173,6 +184,7 @@ internal sealed class Toolbar : IDisposable
     {
         g.FillRect(Bg, 0, 0, width, Height);
         g.FillRect(Separator, 0, Height - 1, width, 1);
+        if (ShapeControls) DrawShapeDivider(g, width);
         foreach (var item in Items)
             if (item.Kind is ItemKind.Color or ItemKind.Undo || item.Kind == ItemKind.FontSize && item.Value == -1)
                 g.FillRect(Separator, item.Bounds.Left - S(item.Bounds.Height == S(30) ? 5 : 8), S(15), S(1), S(22));
@@ -181,6 +193,11 @@ internal sealed class Toolbar : IDisposable
         {
             var it = Items[i];
             var b = it.Bounds;
+            if (it.Kind is ItemKind.ShapeColor or ItemKind.ShapeOpacity or ItemKind.ShapePreset)
+            {
+                DrawShapeControl(g, it, i == HoverIndex);
+                continue;
+            }
             // 가림 영역을 배치하는 동안 글자 크기 자리를 화면 전환에 사용한다.
             if (ShowMaskView && it.Kind == ItemKind.FontSize)
             {
@@ -235,11 +252,11 @@ internal sealed class Toolbar : IDisposable
         }
         if (text.Length > 0 && _label != null)
         {
-            int left = Height > S(52) ? S(14) : Items.Last(x => x.Kind == ItemKind.Redo).Bounds.Right + S(16);
+            int left = MainHeight > S(52) ? S(14) : Items.Last(x => x.Kind == ItemKind.Redo).Bounds.Right + S(16);
             int right = Items.First(x => x.Kind == ItemKind.History).Bounds.Left - S(12);
             float w = g.MeasureWidth(text, _label);
             if (w <= right - left)
-                g.Text(text, _label, 0xFFC1C1CE, left, Height - S(26) - g.LineHeight(_label) / 2);
+                g.Text(text, _label, 0xFFC1C1CE, left, MainHeight - S(26) - g.LineHeight(_label) / 2);
         }
     }
 
@@ -420,7 +437,7 @@ internal sealed class Toolbar : IDisposable
 
     public void Dispose()
     {
-        _label?.Dispose(); _iconT?.Dispose(); _action?.Dispose();
-        _label = _iconT = _action = null;
+        _label?.Dispose(); _iconT?.Dispose(); _action?.Dispose(); _preset?.Dispose();
+        _label = _iconT = _action = _preset = null;
     }
 }
