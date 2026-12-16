@@ -1,0 +1,185 @@
+using LunaCapture.Interop;
+using LunaCapture.Services;
+
+namespace LunaCapture.Editor;
+
+internal sealed unsafe partial class EditorWindow
+{
+    const int LineStrip = 6;
+    static readonly string[] Routes = ["직선", "L자형", "곡선"];
+    static readonly string[] LineLabels = ["선 종류", "시작점", "끝점"];
+    static readonly string[] Ends = ["일반선", "점", "화살표", "네모"];
+
+    (LineRoute Route, LineEnd Start, LineEnd End) LineStyle
+    {
+        get
+        {
+            if (_selected is ArrowAnnotation line) return (line.Route, line.Start, line.End);
+            var s = AppSettings.Current;
+            return ((LineRoute)AppSettings.Clamp(s.LineRoute, 3), (LineEnd)AppSettings.Clamp(s.LineStart, 4),
+                (LineEnd)AppSettings.Clamp(s.LineEnd, 4));
+        }
+    }
+
+    static RectF LineCell(int row, int col)
+    {
+        int width = row == 0 ? 84 : 63;
+        return new(66 + col * width, 10 + row * 40, width - 5, 34);
+    }
+
+    int HitLineStrip(RECT r, int x, int y)
+    {
+        PointF p = new((x - r.Left) / _scale, (y - r.Top) / _scale);
+        for (int row = 0; row < 3; row++)
+            for (int i = 0; i < (row == 0 ? 3 : 4); i++)
+                if (Geo.Inside(LineCell(row, i), p)) return row * 4 + i;
+        return -1;
+    }
+
+    void ChooseLineOption(int id)
+    {
+        var style = LineStyle;
+        switch (id / 4)
+        {
+            case 0: style.Route = (LineRoute)id; break;
+            case 1: style.Start = (LineEnd)(id % 4); break;
+            case 2: style.End = (LineEnd)(id % 4); break;
+        }
+        if (style == LineStyle) return;
+        if (_selected is ArrowAnnotation line)
+        {
+            PushUndo();
+            (line.Route, line.Start, line.End) = style;
+            RebuildCommitted();
+        }
+        var s = AppSettings.Current;
+        (s.LineRoute, s.LineStart, s.LineEnd) = ((int)style.Route, (int)style.Start, (int)style.End);
+        AppSettings.Save();
+        Invalidate();
+    }
+
+    void DrawLineStrip(Gfx g, RECT rect)
+    {
+        float k = _scale;
+        var style = LineStyle;
+        using var label = new GdiFont(UiFonts.Medium, 14 * k, bold: false);
+        using var small = new GdiFont(UiFonts.Medium, 13 * k, bold: false);
+        for (int row = 0; row < 3; row++)
+        {
+            float cy = rect.Top + (27 + 40 * row) * k;
+            g.Text(LineLabels[row], label, 0xFFDEDEE8, rect.Left + 13 * k, cy - g.LineHeight(label) / 2);
+            int selected = row == 0 ? (int)style.Route : row == 1 ? (int)style.Start : (int)style.End;
+            for (int i = 0; i < (row == 0 ? 3 : 4); i++)
+            {
+                var b = LineCell(row, i);
+                float x = rect.Left + b.X * k, y = rect.Top + b.Y * k, w = b.Width * k;
+                g.FillRoundRect(i == selected ? 0xFF584A91 : 0xFF3A3A44, x, y, w, b.Height * k, 6 * k);
+                if (i == selected) g.RoundRect(0xFFB4A7FF, k, x, y, w, b.Height * k, 6 * k);
+                var icon = new ArrowAnnotation { Width = 2 * k, DetailScale = k, Color = 0xFFF8F8FF, End = LineEnd.Plain };
+                if (row == 0)
+                {
+                    icon.Route = (LineRoute)i;
+                    icon.From = new(x + 9*k, cy + 6*k);
+                    icon.To = new(x + 32*k, cy - 6*k);
+                    g.Text(Routes[i], small, icon.Color, x + 40*k, cy - g.LineHeight(small) / 2);
+                }
+                else
+                {
+                    icon.From = new(x + 13*k, cy);
+                    icon.To = new(x + w - 13*k, cy);
+                    if (row == 1) icon.Start = (LineEnd)i;
+                    else icon.End = (LineEnd)i;
+                }
+                icon.Draw(null!, g);
+            }
+        }
+        string hint = $"{Routes[(int)style.Route]}    ·    시작 {Ends[(int)style.Start]}    ·    끝 {Ends[(int)style.End]}";
+        g.Text(hint, small, 0xFFD0C9FF, rect.Left + (rect.Width - g.MeasureWidth(hint, small)) / 2, rect.Top + 130*k);
+    }
+
+    RectAnnotation? _portShape;
+    Port? _hotPort;
+    ArrowAnnotation? _lineBeforeDrag;
+    bool MovingLineHandle => _mode == DragMode.Handle && _selected is ArrowAnnotation;
+
+    void DrawBendHandle(Gfx g, float x, float y)
+    {
+        void Diamond(float r, uint color) =>
+            g.FillPolygon(color, [new(x, y-r), new(x+r, y), new(x, y+r), new(x-r, y)]);
+        Diamond(7 * _scale, 0xFF634410);
+        Diamond(5.5f * _scale, 0xFFFFC53D);
+    }
+
+    (RectAnnotation? Shape, Port? Side) FindPort(PointF p)
+    {
+        float radius = 12 * _scale / _zoom;
+        RectAnnotation? nearest = null, hover = null;
+        Port? port = null;
+        for (int i = _items.Count - 1; i >= 0; i--)
+        {
+            if (_items[i] is not RectAnnotation shape ||
+                !Geo.Inside(Geo.Inflate(Geo.FromPoints(shape.A, shape.B), 16 * _scale / _zoom), p)) continue;
+            hover ??= shape;
+            for (Port side = Port.Left; side <= Port.Bottom; side++)
+            {
+                var point = Attachment.Position(shape, side);
+                float d = float.Hypot(point.X - p.X, point.Y - p.Y);
+                if (d >= radius) continue;
+                (nearest, port, radius) = (shape, side, d);
+            }
+        }
+        return (nearest ?? hover, port);
+    }
+
+    void ShowPorts(RectAnnotation? shape, Port? side)
+    {
+        if (_portShape == shape && _hotPort == side) return;
+        (_portShape, _hotPort) = (shape, side);
+        Invalidate();
+    }
+
+    void SetEndpoint(ArrowAnnotation line, bool first, PointF p)
+    {
+        var (shape, side) = FindPort(p);
+        ShowPorts(shape, side);
+        Attachment? link = null;
+        if (shape != null && side.HasValue)
+        {
+            link = new(shape.ShapeId, side.Value);
+            p = Attachment.Position(shape, side.Value);
+        }
+        if (first) (line.From, line.StartLink) = (p, link);
+        else (line.To, line.EndLink) = (p, link);
+        if (MovingLineHandle && _lineBeforeDrag is { } original)
+            line.Bends = original.StartLink?.Side == line.StartLink?.Side &&
+                original.EndLink?.Side == line.EndLink?.Side ? original.Bends : null;
+    }
+
+    void CancelDrawingDrag(bool release = true)
+    {
+        bool revert = MovingLineHandle && _dragChanged;
+        _lineBeforeDrag = null;
+        _dragging = false;
+        _mode = DragMode.None;
+        _active = null;
+        if (release) User32.ReleaseCapture();
+        ShowPorts(null, null);
+        if (revert) RestoreFrom(_undo.Pop());
+        Invalidate();
+    }
+
+    void DrawPorts(Gfx g)
+    {
+        if (_portShape == null || !_items.Contains(_portShape) || !(_tool == Tool.Arrow || MovingLineHandle)) return;
+        for (Port side = Port.Left; side <= Port.Bottom; side++)
+        {
+            var p = Attachment.Position(_portShape, side);
+            float x = _imgX + p.X * _zoom, y = _imgY + p.Y * _zoom;
+            if (x < _imgX || x > _imgX + _dispW || y < _imgY || y > _imgY + _dispH) continue;
+            bool hot = side == _hotPort;
+            float r = (hot ? 6 : 4) * _scale;
+            g.FillEllipse(hot ? 0xFF14BF96 : 0xFF795AE8, x-r, y-r, 2*r, 2*r);
+            g.Ellipse(0xFFFFFFFF, 1.5f * _scale, x-r, y-r, 2*r, 2*r);
+        }
+    }
+}

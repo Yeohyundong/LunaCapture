@@ -45,6 +45,9 @@ internal sealed class AppSettings
     }
 
     public int BubbleTail { get; set; }
+    public int LineRoute { get; set; }
+    public int LineStart { get; set; }
+    public int LineEnd { get; set; } = 2;
     public int ShapeStyle { get; set; }
     public uint SelectedColor { get; set; } = 0xFFE5484D;
     public List<uint> CustomColors { get; set; } = [];

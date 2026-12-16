@@ -6,6 +6,7 @@ namespace LunaCapture.Editor;
 internal sealed class ColorPaletteWindow : ValuePanel
 {
     readonly Action<uint> _apply;
+    readonly string? _title;
     uint _color;
     NativeWindow? _detail;
     bool _choosingMood;
@@ -22,9 +23,9 @@ internal sealed class ColorPaletteWindow : ValuePanel
         ("Warm neutral · 뉴트럴", [0xFFA47864, 0xFFFFBE98, 0xFF955251, 0xFFE5D5C5, 0xFF78685C, 0xFFF5EFE7])
     ];
 
-    public ColorPaletteWindow(nint owner, uint color, Action<uint> apply, Action closed) : base(owner, 430, 610, closed)
+    public ColorPaletteWindow(nint owner, uint color, Action<uint> apply, Action closed, string? title = null) : base(owner, 430, 610, closed)
     {
-        _color = color; _apply = apply; Show();
+        _color = color; _apply = apply; _title = title; Show();
     }
     // Shared conversion helpers used by palette generation and verification.
     internal static uint Hsv(double h, double s, double v, byte alpha = 255) => DetailedColorWindow.Hsv(h, s, v, alpha);
@@ -34,12 +35,15 @@ internal sealed class ColorPaletteWindow : ValuePanel
 
     void Swatch(Gfx g, string id, uint color, int x, int y, int size = 24)
     {
+        // 도형의 기본·추천 색상은 현재 불투명도를 유지한다. 맞춤 색상은 저장된 알파까지 적용한다.
+        uint chosen = _title != null && !id.StartsWith("custom", StringComparison.Ordinal)
+            ? (color & 0xFFFFFF) | (_color & 0xFF000000) : color;
         // The same subtle ring surrounds every swatch; selection uses an outer accent ring.
         g.FillEllipse(0xFFBBBBBB, Px(x), Px(y), Px(size), Px(size));
         g.FillEllipse(color, Px(x), Px(y), Px(size), Px(size));
         g.Ellipse(0xFF85858E, S, Px(x), Px(y), Px(size), Px(size));
-        if (color == _color) g.Ellipse(Accent, Px(2), Px(x - 3), Px(y - 3), Px(size + 6), Px(size + 6));
-        AddItem(id, new RECT(Px(x - 2), Px(y - 2), Px(x + size + 2), Px(y + size + 2)), () => Choose(color));
+        if (chosen == _color) g.Ellipse(Accent, Px(2), Px(x - 3), Px(y - 3), Px(size + 6), Px(size + 6));
+        AddItem(id, new RECT(Px(x - 2), Px(y - 2), Px(x + size + 2), Px(y + size + 2)), () => Choose(chosen));
     }
 
     void OpenDetail()
@@ -57,7 +61,7 @@ internal sealed class ColorPaletteWindow : ValuePanel
 
     protected override void Render(Gfx g)
     {
-        Label(g, "색상 팔레트", 20, 18, 17);
+        Label(g, _title ?? "색상 팔레트", 20, 18, 17);
         Button(g, "close", "×", 370, 10, 40, Destroy);
         if (_choosingMood) { DrawMoods(g); return; }
 

@@ -18,7 +18,17 @@ internal sealed class AnnotationDto
     public string? Text { get; set; }
     public float FontSize { get; set; }
     public int Kind { get; set; }      // 스티커 종류 / 말풍선 꼬리 방향 / 도형 모양
+    public Guid? ShapeId { get; set; }
+    public LineRoute Route { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ElbowBends? Bends { get; set; }
+    public LineEnd Start { get; set; }
+    public LineEnd End { get; set; } = LineEnd.Arrow;
+    public Attachment? StartLink { get; set; }
+    public Attachment? EndLink { get; set; }
     public int Fill { get; set; }      // 도형 채우기
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public uint? FillColor { get; set; }
     public int Number { get; set; }
     public bool HasBox { get; set; }
     public bool Glow { get; set; }
@@ -62,8 +72,9 @@ internal static class AnnotationJson
     {
         AnnotationDto dto = a switch
     {
-        ArrowAnnotation x => new() { Type = "arrow", Color = x.Color, Width = x.Width, Pts = P(x.From, x.To) },
-        RectAnnotation x => new() { Type = "shape", Color = x.Color, Width = x.Width, Pts = P(x.A, x.B), Kind = (int)x.Shape, Fill = (int)x.Fill, Text = x.Text, FontSize = x.FontSize },
+        ArrowAnnotation x => new() { Type = "arrow", Color = x.Color, Width = x.Width, Pts = P(x.From, x.To),
+            Route = x.Route, Bends = x.Bends, Start = x.Start, End = x.End, StartLink = x.StartLink, EndLink = x.EndLink },
+        RectAnnotation x => new() { Type = "shape", ShapeId = x.ShapeId, Color = x.Color, Width = x.Width, Pts = P(x.A, x.B), Kind = (int)x.Shape, Fill = (int)x.Fill, FillColor = x.FillColor, Text = x.Text, FontSize = x.FontSize },
         BubbleAnnotation x => new()
         {
             Type = "bubble", Color = x.Color, Pts = P(x.Tail), Kind = (int)x.Dir, Text = x.Text, FontSize = x.FontSize,
@@ -114,12 +125,24 @@ internal static class AnnotationJson
     {
         switch (d.Type)
         {
-            case "arrow": return new ArrowAnnotation { Color = d.Color, Width = d.Width, From = Pt(d.Pts, 0), To = Pt(d.Pts, 1) };
+            case "arrow":
+                static Attachment? Valid(Attachment? a) =>
+                    a is { } link && Enum.IsDefined(link.Side) ? link : null;
+                return new ArrowAnnotation
+                {
+                    Color = d.Color, Width = d.Width, From = Pt(d.Pts, 0), To = Pt(d.Pts, 1),
+                    Route = Enum.IsDefined(d.Route) ? d.Route : LineRoute.Straight,
+                    Bends = d.Bends is { } bends && bends.Valid() ? bends : null,
+                    Start = Enum.IsDefined(d.Start) ? d.Start : LineEnd.Plain,
+                    End = Enum.IsDefined(d.End) ? d.End : LineEnd.Arrow,
+                    StartLink = Valid(d.StartLink), EndLink = Valid(d.EndLink),
+                };
             case "shape":
                 return new RectAnnotation
                 {
                     Color = d.Color, Width = d.Width, A = Pt(d.Pts, 0), B = Pt(d.Pts, 1),
-                    Shape = (ShapeKind)d.Kind, Fill = (FillStyle)d.Fill, Text = d.Text ?? "", FontSize = d.FontSize,
+                    ShapeId = d.ShapeId is { } id && id != Guid.Empty ? id : Guid.NewGuid(),
+                    Shape = (ShapeKind)d.Kind, Fill = (FillStyle)d.Fill, FillColor = d.FillColor, Text = d.Text ?? "", FontSize = d.FontSize,
                 };
             case "bubble": return new BubbleAnnotation
             {

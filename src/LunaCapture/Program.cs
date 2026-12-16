@@ -216,10 +216,16 @@ internal static unsafe class Program
             foreach (var shape in Enum.GetValues<LunaCapture.Editor.ShapeKind>())
                 foreach (var fill in Enum.GetValues<LunaCapture.Editor.FillStyle>())
                     items.Add(new LunaCapture.Editor.RectAnnotation { A = new(30 + (int)fill * 65, 40 + (int)shape * 65), B = new(85 + (int)fill * 65, 90 + (int)shape * 65), Shape = shape, Fill = fill, Color = 0x9F0090FF, Width = 3 });
+            items.Add(new LunaCapture.Editor.RectAnnotation { A = new(0, 0), B = new(640, 400), Color = 0xFFEC2626, Width = 4, FillColor = 0 });
+            items.Add(new LunaCapture.Editor.RectAnnotation { A = new(170, 190), B = new(350, 290), Color = 0x0000FF00, Width = 8, FillColor = 0x4DFF2222 });
+            items.Add(new LunaCapture.Editor.RectAnnotation { A = new(210, 210), B = new(390, 325), Color = 0xFF2255CC, Width = 6, FillColor = 0x9900ADDA, Shape = LunaCapture.Editor.ShapeKind.RoundedRect });
+            items.Add(new LunaCapture.Editor.RectAnnotation { A = new(400, 200), B = new(530, 275), Color = 0xAA553311, Width = 5, FillColor = 0x40EEDD77, Shape = LunaCapture.Editor.ShapeKind.Ellipse });
             var expected = LunaCapture.Editor.Composer.Compose(orig, items);
             LunaCapture.Editor.ObjectTransferSelfTest.Run(orig, items);
             LunaCapture.Editor.ObjectScaleSelfTest.Run(orig, items);
             LunaCapture.Editor.MaskSelfTest.Run();
+            LunaCapture.Editor.ConnectorSelfTest.Run(orig);
+            log.AppendLine("연결선 48종 · 구버전 화살표 · 꺾임 조절 · 이동·크기 조절 · 기록과 복사 연결 통과");
             var scrollArea = new RECT(100, 77, 328, 777);
             const int contentHeight = 24000;
             var topScroll = LunaCapture.Editor.HistoryPanel.GetScrollbar(scrollArea, 36, contentHeight, 0, 1)!.Value;

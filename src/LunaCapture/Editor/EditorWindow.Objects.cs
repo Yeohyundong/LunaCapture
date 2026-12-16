@@ -10,7 +10,7 @@ internal sealed unsafe partial class EditorWindow
     RectF? _objectMarquee;
     PointF _objectAnchor;
     List<Annotation> _objectSelectionBeforeDrag = [];
-    Annotation? _objectClicked;
+    Annotation? _objectClicked, _overlapPick;
     List<(int Index, Annotation Original)>? _objectResizeSource;
     RectF _objectResizeBounds;
     PointF _objectResizeAnchor, _objectResizePointer;
@@ -24,7 +24,7 @@ internal sealed unsafe partial class EditorWindow
 
     void ClearSelection()
     {
-        _selected = null;
+        _selected = _overlapPick = null;
         _objectSelection.Clear();
         _objectMarquee = null;
         _objectClicked = null;
@@ -103,7 +103,9 @@ internal sealed unsafe partial class EditorWindow
 
     void MoveObjects(float dx, float dy)
     {
-        foreach (var item in SelectedObjects()) item.Offset(dx, dy);
+        var items = SelectedObjects();
+        Attachment.DetachOutside(items);
+        foreach (var item in items) item.Offset(dx, dy);
         RebuildCommitted();
     }
 
@@ -157,6 +159,7 @@ internal sealed unsafe partial class EditorWindow
         _objectResizeBounds = ObjectTransfer.Bounds(items, g);
         if (_objectResizeBounds.Width <= 0 || _objectResizeBounds.Height <= 0) return;
         _objectResizeSource = items.Select(x => (_items.IndexOf(x), x.Clone())).ToList();
+        Attachment.DetachOutside(_objectResizeSource.Select(x => x.Original).ToArray());
         _objectResizeAnchor = Corners(_objectResizeBounds)[3 - corner];
         _objectResizeCorner = corner;
         _objectResizePointer = pointer;
@@ -261,11 +264,45 @@ internal sealed unsafe partial class EditorWindow
         return true;
     }
 
+    List<Annotation> Overlaps(PointF p)
+    {
+        using var g = MeasureGfx();
+        return _items.AsEnumerable().Reverse().Where(a => a.HitTest(p, HitTolerance, g) ||
+            a is RectAnnotation shape && shape.ContainsInside(p)).ToList();
+    }
+
+    bool CycleOverlap(PointF p)
+    {
+        var hits = Overlaps(p);
+        if (hits.Count == 0) return false;
+        int index = _selected == null ? 0 : (hits.IndexOf(_selected) + 1) % hits.Count;
+        SetObjectSelection([hits[index]]);
+        _overlapPick = _selected;
+        _lastClickItem = null;
+        _lastClickTick = 0;
+        ShowStatus($"겹친 객체 {index + 1}/{hits.Count} · Alt+클릭 다음 객체 · Ctrl+↑ 앞으로 · Ctrl+↓ 뒤로");
+        return true;
+    }
+
     void ShowObjectMenu(int x, int y)
     {
         nint menu = User32.CreatePopupMenu();
         try
         {
+            if (_selected is RectAnnotation)
+            {
+                User32.AppendMenuW(menu, Win.MF_STRING, 5, "도형 옵션 · 테두리와 채우기\tR");
+                User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
+            }
+            if (HasObjectSelection)
+            {
+                string[] keys = ["Ctrl+Shift+↑", "Ctrl+↑", "Ctrl+↓", "Ctrl+Shift+↓"];
+                for (int i = 0; i < OrderNames.Length; i++)
+                    User32.AppendMenuW(menu, Win.MF_STRING, (nuint)(10 + i), OrderNames[i] + "\t" + keys[i]);
+                if (Overlaps(ToImage(x, y)).Count > 1)
+                    User32.AppendMenuW(menu, Win.MF_STRING, 6, "겹친 다음 객체 선택\tAlt+클릭");
+                User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
+            }
             uint available = Win.MF_STRING | (HasObjectSelection ? 0u : 1u);
             User32.AppendMenuW(menu, available, 1, "객체 복사\tCtrl+C");
             bool canPaste = ClipboardService.HasObjects || User32.IsClipboardFormatAvailable(Win.CF_DIB) != 0 ||
@@ -282,6 +319,9 @@ internal sealed unsafe partial class EditorWindow
                 case 2: Paste(); break;
                 case 3: SelectAllObjects(); break;
                 case 4: DeleteObjects(); break;
+                case 5: _stripOpen = true; Invalidate(); break;
+                case 6: CycleOverlap(ToImage(x, y)); break;
+                case >= 10 and <= 13: Reorder((ZMove)(command - 10)); break;
             }
         }
         finally { User32.DestroyMenu(menu); }

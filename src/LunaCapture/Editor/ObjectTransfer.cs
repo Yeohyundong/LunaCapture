@@ -56,6 +56,7 @@ internal static class ObjectTransfer
             }
             items.Add(AnnotationJson.FromDto(dto) ?? throw new InvalidDataException("지원하지 않는 객체입니다."));
         }
+        Attachment.RemapPaste(items);
         return items;
     }
 

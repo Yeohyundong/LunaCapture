@@ -43,6 +43,30 @@ internal static class ObjectTransferSelfTest
 
         using var measure = new GdiSurface(16, 16);
         using var g = new Gfx(measure.Dc, forImage: true);
+        foreach (var kind in Enum.GetValues<ShapeKind>())
+        {
+            var shape = new RectAnnotation { A = new(20, 20), B = new(180, 100), Width = 8, Shape = kind,
+                Color = 0xFF1343B3, FillColor = 0 };
+            Check(!shape.HitTest(new(100, 60), 1, g) && shape.HitTest(new(100, 26), 1, g), "빈 도형 판정");
+            var tinted = (RectAnnotation)shape.Clone();
+            tinted.Color = 0x001343B3;
+            tinted.FillColor = 0x4D00AADD;
+            Check(tinted.HitTest(new(100, 60), 1, g) && !tinted.HitTest(new(100, 16), 1, g), "테두리 없는 도형 판정");
+            var moved = (RectAnnotation)ObjectTransfer.Decode(ObjectTransfer.Encode([tinted]))[0];
+            moved.Offset(15, 10);
+            Check(moved.Color == tinted.Color && moved.FillColor == tinted.FillColor && moved.A.X == 35 &&
+                tinted.A.X == 20 && shape.FillColor == 0 && shape.Stroke == 0xFF1343B3, "도형 색상 복사·이동");
+        }
+        var sample = new RectAnnotation { A = new(0, 0), B = new(60, 40), Width = 6, Color = 0xFFFF0000, FillColor = 0x800000FF };
+        var white = new PixelImage(60, 40);
+        Array.Fill(white.Bgra, (byte)255);
+        var pixels = Composer.Compose(white, [sample]).Bgra;
+        int middle = (20 * 60 + 30) * 4;
+        Check(pixels[middle] == 255 && pixels[middle + 2] is >= 126 and <= 129, "반투명 색상 합성");
+        foreach (int i in new[] { 20 * 60 + 1, 20 * 60 + 58, 60 + 30, 38 * 60 + 30 })
+            Check(pixels[i * 4] == 0 && pixels[i * 4 + 2] == 255, "전체 이미지 네 변 테두리");
+        sample.Color = 0;
+        Check(Composer.Compose(white, [sample]).Bgra[4 * (20 * 60 + 1) + 2] == pixels[middle + 2], "테두리 숨김");
         var shapes = new List<Annotation>
         {
             new RectAnnotation { A = new(500, 400), B = new(600, 500), Width = 3, Color = 0xFFFF0000 },

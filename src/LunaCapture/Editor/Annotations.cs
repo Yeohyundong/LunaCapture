@@ -56,88 +56,58 @@ internal static class Geo
     }
 }
 
-internal sealed class ArrowAnnotation : Annotation
-{
-    public PointF From, To;
-
-    public override bool IsMeaningful => Dist(From, To) > 4;
-
-    public override void Draw(GdiSurface target, Gfx g)
-    {
-        float dx = To.X - From.X, dy = To.Y - From.Y;
-        float len = MathF.Sqrt(dx * dx + dy * dy);
-        if (len < 1) return;
-        float ux = dx / len, uy = dy / len;
-
-        // 머리 크기는 굵기에 비례하되, 짧은 화살표에서는 길이의 절반을 넘지 않게.
-        float head = MathF.Min(MathF.Max(Width * 4.2f, 12f * DetailScale), len * 0.5f);
-        float half = head * 0.48f;
-        float bx = To.X - ux * head, by = To.Y - uy * head;
-
-        // 몸통은 머리 안쪽까지만 그려서 끝이 뭉툭해지지 않게.
-        g.Line(Color, Width, From.X, From.Y, bx + ux * head * 0.3f, by + uy * head * 0.3f);
-        g.FillPolygon(Color, [
-            new PointF(To.X, To.Y),
-            new PointF(bx - uy * half, by + ux * half),
-            new PointF(bx + ux * head * 0.12f, by + uy * head * 0.12f),
-            new PointF(bx + uy * half, by - ux * half),
-        ]);
-    }
-
-    static float Dist(PointF a, PointF b) => MathF.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
-
-    public override RectF Bounds(Gfx g) => Geo.Inflate(Geo.FromPoints(From, To), Width * 2);
-    public override bool HitTest(PointF p, float tol, Gfx g) => Geo.SegmentDistance(p, From, To) <= tol + Width * 1.5f;
-    public override void Offset(float dx, float dy) { From = new(From.X + dx, From.Y + dy); To = new(To.X + dx, To.Y + dy); }
-}
-
 internal enum ShapeKind { Rect, Ellipse, RoundedRect }
 internal enum FillStyle { Outline, Solid, Tint }
 
 /// <summary>
-/// 도형 (사각형/원 × 테두리/채움/반투명). 더블클릭하면 가운데에 글자를 넣을 수 있어
+/// 도형 (테두리와 채우기의 색·불투명도를 각각 지정). 더블클릭하면 가운데에 글자를 넣을 수 있어
 /// 텍스트 주석(TextAnnotation)의 입력 기능을 그대로 물려받는다.
 /// </summary>
 internal sealed class RectAnnotation : TextAnnotation
 {
     public PointF A, B;
+    public Guid ShapeId = Guid.NewGuid();
     public ShapeKind Shape;
     public FillStyle Fill;
+    // null은 예전 단색 도형이다. 새 도형은 Color가 테두리, FillColor가 내부 ARGB다.
+    public uint? FillColor;
+    public uint Stroke => FillColor == null && Fill == FillStyle.Solid ? Color & 0xFFFFFF : Color;
+    public uint Interior => FillColor ?? (Fill switch
+    {
+        FillStyle.Solid => Color,
+        FillStyle.Tint => (Color & 0xFFFFFF) | ((Color >> 24) * 80 / 255) << 24,
+        _ => Color & 0xFFFFFF
+    });
 
     public override bool IsMeaningful => MathF.Abs(A.X - B.X) > 3 && MathF.Abs(A.Y - B.Y) > 3;
 
     RectF Box => Geo.FromPoints(A, B);
     float Radius => Shape == ShapeKind.RoundedRect ? MathF.Min(16 * DetailScale, MathF.Min(Box.Width, Box.Height) * 0.2f) : 0;
 
-    // 채운 도형은 배경에 맞춰 글자색 자동, 테두리·반투명은 도형 색
-    protected override uint TextColor => Fill == FillStyle.Solid ? Stickers.ContrastText(Color) : Color;
+    protected override uint TextColor => FillColor == null
+        ? (Fill == FillStyle.Solid ? Stickers.ContrastText(Color) : Color)
+        : (Interior >> 24) >= 160 ? Stickers.ContrastText(Interior)
+        : ((Stroke >> 24) > 0 ? Stroke : Interior) | 0xFF000000;
 
     public override void Draw(GdiSurface target, Gfx g)
     {
         var b = Box;
-        if (Shape == ShapeKind.Ellipse)
+        if (b.Width <= 0 || b.Height <= 0) return;
+        if ((Interior >> 24) > 0)
         {
-            if (Fill != FillStyle.Outline) g.FillEllipse(Fill == FillStyle.Solid ? Color : (Color & 0x00FFFFFF) | (uint)((Color >> 24) * 80 / 255) << 24, b.X, b.Y, b.Width, b.Height);
-            if (Fill != FillStyle.Solid) g.Ellipse(Color, Width, b.X, b.Y, b.Width, b.Height);
+            if (Shape == ShapeKind.Ellipse) g.FillEllipse(Interior, b.X, b.Y, b.Width, b.Height);
+            else if (Radius > 0) g.FillRoundRect(Interior, b.X, b.Y, b.Width, b.Height, Radius);
+            else g.FillRect(Interior, b.X, b.Y, b.Width, b.Height);
         }
-        else
+        if ((Stroke >> 24) > 0 && Width > 0)
         {
-            if (Fill == FillStyle.Outline)
-            {
-                if (Radius > 0) g.RoundRect(Color, Width, b.X, b.Y, b.Width, b.Height, Radius);
-                else g.Rect(Color, Width, b.X, b.Y, b.Width, b.Height);
-            }
-            else
-            {
-                uint fillColor = Fill == FillStyle.Solid ? Color : (Color & 0x00FFFFFF) | (uint)((Color >> 24) * 80 / 255) << 24;
-                if (Radius > 0) g.FillRoundRect(fillColor, b.X, b.Y, b.Width, b.Height, Radius);
-                else g.FillRect(fillColor, b.X, b.Y, b.Width, b.Height);
-                if (Fill == FillStyle.Tint)
-                {
-                    if (Radius > 0) g.RoundRect(Color, Width, b.X, b.Y, b.Width, b.Height, Radius);
-                    else g.Rect(Color, Width, b.X, b.Y, b.Width, b.Height);
-                }
-            }
+            // 새 도형은 이미지 가장자리에서도 테두리 전체가 보이도록 안쪽에 그린다.
+            float inset = StrokeInset;
+            var edge = Geo.Inflate(b, -inset);
+            float radius = MathF.Max(0, Radius - inset);
+            if (Shape == ShapeKind.Ellipse) g.Ellipse(Stroke, Width, edge.X, edge.Y, edge.Width, edge.Height);
+            else if (radius > 0) g.RoundRect(Stroke, Width, edge.X, edge.Y, edge.Width, edge.Height, radius);
+            else g.Rect(Stroke, Width, edge.X, edge.Y, edge.Width, edge.Height);
         }
         DrawCenteredText(g);
     }
@@ -174,14 +144,17 @@ internal sealed class RectAnnotation : TextAnnotation
         return (b.X + b.Width / 2 + w / 2, y0 + (lines.Length - 1) * lh, lh);
     }
 
+    float StrokeInset => FillColor == null ? 0 :
+        MathF.Max(0, MathF.Min(Width, MathF.Min(Box.Width, Box.Height) - 1) / 2);
+
     public override RectF Bounds(Gfx g) => Box;
 
     public override bool HitTest(PointF p, float tol, Gfx g)
     {
         var b = Box;
-        if (Fill != FillStyle.Outline)
+        if ((Interior >> 24) > 0)
             return Shape == ShapeKind.Ellipse ? EllipseDistance(b, p) <= 1 + tol / MathF.Max(1, MathF.Min(b.Width, b.Height) / 2) : Geo.Inside(Geo.Inflate(b, tol), p);
-        // 테두리만 있는 도형은 테두리 근처만 → 안쪽에 다른 도형을 그릴 수 있다
+        b = Geo.Inflate(b, -StrokeInset);
         if (Shape == ShapeKind.Ellipse)
         {
             float r = MathF.Max(1, MathF.Min(b.Width, b.Height) / 2);

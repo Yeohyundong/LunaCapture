@@ -1,7 +1,7 @@
 # LunaCapture 인수인계
 
-- 문서 갱신일: 2026-12-15 (한국 시간)
-- 코드 기준 버전: **1.2.27** (`src/LunaCapture/LunaCapture.csproj`)
+- 문서 갱신일: 2026-12-16 (한국 시간)
+- 코드 기준 버전: **1.2.28** (`src/LunaCapture/LunaCapture.csproj`)
 - 1.2.15 공개 릴리스는 1.2.10 이후의 변경 사항을 모은다. 1.2.11~1.2.14의 작업 이력은 아래에 유지하고, 사용자용 CHANGELOG는 1.2.15 한 항목으로 통합했다.
 - 저장소: <https://github.com/Yeohyundong/LunaCapture> / 기본 브랜치 `main`
 - 시작할 때 Git 상태·현재 버전·요청 범위를 다시 확인한다. 아래 배포 결과는 이전 작업에서 확인한 사실이며 실시간 원격 조회 결과가 아니다.
@@ -29,8 +29,10 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 | 진입·트레이·창 관리 | `Program.cs`, `TrayApp.cs`, `TrayApp.History.cs`, `TrayApp.PrintScreen.cs` |
 | 캡처·파일명 | `Capture/RegionOverlay.cs`, `Capture/CaptureFileName.cs`, `Editor/SettingsWindow.cs` |
 | 편집 이벤트·렌더링·도구 | `Editor/EditorWindow.cs`, `Editor/Toolbar.cs` |
+| 도형 모양·색상·전체 크기 | `Editor/EditorWindow.Shapes.cs`, `Editor/Annotations.cs`, `Editor/ColorPaletteSections.cs` |
 | 이미지 영역 선택·자르기 | `Editor/EditorWindow.Region.cs` |
 | 객체 선택·이동·전송·크기 조절 | `Editor/EditorWindow.Objects.cs`, `Editor/ObjectTransfer.cs`, `Editor/ObjectScale.cs` |
+| 연결선·도형 접점 | `Editor/ArrowAnnotation.cs`, `Editor/Connectors.cs`, `Editor/EditorWindow.Lines.cs`, `Editor/ConnectorSelfTest.cs` |
 | 주석 모델·그리기·직렬화 | `Editor/Annotations.cs`, `Editor/Stickers.cs`, `Editor/AnnotationJson.cs`, `Editor/Composer.cs` |
 | 색상 | `Editor/EditorWindow.Palettes.cs`, `Editor/ColorPaletteWindow.cs`, `Editor/ColorPaletteSections.cs`, `Editor/ScreenColorPicker.cs` |
 | 기록 | `Services/HistoryStore.cs`, `Editor/HistoryPanel.cs`, `Editor/HistoryWindow.cs`, `Editor/HistoryDeleteButton.cs` |
@@ -46,7 +48,8 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 ## 현재 기능과 보존할 UX
 
 - PrtSc 캡처, 캡처 화면 Tab 녹화 모드, Shift+PrtSc 기록 창. 편집 도구 모음에 저장 폴더 열기가 있다.
-- 사각형·둥근 사각형·원 × 외곽선·채움·반투명 3×3 메뉴. 텍스트·도형 안 글자·말풍선·번호의 폰트 크기를 조절한다.
+- 선(A)은 직선·L자형·곡선과 양끝 장식을 고른다. 도형의 상하좌우 접점에서 끌어 연결한다. 선 더블클릭으로 옵션 변경, 양끝 손잡이로 재연결, 몸통 이동으로 분리한다. L자형 선의 노란 마름모를 끌면 양 끝은 고정되고 꺾이는 위치만 바뀐다.
+- 도형(R)은 기본 사각형·둥근 사각형·타원과 테두리·채우기별 색상 및 불투명도를 제공한다. 텍스트·도형 안 글자·말풍선·번호의 폰트 크기를 조절한다.
 - 색상 버튼은 선택 색상 하나만 표시한다. 팝업은 My color·추천 컬러·기본 팔레트로 나뉜다. HEX/RGBA·색조·투명도·스포이드 상세 설정, 맞춤 색상 최근 24개, 추천 무드 9가지(각 6색), 마지막 설정 저장을 지원한다. 추천 RGB를 공식 PANTONE 측색값으로 간주하지 않는다.
 - 번호는 테두리 없는 원·사각형·광택 사각형이다. 광택 선의 바깥→안쪽 순서는 **그림자→흰색→선택 색상**이다.
 - 번호 클릭은 배지, 드래그는 영역 박스다. 시작 꼭짓점 주변 4사분면을 고르면 드래그 방향에 따라 반전한다. 폰트에 맞춰 여러 자리 배지 크기를 계산하고 마지막 설정을 기억한다.
@@ -55,6 +58,24 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 - 파일명은 앱 이름 우선 / 날짜·시간 우선 / Luna 고정 3가지다. 타임스탬프는 `yyyyMMdd_HHmmss_fff`, 전체 화면·앱 판별 실패는 Luna 대체. 금지 문자 치환과 앱 이름 길이 제한을 적용한다.
 
 ## 최근 변경 사항
+
+### 1.2.28 — 도형 편집과 연결선
+
+- 새 문서는 테두리 사각형으로 시작한다. 기존 설정의 `ShapeStyle` 값은 보존하되 새 문서에 적용하지 않는다. 선택한 도형과 새로 그릴 도형의 설정을 분리한다. R 메뉴의 색상·불투명도는 연속 조정할 수 있고 R·Esc·캔버스 클릭으로 닫는다. 둘 다 없음으로 바꾸면 반대쪽을 켠다. 테두리를 끄면 채우기 30%, 채우기를 끄면 테두리 100%다.
+- `RectAnnotation`과 `AnnotationDto`의 `FillColor`가 null이면 기존 단색·채움 모드로 복원한다. 새 도형의 `Color`는 테두리, `FillColor`는 내부 ARGB다. 새 테두리는 박스 안쪽에 그리며 이미지 바깥에서 시작·종료한 좌표는 이미지 경계로 제한한다. 전체 크기 버튼은 선택한 도형이 있으면 그 도형을 사각형으로 맞추고, 없으면 새로 만든다.
+- R에서는 손잡이 외의 드래그가 새 도형을 만들고 클릭은 선택한다. V는 이동, E는 이미지 영역 선택이다. R·V에서 Alt+클릭으로 겹친 객체를 순환한다. `EditorWindow.Objects.cs`에서 우클릭 메뉴를 공유한다. 앞뒤 이동은 다중 선택 내부 순서를 유지한다. 글자 재편집을 마치면 원래 순서로 되돌린다.
+- 숨김 편집 창에서 도형 메뉴 19개 항목의 좌표(100·125·150·200%), 여백 드래그·축소 화면 역방향 드래그, 전체 이미지 사각형 생성·맞춤, 테두리 없는 반투명 채우기, 겹쳐 그리기, 아래 객체 선택·이동, 네 가지 순서 변경·Undo/Redo, 글자 재편집·그룹 순서 유지를 확인했다. 실제 Alt 키 입력과 운영체제의 우클릭 팝업 선택은 수동 검증하지 않았다.
+
+- `EditorWindow.Lines.cs`가 메뉴, 표시 배율 기준 12px 안의 가까운 연결점 선택과 끝점 편집을 담당한다. 저장한 선 설정은 `AppSettings.LineRoute/LineStart/LineEnd`다. 직선·일반 시작·끝 화살표가 초기값이다. 접점 표시는 캔버스에만 그린다.
+- `ArrowAnnotation`은 기존 `arrow` 형식에 경로와 양끝 모양 및 선택적 연결 정보를 추가했다. `RectAnnotation.ShapeId`는 기존 기록에서 새로 만든다. 도형의 텍스트를 편집하는 동안에도 임시로 빠진 도형을 찾아 연결을 유지한다. `Attachment.Refresh`가 이동·크기 변경·Undo/Redo 후 좌표를 갱신한다. 복사본의 도형 ID는 붙여넣기마다 재발급한다. 대상이 없으면 연결 방향만 남겨 선 모양을 유지한다.
+- 직각선은 접점 방향에 맞추어 여러 번 꺾일 수 있다. 곡선은 3차 베지어로 계산한다. 연결 대상은 사각형·둥근 사각형·타원이다. 다른 객체를 피해 가는 자동 경로 탐색은 지원하지 않는다.
+- `ArrowAnnotation.Handles`의 0·1은 양 끝, 2부터는 중간 구간이다. `EditorWindow`가 드래그 시작 시점의 복제본을 기준으로 세로 구간은 좌우, 가로 구간은 상하로 움직인다. 단일 모서리는 두 축을 함께 조정한다. 마주 보는 접점이 일직선일 때는 가운데를 끌어 우회시킨다.
+- `AnnotationDto.Bends`가 없는 기존 기록은 자동 경로다. 수동 조정 후에는 `ElbowBends`에 양 끝의 중점 기준 변위를 저장하고 `ObjectScale.Apply`에서 함께 확대·축소한다. 끝점을 다른 방향의 접점으로 다시 연결하면 자동 경로로 돌아간다.
+- `--history-selftest`의 `ConnectorSelfTest`가 선 48종, 구버전 화살표, 꺾임 조정, 이동·크기 조절·복사·삭제·기록 왕복을 검사한다.
+
+- 1.2.28 로컬 Native AOT 배포본으로 history/update/feedback/gif/recording 자체 검사를 통과했다. `tools/test-update.ps1 -Version 1.2.28`에서 1.2.2·1.2.21 ZIP 호환 및 격리된 취소·복구·교체를 확인했다. 루트·dist·배포 EXE와 ZIP 내부 파일의 해시 일치를 확인했다.
+- 같은 소스로 만든 별도 숨김 편집 창에서 메뉴 클릭과 손잡이 판정(100·125·150·200%), 연결선 생성, 도형 이동·리사이즈, 마름모 드래그 중 접점 고정, 한 번의 Undo/Redo, Esc 취소, 선 더블클릭, 끝점 재연결·분리를 검사했다. 실제 사용자 설치본 변경이나 GitHub 게시를 진행하지 않았다.
+- 이 PC에서는 .NET SDK 10.0.405와 SDK에 대응하는 ILLink 작업 DLL(10.0.16)을 사용했다. MSB4216으로 별도 작업 호스트 연결이 실패해 로컬 임시 `CustomAfterMicrosoftCommonTargets`로 `ComputeManagedAssemblies`만 같은 프로세스에서 실행했다. 배포 스크립트와 CI 설정은 그대로다.
 
 ### 1.2.27 — 저장 폴더 변경 시 응답 없음 수정
 
@@ -246,7 +267,7 @@ foreach ($kind in @('history', 'update', 'feedback')) {
 }
 ```
 
-- history: `Program.cs`에 `BubbleSelfTest`·`ObjectTransferSelfTest`·`ObjectScaleSelfTest`를 연결한다. 23개 주석 샘플의 저장·재합성, 번호·설정·파일명·기록 삭제를 확인한다.
+- history: `Program.cs`에 `BubbleSelfTest`·`ObjectTransferSelfTest`·`ObjectScaleSelfTest`·`ConnectorSelfTest`를 연결한다. 28개 주석 샘플의 저장·재합성, 테두리·채우기·선택 판정, 번호·설정·파일명·기록 삭제를 확인한다.
 - update: `Services/UpdateSelfTest.cs`. 버전·자산·ZIP 검증, 작업 중 적용 차단, 교체·복구, 누적 변경 내역.
 - feedback: `Services/FeedbackSelfTest.cs`. 입력·성공·실패·빈도 제한·오프라인 처리. 모의 통신을 사용하며 공개 피드백에 시험 요청을 보내지 않는다.
 
@@ -270,9 +291,6 @@ foreach ($kind in @('history', 'update', 'feedback')) {
 
 ## 피드백 서버 운영
 
-- 접수 API: <https://lunacapture-feedback-hyundong.undong.chatgpt.site/api/feedback>
-- 관리자: <https://lunacapture-feedback-hyundong.undong.chatgpt.site/admin>
-- Sites 프로젝트: `appgprj_6ae9e19c87008191b8c79ea0892d50c9`
 - 앱의 ‘이거 고쳐주세요!’에서 익명 접수, 답장 이메일 선택. 실패 시 입력 유지, 같은 요청 재전송 중복 방지. 최대 4,000자이며 이미지·로그·설정은 전송하지 않는다.
 - Sites 서버리스 API와 비공개 D1을 사용한다. 공개 피드백 조회 API는 없다. 관리자는 ChatGPT 로그인과 매 요청 서버 권한 검증을 거친다. 메일 알림은 보내지 않는다.
 - `serverless/feedback-api/`는 배포 소스 사본이다. 실제 Sites 소스 저장소는 별도이므로 이 GitHub에 푸시해도 서버는 배포되지 않는다. 기존 Sites 프로젝트를 열어 수정·게시하고 사본도 동기화한다. 관리자 설정·제한·테스트는 [서버 안내](../serverless/README.md)를 따른다.

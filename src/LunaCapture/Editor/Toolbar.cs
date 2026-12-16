@@ -78,9 +78,9 @@ internal sealed class Toolbar : IDisposable
         }
 
         Add(ItemKind.Tool, (int)Tool.Objects, btn, "객체 선택 (V) · 드래그로 여러 개 선택 · Shift+클릭 추가 · Ctrl+A 객체 전체");
-        Add(ItemKind.Tool, (int)Tool.Rect, btn, "도형 (R) · 다시 누르면 옵션 열기/닫기 · 더블클릭하면 글자 넣기");
+        Add(ItemKind.Tool, (int)Tool.Rect, btn, "도형 (R) · 테두리와 채우기 · 겹쳐 그리기 · V로 이동");
         Add(ItemKind.Tool, (int)Tool.Select, btn, "영역 선택 (E) · 복사·저장·오려내기·자르기·강조 · Ctrl+A 전체");
-        Add(ItemKind.Tool, (int)Tool.Arrow, btn, "화살표 (A)");
+        Add(ItemKind.Tool, (int)Tool.Arrow, btn, "선 · L자형 · 곡선 커넥터 (A)");
         Add(ItemKind.Tool, (int)Tool.Pen, btn, "펜 (P)");
         Add(ItemKind.Tool, (int)Tool.Highlighter, btn, "형광펜 (H)");
         Add(ItemKind.Tool, (int)Tool.Text, btn, "텍스트 (T)");
@@ -329,6 +329,7 @@ internal sealed class Toolbar : IDisposable
             }
             case Tool.Arrow:
                 new ArrowAnnotation { Color = fg, Width = S(2), From = new(cx - r, cy + r), To = new(cx + r, cy - r) }.Draw(null!, g);
+                g.FillPolygon(fg, [new(cx + S(4), cy + S(6)), new(cx + S(10), cy + S(6)), new(cx + S(7), cy + S(9))]);
                 break;
             case Tool.Rect:
                 g.Rect(fg, S(2), cx - r, cy - r * 0.75f, r * 2, r * 1.5f);

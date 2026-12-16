@@ -32,6 +32,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     int _handle = -1;
     PointF _dragLast;
     bool _dragChanged;
+    int _editIndex;
     bool _reEditing;            // 텍스트·말풍선·도형을 더블클릭해 다시 편집하는 중
     bool _typing;               // 글자 입력 중 (도형을 그리는 중과 구분: 도형도 TextAnnotation이라서)
     TextAnnotation? Editing => _typing ? _active as TextAnnotation : null;
@@ -136,6 +137,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         SaveIfChanged();
         _doc = doc;
         _base = doc.Original;
+        _shapeKind = ShapeKind.Rect;
+        _shapeStroke = _shapeFill = null;
         _items.Clear();
         _items.AddRange(doc.Items);
         _undo.Clear();
@@ -313,9 +316,15 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                     TrackMaskStrength(Win.LoWord(lParam));
                     EndMaskStrength(apply: true);
                 }
-                else OnMouseUp();
+                else
+                {
+                    if (_dragging && (_active is ArrowAnnotation or RectAnnotation || MovingLineHandle))
+                        OnMouseMove(Win.LoWord(lParam), Win.HiWord(lParam));
+                    OnMouseUp();
+                }
                 return 0;
             case 0x0215: // WM_CAPTURECHANGED
+                if (_dragging && (_active is ArrowAnnotation or RectAnnotation || MovingLineHandle)) CancelDrawingDrag(release: false);
                 _emojiDrag = null;
                 EndHistoryScroll(releaseCapture: false);
                 EndMaskStrength(apply: false, releaseCapture: false);
@@ -401,7 +410,17 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             Invalidate();
         }
 
-        if (!_dragging) return;
+        if (!_dragging)
+        {
+            if (_tool == Tool.Arrow && y >= _toolbar.Height && !(PanelShown && _panel!.Contains(x, y)) &&
+                !(HasStrip && HitStrip(x, y) >= 0))
+            {
+                var hoverPort = FindPort(ToImage(x, y));
+                ShowPorts(hoverPort.Shape, hoverPort.Side);
+            }
+            else ShowPorts(null, null);
+            return;
+        }
         var p = ToImage(x, y);
         if (_mode == DragMode.ObjectMarquee)
         {
@@ -424,8 +443,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         if (_active == null) return;
         switch (_active)
         {
-            case ArrowAnnotation a: a.To = p; break;
-            case RectAnnotation r: r.B = p; break;
+            case ArrowAnnotation a: SetEndpoint(a, false, p); break;
+            case RectAnnotation r: r.B = ShapePoint(p); break;
             case MosaicAnnotation m:
                 m.B = new(Math.Clamp(p.X, 0, _base.Width), Math.Clamp(p.Y, 0, _base.Height));
                 break;
@@ -474,6 +493,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
         CommitText();
         var p = ToImage(x, y);
+        if ((_tool is Tool.Objects or Tool.Rect) && Win.IsKeyDown(0x12 /* Alt */) && CycleOverlap(p)) return;
         if (_tool == Tool.Objects) { OnObjectToolDown(x, y, p); return; }
         _objectSelection.Clear();
         if (_tool == Tool.Select)
@@ -483,10 +503,13 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         }
         var maskOptions = _tool == Tool.Mosaic ? CurrentMaskOptions : default;
         // 바깥 가림에서는 겹치는 예외 영역도 바로 그릴 수 있다. 편집은 V로 전환한다.
-        if (maskOptions.Outside) ClearSelection();
+        bool startAtPort = _tool == Tool.Arrow && !(_selected is ArrowAnnotation && HitHandle(x, y) >= 0)
+            && FindPort(p).Side.HasValue;
+        // R에서는 기존 도형 위에서도 새 도형을 그린다. 클릭과 드래그는 놓을 때 구별한다.
+        bool drawShape = _tool == Tool.Rect && HitHandle(x, y) < 0;
+        if (maskOptions.Outside || startAtPort || drawShape) ClearSelection();
         else if (TrySelectAt(x, y, p)) return;
-        // Canvas margins are not part of the image. Clicking them must not create invisible annotations.
-        if (p.X < 0 || p.Y < 0 || p.X >= _base.Width || p.Y >= _base.Height) return;
+        if (!drawShape && !startAtPort && (p.X < 0 || p.Y < 0 || p.X >= _base.Width || p.Y >= _base.Height)) return;
 
         uint color = _color;
         float width = LineWidths[_thickness] * _scale;
@@ -494,14 +517,15 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         switch (_tool)
         {
             case Tool.Arrow:
-                _active = new ArrowAnnotation { Color = color, Width = width, From = p, To = p };
+                var style = LineStyle;
+                var line = new ArrowAnnotation { Color = color, Width = width, Route = style.Route, Start = style.Start, End = style.End };
+                SetEndpoint(line, true, p);
+                line.To = line.From;
+                _active = line;
                 break;
             case Tool.Rect:
-                _active = new RectAnnotation
-                {
-                    Color = color, Width = width, A = p, B = p, Shape = s_shape, Fill = s_fill,
-                    FontSize = _textSize * _scale,
-                };
+                _shapeDown = new POINT { X = x, Y = y };
+                _active = NewShape(ShapePoint(p), ShapePoint(p));
                 break;
             case Tool.Mosaic:
                 // 기존 가림 객체에서 시작했으면 선택을 해제한 뒤에도 같은 설정으로 그린다.
@@ -547,6 +571,13 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     void OnMouseUp()
     {
         if (!_dragging) return;
+        if (MovingLineHandle && _dragChanged && _selected is { IsMeaningful: false })
+        {
+            CancelDrawingDrag();
+            return;
+        }
+        ShowPorts(null, null);
+        _lineBeforeDrag = null;
         _dragging = false;
         User32.ReleaseCapture();
         if (_mode == DragMode.ObjectResize)
@@ -588,7 +619,12 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         var a = _active;
         _active = null;
         if (a != null && a.IsMeaningful) Commit(a);
-        else Invalidate();
+        else
+        {
+            if (a is RectAnnotation)
+                TrySelectAt(_shapeDown.X, _shapeDown.Y, ToImage(_shapeDown.X, _shapeDown.Y), clickOnly: true);
+            Invalidate();
+        }
     }
 
     void UpdateCursor()
@@ -597,13 +633,17 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         User32.GetCursorPos(&pt);
         User32.ScreenToClient(Handle, &pt);
         int id;
-        if (pt.Y < _toolbar.Height)
+        if (MovingLineHandle && _lineBeforeDrag != null)
+            id = HandleCursor(_lineBeforeDrag, _handle);
+        else if (pt.Y < _toolbar.Height)
             id = _toolbar.HitTest(pt.X, pt.Y) >= 0 ? Win.IDC_HAND : Win.IDC_ARROW;
         else if (_panel?.IsScrolling == true || HitStrip(pt.X, pt.Y) >= 0 ||
             (PanelShown && (_panel!.Hit(pt.X, pt.Y) >= 0 || _panel.HitScrollbar(pt.X, pt.Y))))
             id = Win.IDC_HAND;
         else if (PanelShown && _panel!.Contains(pt.X, pt.Y))
             id = Win.IDC_ARROW;
+        else if (_tool == Tool.Arrow && FindPort(ToImage(pt.X, pt.Y)).Side.HasValue)
+            id = Win.IDC_CROSS;
         else if (OutsideMaskTool)
             id = Win.IDC_CROSS;
         else if (_marquee != null && HitBar(pt.X, pt.Y) >= 0)
@@ -618,6 +658,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             id = groupHandle is 1 or 2 ? 32643 : 32642;
         else if (_selected != null && HitHandle(pt.X, pt.Y) is var h and >= 0)
             id = HandleCursor(_selected, h);
+        else if (_tool == Tool.Rect && !_dragging)
+            id = Win.IDC_CROSS;
         else if (_mode is DragMode.Move or DragMode.BadgeMove or DragMode.ObjectMove || (_active == null && HitItem(ToImage(pt.X, pt.Y)) is { } hover && (_tool != Tool.Select || SelectToolPicks(hover))))
             id = 32646; // IDC_SIZEALL: 옮기기
         else
@@ -631,10 +673,14 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     /// </summary>
     static int HandleCursor(Annotation a, int handle)
     {
-        const int SizeNwse = 32642, SizeNesw = 32643, SizeAll = 32646;
+        const int SizeNwse = 32642, SizeNesw = 32643, SizeWe = 32644, SizeNs = 32645, SizeAll = 32646;
         return a switch
         {
             NumberAnnotation { HasBox: true } or RectAnnotation or MosaicAnnotation or ImageAnnotation or SpotlightAnnotation => handle is 1 or 2 ? SizeNesw : SizeNwse, // ↗↙ / ↖↘
+            ArrowAnnotation line when handle >= 2 => line.MovesAlongX(handle) switch
+            {
+                true => SizeWe, false => SizeNs, null => SizeAll
+            },
             ArrowAnnotation or BubbleAnnotation => SizeAll, // 끝점·꼬리는 자유롭게 이동
             _ => SizeNwse,              // 스티커·번호: 오른쪽 아래 손잡이
         };
@@ -649,7 +695,10 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         switch (item.Kind)
         {
             case ItemKind.Tool: SetTool((Tool)item.Value); break;
-            case ItemKind.Color: OpenColorPalette(); break;
+            case ItemKind.Color:
+                if (ShapeColorsActive) OpenShapePalette(ShapeFillOnly, toolbar: true);
+                else OpenColorPalette();
+                break;
             case ItemKind.Thickness:
                 if (SetMaskThickness(item.Value)) break;
                 _thickness = item.Value;
@@ -692,6 +741,11 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         if (_maskStrengthDraft.HasValue)
         {
             if (vk == Win.VK_ESCAPE) EndMaskStrength(apply: false);
+            return;
+        }
+        if (_dragging && (_active is ArrowAnnotation or RectAnnotation || MovingLineHandle))
+        {
+            if (vk == Win.VK_ESCAPE) CancelDrawingDrag();
             return;
         }
         if (_dragging && _mode == DragMode.ObjectResize)
@@ -822,6 +876,9 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
     void SetTool(Tool tool)
     {
+        ShowPorts(null, null);
+        if (tool == Tool.Rect) ShowStatus("드래그로 겹쳐 그리기 · V 이동 · Alt+클릭 겹친 객체 선택 · 색상 칸을 눌러 색 변경");
+        if (tool == Tool.Arrow) ShowStatus("도형의 보라색 점에서 드래그 · 선 더블클릭으로 모양 변경");
         if (_tool != tool) _showMaskResult = true;
         if (StripMode != 0 && tool == StripTool)
         {
@@ -833,9 +890,9 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         }
         CommitText();
         _tool = tool;
-        ClearSelection();
+        if (tool != Tool.Objects) ClearSelection();
         _marquee = null;
-        _stripOpen = StripMode != 0;
+        _stripOpen = tool != Tool.Objects && StripMode != 0;
         if (tool == Tool.Sticker) OpenEmoji();
         Invalidate();
     }
@@ -893,17 +950,6 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
     static TailDir s_tail = (TailDir)Math.Clamp(Services.AppSettings.Current.BubbleTail, 0, Stickers.Tails.Length - 1); // 말풍선 꼬리 방향 (마지막 선택 기억)
 
-    // 도형 스타일: (모양, 채우기) 9가지. 앞 6개의 순서는 기존 설정과 호환되도록 유지.
-    static readonly (ShapeKind shape, FillStyle fill)[] ShapeStyles =
-    [
-        (ShapeKind.Rect, FillStyle.Outline), (ShapeKind.Rect, FillStyle.Solid), (ShapeKind.Rect, FillStyle.Tint),
-        (ShapeKind.Ellipse, FillStyle.Outline), (ShapeKind.Ellipse, FillStyle.Solid), (ShapeKind.Ellipse, FillStyle.Tint),
-        (ShapeKind.RoundedRect, FillStyle.Outline), (ShapeKind.RoundedRect, FillStyle.Solid), (ShapeKind.RoundedRect, FillStyle.Tint),
-    ];
-    static int s_shapeStyle = Math.Clamp(Services.AppSettings.Current.ShapeStyle, 0, ShapeStyles.Length - 1);
-    static ShapeKind s_shape => ShapeStyles[s_shapeStyle].shape;
-    static FillStyle s_fill => ShapeStyles[s_shapeStyle].fill;
-
     /// <summary>0 = 없음, 1 = 스티커 고르기, 2 = 말풍선 꼬리 방향, 3 = 도형 스타일. 선택한 주석이 있으면 그 종류를 따른다.</summary>
     int StripMode
     {
@@ -915,34 +961,32 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             if (_selected is BubbleAnnotation || _active is BubbleAnnotation) return 2;
             if (_selected is RectAnnotation || Editing is RectAnnotation) return 3;
             if (_selected is MosaicAnnotation) return 5;
+            if (_selected is ArrowAnnotation) return LineStrip;
             if (_selected != null || Editing != null) return 0;
-            return _tool switch { Tool.Sticker => 1, Tool.Bubble => 2, Tool.Rect => 3, Tool.Number => 4, Tool.Mosaic => 5, _ => 0 };
+            return _tool switch { Tool.Sticker => 1, Tool.Bubble => 2, Tool.Rect => 3, Tool.Number => 4, Tool.Mosaic => 5, Tool.Arrow => LineStrip, _ => 0 };
         }
     }
 
     bool _stripOpen;
     bool HasStrip => _stripOpen && StripMode != 0;
-    Tool StripTool => StripMode switch { 1 => Tool.Sticker, 2 => Tool.Bubble, 4 => Tool.Number, 5 => Tool.Mosaic, _ => Tool.Rect };
-    int StripCount => StripMode switch { 2 => Stickers.Tails.Length, 4 => 3, _ => ShapeStyles.Length };
+    Tool StripTool => StripMode switch { 1 => Tool.Sticker, 2 => Tool.Bubble, 4 => Tool.Number, 5 => Tool.Mosaic, LineStrip => Tool.Arrow, _ => Tool.Rect };
+    int StripCount => StripMode switch { 2 => Stickers.Tails.Length, 4 => 3, _ => 0 };
     int StripSelected => StripMode switch
     {
         4 => _selected is NumberAnnotation sn ? (sn.Glow ? 2 : sn.Square ? 1 : 0) : AppSettings.Current.NumberGlow ? 2 : AppSettings.Current.NumberSquare ? 1 : 0,
         2 => Array.IndexOf(Stickers.Tails, _selected is BubbleAnnotation sb ? sb.Dir : _active is BubbleAnnotation ab ? ab.Dir : s_tail),
-        _ => (_selected as RectAnnotation ?? Editing as RectAnnotation) is { } r
-            ? Array.IndexOf(ShapeStyles, (r.Shape, r.Fill))
-            : s_shapeStyle,
+        _ => -1,
     };
-
-    static readonly int[] ShapeGrid = [0, 1, 2, 6, 7, 8, 3, 4, 5];
 
     RECT StripRect()
     {
         int cell = (int)(40 * _scale), pad = (int)(6 * _scale);
-        int columns = StripMode == 3 ? 3 : StripCount;
-        int w = cell * columns + pad * 2, h = cell * (StripMode == 3 ? 3 : 1) + pad * 2;
+        int w = cell * StripCount + pad * 2, h = cell + pad * 2;
+        if (StripMode == 3) { w = (int)(ShapeMenuWidth * _scale); h = (int)(ShapeMenuHeight * _scale); }
         if (StripMode == 1) { w = EmojiPx(346); h = EmojiPx(123 + EmojiRows * EmojiCell); }
         if (StripMode == 4) { w = (int)(220 * _scale); h = (int)(240 * _scale); }
         if (StripMode == 5) { w = (int)(258 * _scale); h = (int)(MaskStripHeight * _scale); }
+        if (StripMode == LineStrip) { w = (int)(324 * _scale); h = (int)(156 * _scale); }
         int x = (int)(8 * _scale);
         var anchor = StripTool;
         foreach (var it in _toolbar.Items)
@@ -958,6 +1002,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         if (!HasStrip) return -1;
         var r = StripRect();
         if (x < r.Left || x >= r.Right || y < r.Top || y >= r.Bottom) return -1;
+        if (StripMode == 3) return HitShapeStrip(r, x, y);
+        if (StripMode == LineStrip) return HitLineStrip(r, x, y);
         if (StripMode == 1) return HitEmoji(r, x, y);
         if (StripMode == 5) return HitMaskStrip(r, x, y);
         int cell = (int)(40 * _scale), pad = (int)(6 * _scale);
@@ -972,14 +1018,13 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             if (ly >= 160 && ly < 188 && lx >= 64 && lx < 202) return lx < 105 ? 20 : lx >= 160 ? 22 : 21;
         }
         int col = (x - r.Left - pad) / cell, row = (y - r.Top - pad) / cell;
-        if (x < r.Left + pad || y < r.Top + pad || col >= (StripMode == 3 ? 3 : StripCount) || row >= (StripMode == 3 ? 3 : 1)) return -1;
-        int visual = row * 3 + col;
-        int i = StripMode == 3 ? ShapeGrid[visual] : col;
-        return i >= 0 && i < StripCount ? i : -1;
+        return x < r.Left + pad || y < r.Top + pad || col >= StripCount || row != 0 ? -1 : col;
     }
 
     void OnStripClick(int i)
     {
+        if (StripMode == 3) { ChooseShapeOption(i); return; }
+        if (StripMode == LineStrip) { ChooseLineOption(i); return; }
         if (StripMode == 5) { ChooseMaskOption(i); return; }
         if (StripMode != 4) _stripOpen = false;
         if (StripMode == 4 && i >= 10)
@@ -1013,14 +1058,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             if (_active is BubbleAnnotation b) { b.SetTailDirection(s_tail, mg); RenderActive(); }
             else if (_selected is BubbleAnnotation sb) { PushUndo(); sb.SetTailDirection(s_tail, mg); RebuildCommitted(); }
         }
-        else
-        {
-            s_shapeStyle = i;
-            if (Editing is RectAnnotation er) { (er.Shape, er.Fill) = ShapeStyles[i]; RenderActive(); }
-            else if (_selected is RectAnnotation sr) { PushUndo(); (sr.Shape, sr.Fill) = ShapeStyles[i]; RebuildCommitted(); }
-        }
         Services.AppSettings.Current.BubbleTail = (int)s_tail;
-        Services.AppSettings.Current.ShapeStyle = s_shapeStyle;
         Services.AppSettings.Save();
         Invalidate();
     }
@@ -1031,6 +1069,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         int cell = (int)(40 * _scale), pad = (int)(6 * _scale);
         g.FillRoundRect(0x33000000, r.Left, r.Top + 2 * _scale, r.Width, r.Height, 10 * _scale);
         g.FillRoundRect(0xF22A2A30, r.Left, r.Top, r.Width, r.Height, 10 * _scale);
+        if (StripMode == 3) { DrawShapeStrip(g, r); return; }
+        if (StripMode == LineStrip) { DrawLineStrip(g, r); return; }
         if (StripMode == 1) { DrawEmoji(g, r); return; }
         if (StripMode == 5) { DrawMaskStrip(g, r); return; }
         int selected = StripSelected;
@@ -1065,20 +1105,13 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         }
         for (int i = 0; i < StripCount; i++)
         {
-            int visual = StripMode == 3 ? Array.IndexOf(ShapeGrid, i) : i;
-            float cx = r.Left + pad + cell * (StripMode == 3 ? visual % 3 : visual) + cell / 2f;
-            float cy = r.Top + pad + cell * (StripMode == 3 ? visual / 3 : 0) + cell / 2f;
+            float cx = r.Left + pad + cell * i + cell / 2f;
+            float cy = r.Top + pad + cell / 2f;
             if (i == selected)
                 g.FillRoundRect(0xFF3D3A5C, cx - cell / 2f + 2, cy - cell / 2f + 2, cell - 4, cell - 4, 8 * _scale);
             if (StripMode == 4)
             {
                 Stickers.Number(g, 1, cx, cy, cell * 0.65f, _color, i > 0, i == 2);
-            }
-            else if (StripMode == 3)
-            {
-                var (shape, fill) = ShapeStyles[i];
-                new RectAnnotation { A = new(cx - cell * 0.27f, cy - cell * 0.23f), B = new(cx + cell * 0.27f, cy + cell * 0.23f),
-                    Shape = shape, Fill = fill, Width = 1.6f * _scale, Color = i == selected ? 0xFFFFFFFF : 0xFFC8C8D0 }.Draw(null!, g);
             }
             else
             {
@@ -1190,8 +1223,14 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
     void Commit(Annotation a)
     {
-        if (!_reEditing) PushUndo(); // 다시 편집이면 시작할 때 이미 저장해 둠
-        _reEditing = false;
+        if (_reEditing)
+        {
+            _reEditing = false;
+            _items.Insert(Math.Clamp(_editIndex, 0, _items.Count), a);
+            RebuildCommitted();
+            return;
+        }
+        PushUndo();
         _items.Add(a);
         if (OutsideMask != null) RebuildCommitted();
         else
@@ -1284,18 +1323,28 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     }
 
     /// <summary>클릭이 주석이나 손잡이에 닿으면 선택/옮기기/크기 조절을 시작하고 true. 빈 곳이면 선택 해제 후 false(→ 새로 그리기).</summary>
-    bool TrySelectAt(int x, int y, PointF p)
+    bool TrySelectAt(int x, int y, PointF p, bool clickOnly = false)
     {
         _objectSelection.Clear();
         if (_selected != null && HitHandle(x, y) is var h and >= 0)
         {
             NormalizeForHandles(_selected);
             _handle = h;
+            if (_selected is ArrowAnnotation line)
+            {
+                _lineBeforeDrag = (ArrowAnnotation)line.Clone();
+                ShowPorts(null, null);
+            }
             BeginDrag(DragMode.Handle, p);
             return true;
         }
 
         var item = HitItem(p);
+        if (_tool == Tool.Objects && _selected != null && _selected == _overlapPick)
+        {
+            using var g = MeasureGfx();
+            if (_selected.HitTest(p, HitTolerance, g)) item = _selected;
+        }
         long now = Environment.TickCount64;
         bool quickSecondClick = now - _lastClickTick <= User32.GetDoubleClickTime()
             && Math.Abs(x - _lastClickPos.X) <= 4 * _scale && Math.Abs(y - _lastClickPos.Y) <= 4 * _scale;
@@ -1319,6 +1368,13 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         bool doubleClick = quickSecondClick && item == _lastClickItem;
         _lastClickItem = item;
 
+        if (doubleClick && item is ArrowAnnotation)
+        {
+            _selected = item;
+            _stripOpen = true;
+            Invalidate();
+            return true;
+        }
         if (doubleClick && item is NumberAnnotation number && number.HitBadge(p, 2 / _zoom))
         {
             _selected = number;
@@ -1333,37 +1389,46 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
         if (_selected != item) ShowStatus("Ctrl+↑ 앞으로 · Ctrl+↓ 뒤로 · Shift와 함께 맨 앞/뒤 · Del 삭제 · 오른쪽 클릭 메뉴");
         _selected = item;
+        if (item is ArrowAnnotation arrow) ShowStatus(arrow.Route == LineRoute.Elbow
+            ? "노란 마름모로 꺾이는 위치 조절 · 양끝을 끌어 연결 · 선을 끌어 분리"
+            : "더블클릭으로 선 모양 변경 · 양끝을 끌어 연결 · 선을 끌어 분리");
         if (item is BubbleAnnotation)
             ShowStatus("꼬리 손잡이: 시작점·끝점·폭 드래그 · 몸통 드래그: 전체 이동 · 더블클릭: 글 수정");
         bool moveBadge = _tool != Tool.Objects && item is NumberAnnotation badge && badge.HitBadge(p, 2 / _zoom);
         if (moveBadge) ShowStatus("번호 드래그: 번호만 이동 · 박스 테두리 드래그: 함께 이동 · 더블클릭: 번호 수정");
-        BeginDrag(moveBadge ? DragMode.BadgeMove : DragMode.Move, p);
+        if (item is RectAnnotation) ShowStatus("R 도형 옵션 · V 이동 · Alt+클릭 겹친 객체 선택 · 우클릭 순서 변경");
+        if (!clickOnly) BeginDrag(moveBadge ? DragMode.BadgeMove : DragMode.Move, p);
         Invalidate();
         return true;
     }
 
     enum ZMove { Front, Forward, Backward, Back }
 
-    /// <summary>선택한 주석의 겹치는 순서를 바꾼다 (목록 뒤쪽일수록 위에 그려짐).</summary>
     void Reorder(ZMove move)
     {
-        if (_selected == null) return;
-        int from = _items.IndexOf(_selected), last = _items.Count - 1;
-        int to = move switch
+        if (!HasObjectSelection) return;
+        var chosen = SelectedObjects().ToHashSet();
+        var next = new List<Annotation>(_items);
+        if (move is ZMove.Front or ZMove.Back)
         {
-            ZMove.Front => last,
-            ZMove.Forward => Math.Min(last, from + 1),
-            ZMove.Backward => Math.Max(0, from - 1),
-            _ => 0,
-        };
-        if (from < 0 || to == from)
+            next = _items.OrderBy(a => chosen.Contains(a) == (move == ZMove.Front)).ToList();
+        }
+        else
         {
-            ShowStatus(to == from && from == last && move is ZMove.Front or ZMove.Forward ? "이미 맨 앞이에요" : "이미 맨 뒤예요");
+            // 이동 방향의 앞쪽부터 한 칸씩 옮겨 선택 안팎의 상대 순서를 유지한다.
+            int step = move == ZMove.Forward ? 1 : -1;
+            for (int i = step == 1 ? next.Count - 2 : 1; i >= 0 && i < next.Count; i -= step)
+                if (chosen.Contains(next[i]) && !chosen.Contains(next[i + step]))
+                    (next[i], next[i + step]) = (next[i + step], next[i]);
+        }
+        if (_items.SequenceEqual(next))
+        {
+            ShowStatus(move is ZMove.Front or ZMove.Forward ? "이미 맨 앞이에요" : "이미 맨 뒤예요");
             return;
         }
         PushUndo();
-        _items.RemoveAt(from);
-        _items.Insert(to, _selected);
+        _items.Clear();
+        _items.AddRange(next);
         RebuildCommitted();
         ShowStatus(move switch
         {
@@ -1382,55 +1447,29 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         CommitText();
         if (_active != null) return;
         if (PanelShown && _panel!.Contains(x, y)) return;
-        if (_tool == Tool.Objects)
-        {
-            var hit = HitItem(ToImage(x, y));
-            if (hit != null && !SelectedObjects().Contains(hit)) SetObjectSelection([hit]);
-            ShowObjectMenu(x, y);
-            return;
-        }
         if (_marquee is { } mq && Geo.Inside(mq, ToImage(x, y)))
         {
             ShowRegionMenu(x, y);
             return;
         }
-        var item = HitItem(ToImage(x, y));
-        if (item == null)
+        _stripOpen = false;
+        var p = ToImage(x, y);
+        var hit = HitItem(p);
+        if (hit == null && _tool != Tool.Objects && !(_selected is RectAnnotation activeShape && activeShape.ContainsInside(p)))
         {
-            if (PanelShown && _panel!.Contains(x, y)) return;
             ShowCanvasMenu(x, y);
             return;
         }
-        _selected = item;
-        Invalidate();
-
-        int index = _items.IndexOf(item), last = _items.Count - 1;
-        uint Enabled(bool on) => Win.MF_STRING | (on ? 0u : 0x1u /* MF_GRAYED */);
-        nint menu = User32.CreatePopupMenu();
-        User32.AppendMenuW(menu, Enabled(index < last), 1, "맨 앞으로\tCtrl+Shift+↑");
-        User32.AppendMenuW(menu, Enabled(index < last), 2, "앞으로\tCtrl+↑");
-        User32.AppendMenuW(menu, Enabled(index > 0), 3, "뒤로\tCtrl+↓");
-        User32.AppendMenuW(menu, Enabled(index > 0), 4, "맨 뒤로\tCtrl+Shift+↓");
-        User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
-        User32.AppendMenuW(menu, Win.MF_STRING, 5, "삭제\tDel");
-        User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
-        User32.AppendMenuW(menu, Win.MF_STRING, 6, "객체 복사\tCtrl+C");
-        User32.AppendMenuW(menu, Win.MF_STRING, 7, "추가한 객체 모두 선택");
-
-        POINT pt = new() { X = x, Y = y };
-        User32.ClientToScreen(Handle, &pt);
-        int cmd = User32.TrackPopupMenu(menu, Win.TPM_RIGHTBUTTON | Win.TPM_RETURNCMD | Win.TPM_NONOTIFY, pt.X, pt.Y, 0, Handle, 0);
-        User32.DestroyMenu(menu);
-        switch (cmd)
+        // Alt+클릭으로 고른 아래쪽 도형도 우클릭할 때 선택을 유지한다.
+        if (hit != null)
         {
-            case 1: Reorder(ZMove.Front); break;
-            case 2: Reorder(ZMove.Forward); break;
-            case 3: Reorder(ZMove.Backward); break;
-            case 4: Reorder(ZMove.Back); break;
-            case 5: DeleteSelected(); break;
-            case 6: CopyObjects(); break;
-            case 7: SelectAllObjects(); break;
+            using var g = MeasureGfx();
+            if (!SelectedObjects().Any(a => a.HitTest(p, HitTolerance, g) ||
+                (a == _overlapPick && a is RectAnnotation shape && shape.ContainsInside(p))))
+                SetObjectSelection([hit]);
         }
+        Invalidate();
+        ShowObjectMenu(x, y);
     }
 
     void BeginDrag(DragMode mode, PointF p)
@@ -1445,6 +1484,12 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     void DragSelected(PointF p)
     {
         if (_selected == null) return;
+        if (MovingLineHandle && _handle >= 2 && _lineBeforeDrag != null)
+        {
+            var alongX = _lineBeforeDrag.MovesAlongX(_handle);
+            if (alongX == true) p.Y = _dragLast.Y;
+            if (alongX == false) p.X = _dragLast.X;
+        }
         if (!_dragChanged)
         {
             if (MathF.Abs(p.X - _dragLast.X) < 0.5f && MathF.Abs(p.Y - _dragLast.Y) < 0.5f) return;
@@ -1458,6 +1503,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         }
         else if (_mode == DragMode.Move)
         {
+            if (_selected is ArrowAnnotation line) line.Detach();
             _selected.Offset(p.X - _dragLast.X, p.Y - _dragLast.Y);
             _dragLast = p;
         }
@@ -1473,7 +1519,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         RebuildCommitted();
     }
 
-    /// <summary>크기 조절 손잡이 (이미지 좌표). 사각형·모자이크 = 네 모서리, 화살표 = 양 끝, 스티커·번호 = 오른쪽 아래.</summary>
+    /// <summary>편집 손잡이 (이미지 좌표). 선은 양 끝과 꺾임 위치, 사각형·모자이크는 네 모서리.</summary>
     PointF[] HandlePoints(Annotation a)
     {
         switch (a)
@@ -1489,7 +1535,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             case MosaicAnnotation m: return Corners(Geo.FromPoints(m.A, m.B));
             case ImageAnnotation im: return Corners(im.Box);
             case SpotlightAnnotation sp: return Corners(sp.Box);
-            case ArrowAnnotation ar: return [ar.From, ar.To];
+            case ArrowAnnotation ar: return ar.Handles();
             case StickerAnnotation st: return [new(st.Center.X + st.Size / 2, st.Center.Y + st.Size / 2)];
             case NumberAnnotation n: return n.HasBox ? Corners(Geo.FromPoints(n.Center, n.End)) : [new(n.Center.X + n.BadgeSize / 2, n.Center.Y + n.BadgeSize / 2)];
             default: return [];
@@ -1528,7 +1574,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         if (a is SpotlightAnnotation s) { var b = s.Box; s.A = new(b.X, b.Y); s.B = new(b.X + b.Width, b.Y + b.Height); }
     }
 
-    static void ApplyHandle(Annotation a, int h, PointF p)
+    void ApplyHandle(Annotation a, int h, PointF p)
     {
         static (PointF A, PointF B) Corner(PointF A, PointF B, int h, PointF p) => h switch
         {
@@ -1553,7 +1599,10 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 (im.A, im.B) = (o, new PointF(o.X + w * sx, o.Y + hh * sy));
                 break;
             }
-            case ArrowAnnotation ar: if (h == 0) ar.From = p; else ar.To = p; break;
+            case ArrowAnnotation ar when h >= 2:
+                ar.Bends = _lineBeforeDrag!.DragBend(h, p.X - _dragLast.X, p.Y - _dragLast.Y);
+                break;
+            case ArrowAnnotation ar: SetEndpoint(ar, h == 0, p); break;
             case StickerAnnotation st: st.Size = MathF.Max(12, 2 * MathF.Max(MathF.Abs(p.X - st.Center.X), MathF.Abs(p.Y - st.Center.Y))); break;
             case NumberAnnotation n:
                 if (n.HasBox) n.ResizeBox(h, p);
@@ -1576,11 +1625,12 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             using var mg = MeasureGfx();
             bubble.AnchorBody(mg);
         }
+        _editIndex = _items.IndexOf(t);
         _items.Remove(t);
         ClearSelection();
-        RebuildCommitted();
         _reEditing = true;
         _active = t;
+        RebuildCommitted();
         _typing = true;
         if (t.FontSize <= 0) t.FontSize = _textSize * _scale;
         Imm32.ImmAssociateContext(Handle, _imeContext);
@@ -1600,6 +1650,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     {
         if (_selected == null) return;
         PushUndo();
+        if (_selected is ArrowAnnotation line) line.Detach();
         _selected.Offset(dx / _zoom, dy / _zoom);
         RebuildCommitted();
     }
@@ -1615,8 +1666,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         switch (_selected)
         {
             case RectAnnotation r:
-                if (color) r.Color = c;
-                else r.Width = width;
+                r.Width = width; // 색상은 OpenShapePalette에서 테두리와 채우기를 구분한다.
                 break;
             case TextAnnotation t:
                 if (color) t.Color = c;
@@ -1669,6 +1719,11 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         {
             var hp = handles[i];
             float sx = _imgX + hp.X * _zoom, sy = _imgY + hp.Y * _zoom;
+            if (_selected is ArrowAnnotation && i >= 2)
+            {
+                DrawBendHandle(g, sx, sy);
+                continue;
+            }
             uint handleColor = _selected is BubbleAnnotation && i == 2 ? 0xFFFFC53D : 0xFFFFFFFF;
             g.FillRoundRect(handleColor, sx - hs / 2, sy - hs / 2, hs, hs, 2 * _scale);
             g.RoundRect(Toolbar.Accent, 1.5f * _scale, sx - hs / 2, sy - hs / 2, hs, hs, 2 * _scale);
@@ -1689,6 +1744,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     void RebuildCommitted()
     {
         _maskPlacementReady = false;
+        Attachment.Refresh(_items, _active as RectAnnotation);
         CopyBaseInto(_committed!);
         Composer.DrawAll(_committed!, _items);
         Invalidate();
@@ -1889,7 +1945,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             }
 
             _toolbar.CurrentTool = _tool;
-            _toolbar.CurrentColor = _color;
+            _toolbar.CurrentColor = ShapeColorsActive ? (ShapeFillOnly ? ShapeFill : ShapeStroke) : _color;
             _toolbar.ShowMaskView = ShowMaskViewControl;
             _toolbar.MaskResultVisible = _showMaskResult;
             _toolbar.MaskThickness = UsesMaskThickness;
@@ -1901,6 +1957,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             DrawMaskPreview(g);
             DrawNumberEdit(g);
             DrawMarquee(g);
+            DrawPorts(g);
             _toolbar.CanUndo = _undo.Count > 0 || Editing != null;
             _toolbar.CanRedo = _redo.Count > 0;
             _toolbar.PanelVisible = PanelShown;

@@ -64,6 +64,7 @@ internal static class ObjectScale
                 break;
             case ArrowAnnotation arrow:
                 arrow.From = Map(arrow.From); arrow.To = Map(arrow.To);
+                arrow.Bends = arrow.Bends?.Scale(factor);
                 break;
             case PenAnnotation pen:
                 for (int i = 0; i < pen.Points.Count; i++) pen.Points[i] = Map(pen.Points[i]);
