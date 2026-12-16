@@ -324,7 +324,7 @@ internal sealed unsafe partial class EditorWindow
             }
             uint available = Win.MF_STRING | (HasObjectSelection ? 0u : 1u);
             User32.AppendMenuW(menu, available, 1, "객체 복사\tCtrl+C");
-            User32.AppendMenuW(menu, Win.MF_STRING, 7, "이미지 넣기…\tCtrl+I");
+            User32.AppendMenuW(menu, Win.MF_STRING, 7, "그림 삽입…\tCtrl+I");
             if (_selected is ImageAnnotation)
             {
                 User32.AppendMenuW(menu, Win.MF_STRING, 8, "이미지를 캔버스에 맞추기");

@@ -4,6 +4,8 @@ namespace LunaCapture.Services;
 
 internal static unsafe class FileDialog
 {
+    const string ImageFilter = "이미지 파일 (*.png;*.jpg;*.jpeg;*.bmp;*.gif)\0*.png;*.jpg;*.jpeg;*.bmp;*.gif\0\0";
+
     /// <summary>"다른 이름으로 저장" 대화상자. 취소하면 null.</summary>
     public static string? SavePng(nint owner, string defaultName) => Show(owner, defaultName, save: true);
 
@@ -14,8 +16,8 @@ internal static unsafe class FileDialog
         // 탐색기 형식에서 한 개는 전체 경로, 여러 개는 폴더와 파일명 목록이다.
         var buffer = new char[32768];
         fixed (char* file = buffer)
-        fixed (char* filter = "이미지 파일 (*.png;*.jpg;*.jpeg;*.bmp;*.gif)\0*.png;*.jpg;*.jpeg;*.bmp;*.gif\0\0")
-        fixed (char* title = "이미지 넣기")
+        fixed (char* filter = ImageFilter)
+        fixed (char* title = "그림 삽입 — 현재 이미지 위에 추가")
         {
             var ofn = new OPENFILENAMEW
             {
@@ -46,10 +48,9 @@ internal static unsafe class FileDialog
         for (int i = 0; i < n; i++) file[i] = defaultName[i];
         file[n] = '\0';
 
-        fixed (char* filter = save ? "PNG 이미지 (*.png)\0*.png\0\0" :
-            "이미지 파일 (*.png;*.jpg;*.jpeg;*.bmp)\0*.png;*.jpg;*.jpeg;*.bmp\0\0")
+        fixed (char* filter = save ? "PNG 이미지 (*.png)\0*.png\0\0" : ImageFilter)
         fixed (char* ext = save ? "png" : null)
-        fixed (char* title = save ? "다른 이름으로 저장" : "편집할 이미지 열기")
+        fixed (char* title = save ? "다른 이름으로 저장" : "파일 열기 — 새 편집 시작 (원본 유지)")
         {
             var ofn = new OPENFILENAMEW
             {

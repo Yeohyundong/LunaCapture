@@ -22,13 +22,32 @@ internal sealed partial class TrayApp
             return;
         }
 
-        if (FileDialog.OpenImage(Handle) is not { } path) return;
-        if (GdiPlus.LoadImage(path) is not { } image)
+        OpenImageFromTray();
+    }
+
+    void OpenImageFromTray()
+    {
+        if (_editor != null)
         {
-            Notify("이미지를 열 수 없어요", "PNG, JPG 또는 BMP 파일을 선택해 주세요.", Win.NIIF_WARNING);
+            _editor.BringToFront();
+            _editor.OpenImageFile();
             return;
         }
-        OpenEditor(MakeDocument(image, [], savedPath: null, historyId: null), "이미지를 열었어요 · 편집 결과는 새 파일로 저장돼요");
+        var doc = PickImageDocument(Handle);
+        if (doc != null && _editor == null) OpenEditor(doc, EditorWindow.FileOpenedStatus);
+    }
+
+    EditorDocument? PickImageDocument(nint owner)
+    {
+        if (FileDialog.OpenImage(owner) is not { } path) return null;
+        try
+        {
+            if (EditableImageFile.Load(path) is { } image)
+                return MakeDocument(image, [], savedPath: null, historyId: null, openedFileName: Path.GetFileName(path));
+        }
+        catch (Exception ex) { Log.Error(ex); }
+        User32.MessageBoxW(owner, "이미지를 열지 못했어요. 파일이 손상되었거나 너무 큰지 확인해 주세요.\nPNG, JPG, BMP, GIF(첫 장)를 지원해요.", "파일 열기", 0x30);
+        return null;
     }
 
     void OpenHistory()
@@ -54,7 +73,7 @@ internal sealed partial class TrayApp
     void EditFromHistory(HistoryEntry e)
     {
         // 같은 기록을 다시 열어도 방금 편집한 내용이 반영되도록 저장 후 읽는다.
-        _editor?.Close();
+        if (_editor != null && !_editor.Close()) return;
         e = HistoryStore.LoadAll().FirstOrDefault(x => x.Id == e.Id) ?? e;
         var doc = OpenEntryAsDocument(e);
         if (doc == null)

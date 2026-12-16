@@ -23,7 +23,7 @@ internal sealed unsafe partial class EditorWindow
         ("오려내기", "오려내서 옮기기 (Ctrl+X) · 빈 자리는 주변 색으로 채워요"),
         ("자르기", "선택 영역만 남기고 나머지는 잘라내기"),
         ("강조", "선택 영역만 밝게, 나머지는 어둡게"),
-        ("이미지 넣기", "선택 영역에 비율을 맞춰 이미지 넣기 (Ctrl+I)"),
+        ("그림 삽입", "선택 영역에 맞춰 그림 삽입 (Ctrl+I)"),
     ];
 
     void RunBarAction(int i)
@@ -154,7 +154,7 @@ internal sealed unsafe partial class EditorWindow
         User32.AppendMenuW(menu, Win.MF_STRING, 4, "자르기 (이 영역만 남기기)");
         User32.AppendMenuW(menu, Win.MF_STRING, 5, "강조 (나머지 어둡게)");
         User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
-        User32.AppendMenuW(menu, Win.MF_STRING, 7, "선택 영역에 이미지 넣기…\tCtrl+I");
+        User32.AppendMenuW(menu, Win.MF_STRING, 7, "선택 영역에 그림 삽입…\tCtrl+I");
         User32.AppendMenuW(menu, Win.MF_STRING, 6, "추가한 객체 모두 선택");
         POINT pt = new() { X = x, Y = y };
         User32.ClientToScreen(Handle, &pt);
@@ -170,7 +170,7 @@ internal sealed unsafe partial class EditorWindow
     {
         nint menu = User32.CreatePopupMenu();
         User32.AppendMenuW(menu, Win.MF_STRING | (ClipboardService.CanPaste ? 0u : 0x1u /* MF_GRAYED */), 1, "붙여넣기\tCtrl+V");
-        User32.AppendMenuW(menu, Win.MF_STRING, 4, "이미지 넣기…\tCtrl+I");
+        User32.AppendMenuW(menu, Win.MF_STRING, 4, "그림 삽입…\tCtrl+I");
         User32.AppendMenuW(menu, Win.MF_STRING, 2, "이미지 전체 영역 선택\tCtrl+A");
         User32.AppendMenuW(menu, Win.MF_STRING, 3, "추가한 객체 모두 선택");
         POINT pt = new() { X = x, Y = y };

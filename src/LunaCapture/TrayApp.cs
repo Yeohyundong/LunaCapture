@@ -16,7 +16,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
 
     const uint CmdRegion = 100, CmdRecord = 103,
         CmdOpenImageFolder = 110, CmdOpenVideoFolder = 111,
-        CmdSettings = 120, CmdHistory = 150, CmdOpenEditor = 151, CmdExit = 199;
+        CmdSettings = 120, CmdHistory = 150, CmdOpenEditor = 151, CmdOpenFile = 152, CmdExit = 199;
 
     static AppSettings Settings => AppSettings.Current;
     static string SaveFolder => Settings.ImageFolderOrDefault;
@@ -158,7 +158,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
         string? path = null, histId = null;
         string fileName = CaptureFileName.Create(appName, DateTime.Now, "png");
         // 이전 편집본을 먼저 저장한다. 이후 새 캡처를 복사해야 클립보드도 최신 캡처를 유지한다.
-        if (Settings.OpenEditor) _editor?.Close();
+        bool startEditor = Settings.OpenEditor && (_editor == null || _editor.Close());
         bool copied = false;
         try
         {
@@ -173,7 +173,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
             Notify("저장 실패", ex.Message, Win.NIIF_WARNING);
         }
 
-        if (Settings.OpenEditor)
+        if (startEditor)
         {
             try
             {
@@ -194,8 +194,8 @@ internal sealed unsafe partial class TrayApp : NativeWindow
         MemoryTrimmer.Trim();
     }
 
-    /// <summary>편집기 문서: 바뀐 게 있으면 같은 파일에 덮어쓰고 클립보드·캡처 기록도 갱신한다.</summary>
-    EditorDocument MakeDocument(PixelImage original, List<Annotation> items, string? savedPath, string? historyId, string? fileName = null)
+    /// <summary>캡처는 기존 경로에, 직접 연 파일은 별도 PNG에 저장한다.</summary>
+    EditorDocument MakeDocument(PixelImage original, List<Annotation> items, string? savedPath, string? historyId, string? fileName = null, string? openedFileName = null)
     {
         string? path = savedPath;
         var savedOriginal = original;
@@ -204,25 +204,33 @@ internal sealed unsafe partial class TrayApp : NativeWindow
             Original = original,
             Items = items,
             HistoryId = historyId,
-            SuggestedFileName = fileName ?? Path.GetFileName(savedPath),
+            OpenedFileName = openedFileName,
+            SuggestedFileName = openedFileName != null ? EditableImageFile.CopyName(openedFileName) :
+                fileName ?? Path.GetFileName(savedPath),
             Save = (edited, newOriginal, finalItems) =>
             {
+                if (openedFileName != null && path == null)
+                {
+                    path = EditableImageFile.SaveCopy(edited, SaveFolder, openedFileName);
+                    _lastSavedPath = path;
+                    // 열어 보기만 한 파일은 저장 폴더와 기록에 남기지 않는다.
+                    historyId = HistoryStore.AddImage(newOriginal, path);
+                    savedOriginal = newOriginal;
+                }
+                else
+                {
+                    path = SaveImage(edited, path ?? Path.Combine(SaveFolder,
+                        fileName ?? CaptureFileName.Create(null, DateTime.Now, "png")));
+                }
+                var changed = ReferenceEquals(newOriginal, savedOriginal) ? null : newOriginal;
+                savedOriginal = newOriginal;
+                if (historyId != null) HistoryStore.UpdateImage(historyId, edited, finalItems, path, changed);
                 try
                 {
                     ClipboardService.SetImage(Handle, edited, preserveObjects: true);
-                    path = SaveImage(edited, path ?? Path.Combine(SaveFolder,
-                        fileName ?? CaptureFileName.Create(null, DateTime.Now, "png")));
-                    // 자르기로 원본이 바뀌었을 때만 원본 파일도 다시 쓴다
-                    var changed = ReferenceEquals(newOriginal, savedOriginal) ? null : newOriginal;
-                    savedOriginal = newOriginal;
-                    if (historyId != null) HistoryStore.UpdateImage(historyId, edited, finalItems, path, changed);
                     _history?.Reload();
                 }
-                catch (Exception ex)
-                {
-                    Log.Error(ex);
-                    Notify("편집본 저장 실패", ex.Message, Win.NIIF_WARNING);
-                }
+                catch (Exception ex) { Log.Error(ex); }
             },
         };
     }
@@ -230,9 +238,9 @@ internal sealed unsafe partial class TrayApp : NativeWindow
     /// <summary>편집 창을 연다. 캡처 기록이 켜져 있으면 오른쪽에 기록 패널이 붙는다.</summary>
     void OpenEditor(EditorDocument doc, string status)
     {
-        _editor?.Close();
+        if (_editor != null && !_editor.Close()) return;
         _editor = new EditorWindow(doc, status, () => { _editor = null; MemoryTrimmer.Trim(); },
-            OpenEntryAsDocument, () => OpenSettings(fromEditor: true));
+            OpenEntryAsDocument, () => OpenSettings(fromEditor: true), PickImageDocument);
     }
 
     /// <summary>기록 항목 → 편집기 문서 (원본 + 그려 둔 주석).</summary>
@@ -272,6 +280,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
         }
         User32.AppendMenuW(menu, Win.MF_STRING, CmdHistory, $"캡처 기록\t{_historyShortcut}");
         User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenEditor, "편집 창 열기");
+        User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenFile, "이미지 파일 열기…");
         User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
         User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenImageFolder, "이미지·GIF 폴더 열기");
         User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenVideoFolder, "동영상 폴더 열기");
@@ -304,6 +313,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
             case CmdOpenVideoFolder: OpenFolder(VideoFolder); break;
             case CmdHistory: OpenHistory(); break;
             case CmdOpenEditor: OpenEditorFromTray(); break;
+            case CmdOpenFile: OpenImageFromTray(); break;
             case CmdExit: Destroy(); break;
         }
     }

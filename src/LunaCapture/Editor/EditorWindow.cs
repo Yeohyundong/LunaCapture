@@ -58,13 +58,15 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     nint _imeContext;
 
     /// <param name="openEntry">캡처 기록 패널에서 항목을 눌렀을 때 그 캡처를 문서로 만들어 준다 (null이면 패널 없음)</param>
-    public EditorWindow(EditorDocument doc, string status, Action onClosed, Func<HistoryEntry, EditorDocument?>? openEntry = null, Action? showSettings = null)
+    public EditorWindow(EditorDocument doc, string status, Action onClosed, Func<HistoryEntry, EditorDocument?>? openEntry = null, Action? showSettings = null,
+        Func<nint, EditorDocument?>? pickDocument = null)
     {
         _doc = doc;
         _base = doc.Original;
         _onClosed = onClosed;
         _showSettings = showSettings;
         _openEntry = openEntry;
+        _pickDocument = pickDocument;
         _items.AddRange(doc.Items);
         RestoreMaskView();
         var image = _base;
@@ -90,7 +92,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         User32.GetMonitorInfoW(User32.MonitorFromPoint(cursor, Win.MONITOR_DEFAULTTONEAREST), &mi);
         var work = mi.rcWork;
 
-        CreateHandle(Win.WS_EX_ACCEPTFILES, Win.WS_OVERLAPPEDWINDOW, work.Left, work.Top, 200, 200, $"LunaCapture 편집 — {image.Width}×{image.Height}");
+        CreateHandle(Win.WS_EX_ACCEPTFILES, Win.WS_OVERLAPPEDWINDOW, work.Left, work.Top, 200, 200, DocumentTitle());
         int dark = 1;
         Dwmapi.DwmSetWindowAttribute(Handle, Dwmapi.DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(int));
 
@@ -133,9 +135,13 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     /// </summary>
     void SwitchTo(EditorDocument doc)
     {
+        if (!FinishNumberEdit(true)) return;
         CommitText();
-        SaveIfChanged();
+        if (!SaveIfChanged()) return;
         _doc = doc;
+        _lastClickItem = null;
+        _lastClickTick = 0;
+        if (doc.OpenedFileName != null) _tool = Tool.Rect;
         _base = doc.Original;
         _shapeKind = ShapeKind.Rect;
         _shapeStroke = _shapeFill = null;
@@ -151,22 +157,39 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         _drawingTail = TailDir.None;
         if (_panel != null) { _panel.CurrentId = doc.HistoryId; _panel.RevealCurrent(); }
         SetBase(_base);
-        ShowStatus("기록에서 열었어요 · 고치면 원래 파일에 다시 저장돼요");
+        ShowStatus(doc.OpenedFileName != null ? FileOpenedStatus : "기록에서 열었어요 · 고치면 원래 파일에 다시 저장돼요");
     }
 
     /// <summary>바꾼 게 있으면 문서의 저장 동작(파일·클립보드·기록 갱신)을 부른다.</summary>
-    void SaveIfChanged()
+    bool SaveIfChanged(bool allowDiscard = false)
     {
+        // 직접 연 파일은 모든 편집을 되돌린 경우에도 별도 사본을 만들지 않는다.
+        if (_undo.Count == 0 && (_redo.Count == 0 || _doc.OpenedFileName != null)) return true;
+        try { _doc.Save(Composite(), _base, Snapshot()); }
+        catch (Exception ex)
+        {
+            Log.Error(ex);
+            string error = "편집본을 저장하지 못했어요. 저장 폴더를 확인해 주세요.\n" + ex.Message;
+            if (allowDiscard)
+                return User32.MessageBoxW(Handle, error + "\n\n저장하지 않고 닫을까요?\n아니요를 누르면 현재 작업을 유지합니다.",
+                    "편집본 저장 실패", 0x134 /* Yes/No, 기본 아니요 */) == 6;
+            User32.MessageBoxW(Handle, error + "\n현재 작업을 유지합니다.", "편집본 저장 실패", 0x30);
+            return false;
+        }
+        _undo.Clear();
+        _redo.Clear();
         try
         {
-            if (_undo.Count == 0 && _redo.Count == 0) return;
-            _doc.Save(Composite(), _base, Snapshot());
-            _undo.Clear();
-            _redo.Clear();
             if (_doc.HistoryId != null) _panel?.RefreshThumb(_doc.HistoryId);
+            else if (_doc.OpenedFileName != null) _panel?.Load();
         }
         catch (Exception ex) { Log.Error(ex); }
+        return true;
     }
+
+    string DocumentTitle() => _doc.OpenedFileName is { } name
+        ? $"LunaCapture 편집 — {name} · {_base.Width}×{_base.Height} · 원본 유지"
+        : $"LunaCapture 편집 — {_base.Width}×{_base.Height}";
 
     void SetWindowTitle(string title)
     {
@@ -308,6 +331,11 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 return 0;
             }
 
+            case Win.WM_MOUSELEAVE:
+                _toolbar.HoverIndex = -1;
+                Invalidate();
+                return 0;
+
             case Win.WM_MOUSEMOVE:
                 OnMouseMove(Win.LoWord(lParam), Win.HiWord(lParam));
                 return 0;
@@ -391,7 +419,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 return 0;
 
             case Win.WM_CLOSE:
-                Close();
+                Close(allowDiscard: true);
                 return 0;
 
             case Win.WM_DESTROY:
@@ -419,6 +447,11 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         int hover = y < _toolbar.Height && !_dragging ? _toolbar.HitTest(x, y) : -1;
         if (hover != _toolbar.HoverIndex)
         {
+            if (hover >= 0 && _toolbar.HoverIndex < 0)
+            {
+                var track = new TRACKMOUSEEVENT { cbSize = (uint)sizeof(TRACKMOUSEEVENT), dwFlags = 2 /* TME_LEAVE */, hwndTrack = Handle };
+                User32.TrackMouseEvent(&track);
+            }
             _toolbar.HoverIndex = hover;
             Invalidate();
         }
@@ -737,6 +770,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         switch (item.Kind)
         {
             case ItemKind.Tool: SetTool((Tool)item.Value); break;
+            case ItemKind.OpenImage: OpenImageFile(); break;
             case ItemKind.InsertImage: PickImages(); break;
             case ItemKind.Color: OpenColorPalette(); break;
             case ItemKind.Thickness:
@@ -756,7 +790,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             case ItemKind.SaveAs: if (_marquee != null) SaveRegion(); else SaveAs(); break;
             case ItemKind.OpenFolder: OpenSaveFolder(); break;
             case ItemKind.Settings: ShowSettings(); break;
-            case ItemKind.Done: Close(); break;
+            case ItemKind.Done: Close(allowDiscard: true); break;
             case ItemKind.History:
                 if (_panel == null) { ShowStatus("이 편집 창에서는 기록을 볼 수 없어요"); break; }
                 Services.AppSettings.Current.EditorHistoryPanel = !Services.AppSettings.Current.EditorHistoryPanel;
@@ -831,6 +865,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 case 'C': CopySelectionOrImage(); break;
                 case 'S': if (_marquee != null) SaveRegion(); else SaveAs(); break;
                 case 'X': if (_marquee != null) CutRegion(); break;
+                case 'O': OpenImageFile(); break;
                 case 'I': if (Editing == null) PickImages(); break;
                 case 'V': if (Editing == null && !ViewBusy) Paste(); break;
                 case 'A':
@@ -905,7 +940,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         switch (vk)
         {
             case Win.VK_ESCAPE:
-            case Win.VK_RETURN: Close(); break;
+            case Win.VK_RETURN: Close(allowDiscard: true); break;
             case 'A': SetTool(Tool.Arrow); break;
             case 'E': SetTool(Tool.Select); break;
             case 'V': SetTool(Tool.Objects); break;
@@ -1278,7 +1313,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             _work = new GdiSurface(image.Width, image.Height);
         }
         RebuildCommitted();
-        SetWindowTitle($"LunaCapture 편집 — {image.Width}×{image.Height}");
+        SetWindowTitle(DocumentTitle());
         OnResize(_clientW, _clientH);
     }
 
@@ -1882,9 +1917,9 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         AppSettings.Save();
     }
 
-    internal void Close()
+    internal bool Close(bool allowDiscard = false)
     {
-        if (_closing) return;
+        if (_closing) return false;
         if (!FinishNumberEdit(true)) FinishNumberEdit(false);
         _closing = true;
         EndOpacity(false);
@@ -1894,9 +1929,10 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         SaveWindowPlacement();
         if (_dragging) OnMouseUp();
         try { CommitText(); } catch (Exception ex) { Log.Error(ex); }
-        SaveIfChanged();
+        if (!SaveIfChanged(allowDiscard)) { _closing = false; return false; }
         Destroy();
         _onClosed();
+        return true;
     }
 
     // ───────────────────────── 그리기 ─────────────────────────
@@ -2002,6 +2038,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             _toolbar.PanelVisible = PanelShown;
             _toolbar.Draw(g, _clientW);
             if (HasStrip) DrawStrip(g);
+            _toolbar.DrawFileTip(g, _clientW);
         }
 
         var pr = ps.rcPaint;

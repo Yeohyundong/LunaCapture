@@ -43,7 +43,19 @@ internal static class ImageInsertionSelfTest
         var images = EditorWindow.ReadImages(files);
         Check(images.Count == 1 && images[0].Bgra.SequenceEqual(sample.Bgra), "투명 PNG와 누락 파일");
         Check(GdiPlus.LoadImage(path, 1) == null, "픽셀 수 제한");
+        var before = File.ReadAllBytes(path);
+        var opened = EditableImageFile.Load(path)!;
+        Check(opened.Width == 2 && opened.Height == 1 && opened.Bgra.AsSpan(4).SequenceEqual(new byte[] { 255, 255, 255, 255 })
+            && opened.Bgra[2] == 255 && images[0].Bgra[7] == 0, "파일 열기와 그림 삽입 투명도 구분");
+        string first = EditableImageFile.SaveCopy(opened, directory, name);
+        string second = EditableImageFile.SaveCopy(tall, directory, name);
+        Check(first != second && first.EndsWith("_편집본.png") && second.EndsWith("_편집본 (2).png") &&
+            GdiPlus.LoadImage(first)?.Width == opened.Width && GdiPlus.LoadImage(second)?.Width == tall.Width &&
+            before.SequenceEqual(File.ReadAllBytes(path)), "원본과 기존 편집본 보존");
+        File.Delete(first);
+        File.Delete(second);
         File.Delete(path);
+        Check(EditableImageFile.Load(path) == null, "없는 파일 열기");
         var scaled = ImagePlacement.Fit(images[0], new(0, 0, 6, 3), true);
         var white = new PixelImage(6, 3);
         Array.Fill(white.Bgra, (byte)255);

@@ -190,7 +190,7 @@ internal static unsafe class Program
             log.AppendLine("툴바 100~200% 배율 · 창 너비별 모든 버튼 클릭 영역 통과");
             log.AppendLine("이모지 300개 · 기본 스티커 · 최근 목록 · 라이선스 통과");
             LunaCapture.Editor.ImageInsertionSelfTest.Run(bubbleTestDirectory);
-            log.AppendLine("이미지 삽입 · 투명 PNG · 여러 그림 배치 · 영역 맞춤 · 객체 복원 통과");
+            log.AppendLine("파일 열기 · 원본 및 편집본 보존 · 이미지 삽입 · 투명 PNG · 여러 그림 배치 · 영역 맞춤 · 객체 복원 통과");
             LunaCapture.Editor.BubbleSelfTest.Run(bubbleTestDirectory);
             log.AppendLine("도형 꼬리 18종 · 말풍선 클릭 위치 · 꼬리 시작/끝/폭 독립 조절 · 이전 기록 호환 통과");
             var orig = new LunaCapture.Graphics.PixelImage(640, 400);

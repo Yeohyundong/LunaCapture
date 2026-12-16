@@ -6,8 +6,24 @@ namespace LunaCapture.Editor;
 
 internal sealed unsafe partial class EditorWindow
 {
+    internal const string FileOpenedStatus = "새 편집을 시작했어요 · 변경하면 편집본을 따로 저장해요";
+    readonly Func<nint, EditorDocument?>? _pickDocument;
     bool _pickingImages;
     RECT CanvasRect => new(0, 0, _base.Width, _base.Height);
+
+    internal void OpenImageFile()
+    {
+        if (_pickingImages || _closing || ViewBusy || _options != null) return;
+        if (_pickDocument == null) { ShowStatus("미리보기에서는 파일을 열 수 없어요"); return; }
+        var previous = _doc;
+        EditorDocument? next;
+        _pickingImages = true;
+        _toolbar.HoverIndex = -1;
+        Invalidate();
+        try { next = _pickDocument(Handle); }
+        finally { _pickingImages = false; }
+        if (next != null && !_closing && _doc == previous) SwitchTo(next);
+    }
 
     void PickImages()
     {
@@ -15,6 +31,8 @@ internal sealed unsafe partial class EditorWindow
         var document = _doc;
         string[] files;
         _pickingImages = true;
+        _toolbar.HoverIndex = -1;
+        Invalidate();
         try { files = FileDialog.PickImages(Handle); }
         finally { _pickingImages = false; }
         if (files.Length > 0 && !_closing && document == _doc) InsertFiles(files);
@@ -60,7 +78,7 @@ internal sealed unsafe partial class EditorWindow
         {
             string text = images.Count == 0 ? "이미지를 불러오지 못했어요." :
                 $"이미지 {images.Count}개를 넣었고 {paths.Length - images.Count}개는 건너뛰었어요.";
-            User32.MessageBoxW(Handle, text + "\nPNG, JPG, BMP, GIF 파일인지, 손상되거나 너무 큰 파일인지 확인해 주세요.", "이미지 넣기", 0x30);
+            User32.MessageBoxW(Handle, text + "\nPNG, JPG, BMP, GIF 파일인지, 손상되거나 너무 큰 파일인지 확인해 주세요.", "그림 삽입", 0x30);
         }
     }
 
