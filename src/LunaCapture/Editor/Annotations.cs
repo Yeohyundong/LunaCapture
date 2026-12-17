@@ -665,21 +665,24 @@ internal sealed unsafe class MosaicAnnotation : Annotation
             for (int bx = x0; bx < x1; bx += bs)
             {
                 int bw = Math.Min(bs, x1 - bx);
-                long r = 0, gg = 0, b = 0;
+                long r = 0, gg = 0, b = 0, weight = 0;
                 for (int y = by; y < by + bh; y++)
                 {
                     byte* row = target.Bits + y * target.Stride + bx * 4;
                     for (int x = 0; x < bw; x++)
                     {
-                        b += row[x * 4]; gg += row[x * 4 + 1]; r += row[x * 4 + 2];
+                        int a = target.PreserveAlpha ? row[x * 4 + 3] : 1;
+                        weight += a;
+                        b += row[x * 4] * a; gg += row[x * 4 + 1] * a; r += row[x * 4 + 2] * a;
                     }
                 }
-                int n = bw * bh;
-                uint avg = 0xFF000000u | (uint)(r / n) << 16 | (uint)(gg / n) << 8 | (uint)(b / n);
+                if (weight == 0) continue;
+                uint avg = (uint)(r / weight) << 16 | (uint)(gg / weight) << 8 | (uint)(b / weight);
                 for (int y = by; y < by + bh; y++)
                 {
                     uint* row = (uint*)(target.Bits + y * target.Stride) + bx;
-                    for (int x = 0; x < bw; x++) row[x] = avg;
+                    for (int x = 0; x < bw; x++)
+                        row[x] = (target.PreserveAlpha ? row[x] & 0xFF000000 : 0xFF000000) | avg;
                 }
             }
         }
@@ -748,7 +751,7 @@ internal sealed unsafe class ImageAnnotation : Annotation
                     }
                     uint a = c >> 24;
                     if (a == 255) row[x] = c;
-                    else if (a > 0) row[x] = Blend(row[x], c, a);
+                    else if (a > 0) row[x] = Blend(row[x], c, a, t.PreserveAlpha);
                 }
             }
         }
@@ -776,17 +779,24 @@ internal sealed unsafe class ImageAnnotation : Annotation
         return result;
     }
 
-    static uint Blend(uint dst, uint src, uint a)
+    static uint Blend(uint dst, uint src, uint a, bool preserveAlpha)
     {
-        uint inv = 255 - a, result = 0xFF000000;
+        // 직선 알파 source-over. 투명한 배경의 숨은 색은 혼합하지 않는다.
+        uint da = preserveAlpha ? dst >> 24 : 255;
+        if (da == 0) return src;
+        uint foreground = a * 255, background = da * (255 - a), total = foreground + background;
+        uint result = ((total + 127) / 255) << 24;
         for (int s = 0; s < 24; s += 8)
-            result |= ((((src >> s) & 0xFF) * a + ((dst >> s) & 0xFF) * inv) / 255) << s;
+        {
+            uint value = ((src >> s) & 255) * foreground + ((dst >> s) & 255) * background;
+            result |= ((value + (preserveAlpha ? total / 2 : 0)) / total) << s;
+        }
         return result;
     }
 }
 
-/// <summary>오려낸 자리를 메우는 칸 (주변 색으로 칠함). 클릭해서 잡히지 않는다.</summary>
-internal sealed class PatchAnnotation : Annotation
+/// <summary>오려낸 자리를 메우는 칸 (Color가 0이면 투명하게 지움). 클릭해서 잡히지 않는다.</summary>
+internal sealed unsafe class PatchAnnotation : Annotation
 {
     public PointF A, B;
 
@@ -798,7 +808,13 @@ internal sealed class PatchAnnotation : Annotation
     public override void Draw(GdiSurface target, Gfx g)
     {
         var r = Geo.FromPoints(A, B);
-        g.FillRect(Color, r.X, r.Y, r.Width, r.Height);
+        if (Color != 0) { g.FillRect(Color, r.X, r.Y, r.Width, r.Height); return; }
+
+        // 투명한 색을 덧칠하면 원본이 남는다. 오려낸 영역은 알파까지 지운다.
+        Gdi32.GdiFlush();
+        var box = MosaicAnnotation.PixelBounds(target, r);
+        for (int y = box.Top; y < box.Bottom; y++)
+            new Span<byte>(target.Bits + y * target.Stride + box.Left * 4, box.Width * 4).Clear();
     }
 }
 
@@ -840,7 +856,7 @@ internal sealed unsafe class SpotlightAnnotation : Annotation
                     inside = x >= hx0[i] && x < hx1[i] && y >= hy0[i] && y < hy1[i];
                 if (inside) continue;
                 uint c = row[x];
-                row[x] = 0xFF000000 | ((((c >> 16) & 0xFF) * 102 >> 8) << 16) | ((((c >> 8) & 0xFF) * 102 >> 8) << 8) | ((c & 0xFF) * 102 >> 8);
+                row[x] = (t.PreserveAlpha ? c & 0xFF000000 : 0xFF000000) | ((((c >> 16) & 0xFF) * 102 >> 8) << 16) | ((((c >> 8) & 0xFF) * 102 >> 8) << 8) | ((c & 0xFF) * 102 >> 8);
             }
         }
     }

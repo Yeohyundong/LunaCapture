@@ -12,6 +12,8 @@ internal sealed unsafe class GdiSurface : IDisposable
     public nint Dc { get; private set; }
     public byte* Bits { get; private set; }
     public int Stride => Width * 4;
+    // 일반 GDI DC의 네 번째 바이트는 예약 값이다. 투명 문서의 작업면에서만 알파로 사용한다.
+    public bool PreserveAlpha { get; set; }
 
     nint _bitmap, _oldBitmap;
 
@@ -50,7 +52,7 @@ internal sealed unsafe class GdiSurface : IDisposable
         return s;
     }
 
-    /// <summary>지정 영역을 잘라 불투명 BGRA 이미지로 복사한다.</summary>
+    /// <summary>화면 캡처는 불투명하게, 투명 문서의 선택 영역은 알파까지 복사한다.</summary>
     public PixelImage Crop(RECT r)
     {
         var img = new PixelImage(r.Width, r.Height);
@@ -60,7 +62,8 @@ internal sealed unsafe class GdiSurface : IDisposable
             {
                 uint* s = (uint*)(Bits + (r.Top + y) * Stride + r.Left * 4);
                 uint* d = (uint*)(dst + y * img.Stride);
-                for (int x = 0; x < r.Width; x++) d[x] = s[x] | 0xFF000000u;
+                if (PreserveAlpha) Buffer.MemoryCopy(s, d, img.Stride, img.Stride);
+                else for (int x = 0; x < r.Width; x++) d[x] = s[x] | 0xFF000000u;
             }
         }
         return img;

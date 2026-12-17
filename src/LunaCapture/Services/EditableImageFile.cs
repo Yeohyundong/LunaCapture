@@ -6,23 +6,7 @@ namespace LunaCapture.Services;
 /// <summary>파일을 캔버스로 열 때만 사용한다. 삽입하는 그림은 투명도를 그대로 유지한다.</summary>
 internal static class EditableImageFile
 {
-    public static PixelImage? Load(string path)
-    {
-        var image = GdiPlus.LoadImage(path, Editor.ObjectTransfer.MaxImagePixels);
-        if (image == null) return null;
-
-        // 편집 캔버스와 결과 PNG는 불투명하다. 투명한 부분의 숨은 RGB가 드러나지 않게 합성한다.
-        var pixels = image.Bgra;
-        for (int i = 0; i < pixels.Length; i += 4)
-        {
-            int alpha = pixels[i + 3];
-            if (alpha == 255) continue;
-            for (int j = i; j < i + 3; j++)
-                pixels[j] = (byte)((pixels[j] * alpha + 255 * (255 - alpha) + 127) / 255);
-            pixels[i + 3] = 255;
-        }
-        return image;
-    }
+    public static PixelImage? Load(string path) => GdiPlus.LoadImage(path, Editor.ObjectTransfer.MaxImagePixels);
 
     public static string CopyName(string sourceName)
     {

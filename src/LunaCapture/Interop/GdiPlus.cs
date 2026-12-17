@@ -83,6 +83,8 @@ internal static unsafe partial class GdiPlus
     [LibraryImport(Dll)] public static partial int GdipFillPolygon(nint g, nint brush, PointF* points, int count, int fillMode);
 
     [LibraryImport(Dll)] public static partial int GdipCreateBitmapFromScan0(int w, int h, int stride, int format, byte* scan0, nint* bitmap);
+    [LibraryImport(Dll)] public static partial int GdipDrawImageRectI(nint graphics, nint image, int x, int y, int width, int height);
+    [LibraryImport(Dll)] public static partial int GdipSetInterpolationMode(nint graphics, int mode);
     [LibraryImport(Dll)] public static partial int GdipGetImageGraphicsContext(nint image, nint* graphics);
     [LibraryImport(Dll)] public static partial int GdipDisposeImage(nint image);
     [LibraryImport(Dll)] public static partial int GdipCreateLineBrush(PointF* p1, PointF* p2, uint c1, uint c2, int wrap, nint* brush);
@@ -244,7 +246,7 @@ internal sealed unsafe class Gfx : IDisposable
     const int PixelOffsetNone = 3, PixelOffsetHalf = 4;
     const int TextAntiAliasGridFit = 3, TextAntiAlias = 4;
 
-    nint _g;
+    nint _g, _ownedBitmap;
 
     /// <param name="forImage">
     /// true = 캡처 이미지에 직접 굽는 그림(주석). ClearType의 색 번짐이 이미지에 남지 않게 흑백 안티앨리어싱을 쓴다.
@@ -258,11 +260,46 @@ internal sealed unsafe class Gfx : IDisposable
         Setup(forImage ? TextAntiAliasGridFit : TextAntiAlias);
     }
 
+    // HDC에 그리면 알파가 손실된다. 투명 문서는 서피스의 메모리를 ARGB 비트맵으로 공유한다.
+    public static Gfx ForSurface(Graphics.GdiSurface surface)
+    {
+        if (!surface.PreserveAlpha) return new Gfx(surface.Dc, forImage: true);
+        nint bitmap = WrapPixels(surface);
+        try
+        {
+            var graphics = FromImage(bitmap);
+            graphics._ownedBitmap = bitmap;
+            return graphics;
+        }
+        catch { GdiPlus.GdipDisposeImage(bitmap); throw; }
+    }
+
+    static nint WrapPixels(Graphics.GdiSurface surface)
+    {
+        nint bitmap;
+        if (GdiPlus.GdipCreateBitmapFromScan0(surface.Width, surface.Height, surface.Stride,
+            0x26200A /* 32bppARGB */, surface.Bits, &bitmap) != 0)
+            throw new InvalidOperationException("투명 이미지 비트맵을 만들 수 없습니다.");
+        return bitmap;
+    }
+
+    public void DrawSurface(Graphics.GdiSurface source, int x, int y, int width, int height)
+    {
+        nint bitmap = WrapPixels(source);
+        try
+        {
+            GdiPlus.GdipSetInterpolationMode(_g, width >= source.Width ? 5 /* NearestNeighbor */ : 7 /* HighQualityBicubic */);
+            GdiPlus.GdipDrawImageRectI(_g, bitmap, x, y, width, height);
+        }
+        finally { GdiPlus.GdipDisposeImage(bitmap); }
+    }
+
     /// <summary>GDI+ 비트맵(알파 채널 유지)에 그리는 Graphics.</summary>
     public static Gfx FromImage(nint bitmap)
     {
         nint g;
-        GdiPlus.GdipGetImageGraphicsContext(bitmap, &g);
+        if (GdiPlus.GdipGetImageGraphicsContext(bitmap, &g) != 0)
+            throw new InvalidOperationException("이미지에 그릴 수 없습니다.");
         return new Gfx(g, TextAntiAliasGridFit);
     }
 
@@ -513,6 +550,7 @@ internal sealed unsafe class Gfx : IDisposable
     public void Dispose()
     {
         if (_g != 0) { GdiPlus.GdipDeleteGraphics(_g); _g = 0; }
+        if (_ownedBitmap != 0) { GdiPlus.GdipDisposeImage(_ownedBitmap); _ownedBitmap = 0; }
     }
 }
 

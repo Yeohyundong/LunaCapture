@@ -20,7 +20,7 @@ internal sealed unsafe partial class EditorWindow
     [
         ("복사", "선택 영역만 클립보드에 복사 (Ctrl+C)"),
         ("저장", "선택 영역만 파일로 저장 (Ctrl+S)"),
-        ("오려내기", "오려내서 옮기기 (Ctrl+X) · 빈 자리는 주변 색으로 채워요"),
+        ("오려내기", "오려내서 옮기기 (Ctrl+X) · 투명 이미지에서는 빈 자리가 투명해져요"),
         ("자르기", "선택 영역만 남기고 나머지는 잘라내기"),
         ("강조", "선택 영역만 밝게, 나머지는 어둡게"),
         ("그림 삽입", "선택 영역에 맞춰 그림 삽입 (Ctrl+I)"),
@@ -214,14 +214,14 @@ internal sealed unsafe partial class EditorWindow
     }
 
     /// <summary>
-    /// 오려내기: 영역을 그림 조각으로 떼어 내고, 빈 자리는 주변에서 가장 많은 색으로 메운다.
+    /// 오려내기: 영역을 그림 조각으로 떼어 내고, 투명 문서는 빈 자리를 지우고, 불투명 문서는 주변색으로 메운다.
     /// 조각은 바로 선택된 상태라 끌어서 옮기면 된다. (메운 칸 + 조각 = 주석 두 개 → 되돌리기 한 번에 원래대로)
     /// </summary>
     void CutRegion()
     {
         if (RegionRect() is not { } r) return;
         var piece = RegionImage(r);
-        uint fill = SurroundingColor(r);
+        uint fill = _committed!.PreserveAlpha ? 0 : SurroundingColor(r);
         PushUndo();
         PointF a = new(r.Left, r.Top), b = new(r.Right, r.Bottom);
         _items.Add(new PatchAnnotation { Color = fill, A = a, B = b });

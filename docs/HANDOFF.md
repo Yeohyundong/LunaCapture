@@ -1,7 +1,7 @@
 # LunaCapture 인수인계
 
-- 문서 갱신일: 2026-12-16 (한국 시간)
-- 코드 기준 버전: **1.2.32** (`src/LunaCapture/LunaCapture.csproj`)
+- 문서 갱신일: 2026-12-17 (한국 시간)
+- 코드 기준 버전: **1.2.33** (`src/LunaCapture/LunaCapture.csproj`)
 - 1.2.15 공개 릴리스는 1.2.10 이후의 변경 사항을 모은다. 1.2.11~1.2.14의 작업 이력은 아래에 유지하고, 사용자용 CHANGELOG는 1.2.15 한 항목으로 통합했다.
 - 저장소: <https://github.com/Yeohyundong/LunaCapture> / 기본 브랜치 `main`
 - 시작할 때 Git 상태·현재 버전·요청 범위를 다시 확인한다. 아래 배포 결과는 이전 작업에서 확인한 사실이며 실시간 원격 조회 결과가 아니다.
@@ -32,6 +32,7 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 | 도형 툴바·불투명도 미리보기·순서 버튼 | `Editor/Toolbar.Shapes.cs`, `Editor/EditorWindow.ShapeControls.cs` |
 | 도형 모양·색상·전체 크기 | `Editor/EditorWindow.Shapes.cs`, `Editor/Annotations.cs`, `Editor/ColorPaletteSections.cs` |
 | 파일 열기·편집본 저장 | `TrayApp.History.cs`, `TrayApp.cs`, `Editor/EditorDocument.cs`, `Editor/EditorWindow.Images.cs`, `Services/EditableImageFile.cs` |
+| 투명 이미지·PNG 저장 | `Graphics/PixelImage.cs`, `Graphics/GdiSurface.cs`, `Graphics/PngEncoder.cs`, `Interop/GdiPlus.cs`, `Editor/Composer.cs`, `Editor/TransparencySelfTest.cs` |
 | 이미지 추가·배치·파일 드롭 | `Editor/EditorWindow.Images.cs`, `Editor/ImagePlacement.cs`, `Editor/ImageInsertionSelfTest.cs`, `Services/FileDialog.cs`, `Services/ClipboardService.cs` |
 | 이미지 영역 선택·자르기 | `Editor/EditorWindow.Region.cs` |
 | 객체 선택·이동·전송·크기 조절 | `Editor/EditorWindow.Objects.cs`, `Editor/ObjectTransfer.cs`, `Editor/ObjectScale.cs` |
@@ -54,6 +55,7 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 - PrtSc 캡처, 캡처 화면 Tab 녹화 모드, Shift+PrtSc 기록 창. 편집 도구 모음에 저장 폴더 열기가 있다.
 - 선(A)은 직선·L자형·곡선과 양끝 장식을 고른다. 도형의 상하좌우 접점에서 끌어 연결한다. 선 더블클릭으로 옵션 변경, 양끝 손잡이로 재연결, 몸통 이동으로 분리한다. L자형 선의 노란 마름모를 끌면 양 끝은 고정되고 꺾이는 위치만 바뀐다.
 - 편집 창의 파일 열기(Ctrl+O)나 트레이의 이미지 파일 열기로 새 문서를 연다. 기존 작업은 저장 후 같은 창에서 전환한다.
+- 투명 PNG를 열면 체크무늬로 미리 보며 자동 저장·선택 저장·기록 복원에 알파가 유지된다. 투명 이미지의 오려내기는 빈 자리를 투명하게 지운다.
 - 상단 그림 삽입(Ctrl+I), 탐색기 파일 드롭, Ctrl+V로 현재 이미지 위에 그림을 추가한다. E로 영역을 먼저 지정하면 그 안에 비율을 유지해 맞춘다.
 - 도형(R)은 기본 사각형·둥근 사각형·타원과 테두리·채우기별 색상 및 불투명도를 제공한다. R 메뉴에서 꼬리를 추가하고 B로 켜고 끈다. 텍스트·도형 안 글자·말풍선·번호의 폰트 크기를 조절한다.
 - 마우스 휠이나 상단 − / +로 편집 화면 배율을 바꾼다. 휠 버튼으로 화면 이동, 배율 숫자나 Ctrl+0으로 창에 맞춘다. M에서 모자이크·블러·딤드와 안쪽·바깥쪽을 고른다.
@@ -66,11 +68,19 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 
 ## 최근 변경 사항
 
+### 1.2.33 — 투명 PNG 편집 및 저장
+
+- 파일은 직선 알파 BGRA로 읽는다. 투명 픽셀이 있으면 `GdiSurface.PreserveAlpha`를 켜고 `Gfx.ForSurface`에서 ARGB 비트맵으로 그린다. 캡처 DC의 예약 바이트는 불투명으로 처리한다. `Composer.DrawPreview`는 편집 뒷면 버퍼와 기록 썸네일에만 체크무늬를 그린다.
+- 그림 삽입은 배경 알파까지 반영해 합성한다. 모자이크·블러는 알파로 색을 가중하고 딤드와 함께 기존 알파를 유지한다. 투명한 오려내기 자리는 기존 PatchAnnotation의 Color 0으로 기록한다. 기존 불투명 패치는 주변색을 유지한다.
+- `PngEncoder.Write`는 투명 픽셀이 있으면 RGBA, 없으면 RGB로 저장한다. 편집본·다른 이름으로 저장·선택 영역·기록 원본에 공통 적용된다. 이미 흰색으로 합성된 구버전 편집본의 투명도는 복구할 수 없어 원본 PNG를 다시 열어야 한다.
+- 로컬 1.2.33 Native AOT에서 history·update·feedback·gif·recording 검사 통과. 투명도 256단계, 반투명 그림과 도형의 겹침, 글자·가림 효과·오려내기, PNG 저장·기록 복원과 기존 주석 30개 재합성(차이 0바이트)을 확인했다. 숨긴 편집 창에서 체크무늬 분리, 확대·축소, 자르기와 실행 취소·다시 실행, 같은 크기의 불투명 문서로 전환을 검사했다. 파일 선택 결과는 모의 입력했다.
+- `tools/test-update.ps1 -Version 1.2.33`에서 구버전 호환과 격리된 취소·복구·교체를 확인했다. 루트·dist·빌드·배포 폴더·ZIP의 앱 해시와 ZIP 내 7개 파일이 배포 폴더와 일치했다.
+
 ### 1.2.32 — 이미지 파일로 새 편집 시작
 
 - 편집 창의 파일 열기(Ctrl+O)는 기록 앞에, 그림 삽입(Ctrl+I)은 스티커 옆에 둔다. 좁은 창은 삽입으로 줄인다. 마우스 안내와 파일 선택 창 제목도 구분한다. 트레이의 이미지 파일 열기는 편집 창이나 캡처 기록 유무와 관계없이 파일을 고른다.
 - 파일 한 장을 읽은 뒤에만 현재 문서의 수정 내용을 저장한다. 선택 취소·읽기 실패·기존 문서 저장 실패 시 문서 전환을 중단한다. 성공 시 창 위치·크기는 유지하고 주석·선택·실행 취소·수동 배율을 초기화한다. 제목에 파일명·크기·원본 유지를 표시한다.
-- PNG·JPEG·BMP·GIF 첫 장을 원본 크기로 연다. 디코딩한 BGRA 기준 128 MiB까지이며 편집 바탕은 불투명하므로 투명 픽셀을 흰색 위에 합성한다. 그림 삽입은 알파를 그대로 쓴다.
+- PNG·JPEG·BMP·GIF 첫 장을 원본 크기로 연다. 디코딩한 BGRA 기준 128 MiB까지이며 1.2.32에서는 투명 픽셀을 흰색 위에 합성했다. 1.2.33부터 파일 열기도 투명도를 유지한다. 그림 삽입은 알파를 그대로 쓴다.
 - 직접 연 파일의 최초 자동 저장은 이미지 저장 폴더에 `파일명_편집본.png`를 새로 만들고 동명이면 (2)부터 번호를 붙인다. 원본 경로는 자동 저장에 사용하지 않는다. 기록이 켜져 있으면 이때부터 편집본과 주석을 보관한다. 열기만 하거나 전부 되돌리면 자동 저장하지 않는다. Ctrl+S는 기존 다른 이름으로 저장이다.
 - 로컬 1.2.32 Native AOT에서 history·update·feedback·gif·recording 통과. 파일 열기·삽입의 투명도 차이, 원본·동명 편집본 보존, 100~200% 화면 배율에서 툴바 배치와 클릭 판정을 검사했다. 격리된 편집 창에서 파일 선택 결과를 모의 입력해 선택 취소, 같은 창에서 새 문서로 전환, 삽입 후 실행 취소, 수정한 문서 저장 콜백을 확인했다. Windows 파일 선택 창과 트레이 메뉴의 실제 마우스 조작은 미검증이다.
 - `tools/test-update.ps1 -Version 1.2.32`에서 구버전 호환과 격리된 취소·복구·교체를 확인했다. 루트·dist·빌드·배포 폴더·ZIP의 앱 해시와 ZIP 내 7개 파일이 배포 폴더와 일치했다.

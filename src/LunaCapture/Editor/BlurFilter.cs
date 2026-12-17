@@ -16,6 +16,15 @@ internal static unsafe class BlurFilter
             fixed (byte* intermediate = scratch)
             {
                 byte* pixels = target.Bits + area.Top * target.Stride + area.Left * 4;
+                if (target.PreserveAlpha)
+                {
+                    // 가중 평균에는 이웃의 알파를 사용하고 결과는 원래 픽셀의 불투명도를 유지한다.
+                    for (int y = 0; y < area.Height; y++)
+                        FilterAlpha(pixels + y * target.Stride, intermediate + y * stride, area.Width, radius, 4, 4, true);
+                    for (int x = 0; x < stride; x += 4)
+                        FilterAlpha(intermediate + x, pixels + x, area.Height, radius, stride, target.Stride, false);
+                    return;
+                }
                 for (int y = 0; y < area.Height; y++)
                     FilterLine(pixels + y * target.Stride, intermediate + y * stride, area.Width, radius, 4, 4);
                 for (int x = 0; x < stride; x += 4)
@@ -23,6 +32,27 @@ internal static unsafe class BlurFilter
             }
         }
         finally { ArrayPool<byte>.Shared.Return(scratch); }
+    }
+
+    static void FilterAlpha(byte* source, byte* dest, int length, int radius, int sourceStep, int destStep, bool intermediate)
+    {
+        int b = 0, g = 0, r = 0, a = 0;
+        void Add(int index, int sign)
+        {
+            byte* p = source + Math.Clamp(index, 0, length - 1) * sourceStep;
+            int weight = p[3] * sign;
+            b += p[0] * weight; g += p[1] * weight; r += p[2] * weight; a += weight;
+        }
+        for (int i = -radius; i <= radius; i++) Add(i, 1);
+        for (int i = 0; i < length; i++, dest += destStep)
+        {
+            dest[0] = a == 0 ? (byte)0 : (byte)(b / a);
+            dest[1] = a == 0 ? (byte)0 : (byte)(g / a);
+            dest[2] = a == 0 ? (byte)0 : (byte)(r / a);
+            if (intermediate) dest[3] = (byte)((a + radius) / (radius * 2 + 1));
+            Add(i - radius, -1);
+            Add(i + radius + 1, 1);
+        }
     }
 
     static void FilterLine(byte* source, byte* dest, int length, int radius, int sourceStep, int destStep)

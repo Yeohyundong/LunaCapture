@@ -11,7 +11,7 @@ internal static unsafe class Composer
     public static void Draw(GdiSurface target, Annotation a)
     {
         // 주석마다 Graphics를 새로 만들어야 모자이크(픽셀 직접 수정) 전에 앞의 그리기가 반영된다.
-        using var g = new Gfx(target.Dc, forImage: true);
+        using var g = Gfx.ForSurface(target);
         a.Draw(target, g);
     }
 
@@ -21,6 +21,8 @@ internal static unsafe class Composer
     /// </summary>
     public static void DrawAll(GdiSurface target, IReadOnlyList<Annotation> items, bool applyOutsideMask = true)
     {
+        // 자른 원본이 불투명해져도 투명하게 오려낸 자리가 주석으로 남을 수 있다.
+        if (items.Any(a => a is PatchAnnotation { Color: 0 })) target.PreserveAlpha = true;
         bool dimmed = false;
         foreach (var a in items)
         {
@@ -69,14 +71,14 @@ internal static unsafe class Composer
 
         if (!effect.Highlight) return;
         foreach (var hole in holes) MaskGlow.DrawOutside(target, hole);
-        using var g = new Gfx(target.Dc, forImage: true);
+        using var g = Gfx.ForSurface(target);
         foreach (var hole in holes)
             if (hole.Box.Width > 0 && hole.Box.Height > 0) hole.DrawHighlight(g);
     }
 
     public static PixelImage Compose(PixelImage original, IReadOnlyList<Annotation> items)
     {
-        using var surf = new GdiSurface(original.Width, original.Height);
+        using var surf = new GdiSurface(original.Width, original.Height) { PreserveAlpha = original.HasTransparency() };
         fixed (byte* src = original.Bgra)
             Buffer.MemoryCopy(src, surf.Bits, (long)surf.Stride * surf.Height, original.Bgra.Length);
         DrawAll(surf, items);
@@ -93,6 +95,29 @@ internal static unsafe class Composer
         return img;
     }
 
+    // 격자는 화면과 기록 썸네일에만 그린다. 원본과 편집 서피스에는 섞지 않는다.
+    public static void DrawPreview(GdiSurface source, GdiSurface display, int x, int y, int width, int height, int tile)
+    {
+        Gdi32.GdiFlush();
+        int left = Math.Max(0, x), right = Math.Min(display.Width, x + width);
+        int top = Math.Max(0, y), bottom = Math.Min(display.Height, y + height);
+        if (right <= left || bottom <= top) return;
+        for (int py = top; py < bottom; py++)
+        {
+            uint* row = (uint*)(display.Bits + py * display.Stride);
+            int band = (py - y) / tile;
+            for (int px = left; px < right;)
+            {
+                int column = (px - x) / tile;
+                int end = Math.Min(right, x + (column + 1) * tile);
+                new Span<uint>(row + px, end - px).Fill(((band + column) & 1) == 0 ? 0xFFE6E6EBu : 0xFFC3C3CCu);
+                px = end;
+            }
+        }
+        using var g = new Gfx(display.Dc);
+        g.DrawSurface(source, x, y, width, height);
+    }
+
     /// <summary>긴 변이 maxSide 이하가 되게 줄인 미리보기 (부드럽게 축소).</summary>
     public static PixelImage Thumbnail(PixelImage image, int maxSide)
     {
@@ -102,6 +127,11 @@ internal static unsafe class Composer
         fixed (byte* p = image.Bgra)
             Buffer.MemoryCopy(p, src.Bits, image.Bgra.Length, image.Bgra.Length);
         using var dst = new GdiSurface(w, h);
+        if (image.HasTransparency())
+        {
+            DrawPreview(src, dst, 0, 0, w, h, 6);
+            return dst.Crop(new RECT(0, 0, w, h));
+        }
         Gdi32.SetStretchBltMode(dst.Dc, Win.HALFTONE);
         Gdi32.SetBrushOrgEx(dst.Dc, 0, 0, null);
         Gdi32.StretchBlt(dst.Dc, 0, 0, w, h, src.Dc, 0, 0, image.Width, image.Height, Win.SRCCOPY);

@@ -16,6 +16,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     const nuint StatusTimer = 1;
 
     PixelImage _base;
+    bool _hasTransparency;
     EditorDocument _doc;
     readonly Func<HistoryEntry, EditorDocument?>? _openEntry; // 기록 패널에서 다른 캡처를 열 때
     HistoryPanel? _panel;
@@ -63,6 +64,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     {
         _doc = doc;
         _base = doc.Original;
+        _hasTransparency = _base.HasTransparency();
         _onClosed = onClosed;
         _showSettings = showSettings;
         _openEntry = openEntry;
@@ -1305,6 +1307,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         StopPan();
         _manualZoom = false;
         _base = image;
+        _hasTransparency = image.HasTransparency();
         if (_committed!.Width != image.Width || _committed.Height != image.Height)
         {
             _committed.Dispose();
@@ -1808,6 +1811,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
     void CopyBaseInto(GdiSurface s)
     {
+        s.PreserveAlpha = _hasTransparency;
         fixed (byte* src = _base.Bgra)
             Buffer.MemoryCopy(src, s.Bits, (long)s.Stride * s.Height, _base.Bgra.Length);
     }
@@ -1819,6 +1823,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         {
             _maskPlacementReady = false;
             Gdi32.GdiFlush();
+            _work.PreserveAlpha = _committed.PreserveAlpha;
             Buffer.MemoryCopy(_committed.Bits, _work.Bits, (long)_work.Stride * _work.Height, (long)_work.Stride * _work.Height);
             DrawOnto(_work, _active);
         }
@@ -1990,7 +1995,9 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         var src = opacityShape != null ? _work : _maskStrengthPreview != null ? MaskStrengthSurface() :
             MaskPlacementView ? MaskPlacementSurface() : _active != null && !PreviewMask ? _work : _committed;
         Gdi32.GdiFlush();
-        if (_dispW == src.Width && _dispH == src.Height)
+        if (src.PreserveAlpha)
+            Composer.DrawPreview(src, _back, _imgX, _imgY, _dispW, _dispH, Math.Max(1, (int)MathF.Round(10 * _scale)));
+        else if (_dispW == src.Width && _dispH == src.Height)
         {
             Gdi32.BitBlt(dc, _imgX, _imgY, _dispW, _dispH, src.Dc, 0, 0, Win.SRCCOPY);
         }

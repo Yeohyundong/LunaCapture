@@ -4,7 +4,7 @@ using System.IO.Compression;
 namespace LunaCapture.Graphics;
 
 /// <summary>
-/// 의존성 없는 PNG 인코더. 스크린샷은 항상 불투명이므로 RGB 24bit로 저장해 용량을 줄인다.
+/// 의존성 없는 PNG 인코더. 투명 픽셀이 있으면 RGBA, 불투명한 캡처는 RGB로 저장한다.
 /// 행마다 5가지 필터 중 가장 압축이 잘 될 것을 고른다(표준 휴리스틱).
 /// </summary>
 internal static class PngEncoder
@@ -17,23 +17,24 @@ internal static class PngEncoder
         Write(img, fs);
     }
 
-    /// <param name="keepAlpha">true면 RGBA(투명도 포함, 아이콘용), 아니면 RGB</param>
-    public static void Write(PixelImage img, Stream output, bool keepAlpha = false)
+    /// <param name="keepAlpha">아이콘처럼 RGBA가 필수면 true. 기본값은 픽셀에 따라 자동 선택.</param>
+    public static void Write(PixelImage img, Stream output, bool? keepAlpha = null)
     {
+        bool rgba = keepAlpha ?? img.HasTransparency();
         output.Write([0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A]);
 
         Span<byte> ihdr = stackalloc byte[13];
         BinaryPrimitives.WriteInt32BigEndian(ihdr, img.Width);
         BinaryPrimitives.WriteInt32BigEndian(ihdr[4..], img.Height);
         ihdr[8] = 8;  // bit depth
-        ihdr[9] = (byte)(keepAlpha ? 6 : 2);  // color type: RGBA / RGB
+        ihdr[9] = (byte)(rgba ? 6 : 2);  // color type: RGBA / RGB
         ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
         WriteChunk(output, "IHDR"u8, ihdr);
 
         using (var idat = new MemoryStream())
         {
             using (var z = new ZLibStream(idat, CompressionLevel.Optimal, leaveOpen: true))
-                WriteFilteredRows(img, z, keepAlpha ? 4 : 3);
+                WriteFilteredRows(img, z, rgba ? 4 : 3);
             WriteChunk(output, "IDAT"u8, idat.GetBuffer().AsSpan(0, (int)idat.Length));
         }
 

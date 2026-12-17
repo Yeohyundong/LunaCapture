@@ -247,6 +247,8 @@ internal static unsafe class Program
             log.AppendLine("객체 복사 · 개별 편집 · 겹침 순서 · 반복 붙여넣기 · 상대 위치·크기 유지 통과");
 
             LunaCapture.Services.AppSettings.Current.HistoryMax = 3;
+            LunaCapture.Editor.TransparencySelfTest.Run(bubbleTestDirectory);
+            log.AppendLine("투명 PNG · 알파 256단계 · 반투명 도형과 그림 겹침 · 마스크 · 오려내기 · 저장 및 기록 복원 통과");
             string deletionFile = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[1]))!, "delete-test-saved.png");
             LunaCapture.Graphics.PngEncoder.Save(orig, deletionFile);
             byte[] savedFileBytes = File.ReadAllBytes(deletionFile);

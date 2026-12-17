@@ -49,6 +49,18 @@ internal static unsafe class MaskGlow
                 if (falloff <= 0) continue;
                 float light = peak * falloff * falloff;
                 byte* pixel = row + x * 4;
+                if (target.PreserveAlpha && pixel[3] != 255)
+                {
+                    // 투명 배경에서는 빛의 색과 알파를 분리해 저장한다.
+                    float alpha = pixel[3] / 255f;
+                    float output = alpha + light * (1 - alpha);
+                    if (output <= 0) continue;
+                    pixel[0] = ScreenAlpha(pixel[0], b, light, alpha, output);
+                    pixel[1] = ScreenAlpha(pixel[1], g, light, alpha, output);
+                    pixel[2] = ScreenAlpha(pixel[2], r, light, alpha, output);
+                    pixel[3] = (byte)MathF.Round(255 * output);
+                    continue;
+                }
                 pixel[0] = Screen(pixel[0], b, light);
                 pixel[1] = Screen(pixel[1], g, light);
                 pixel[2] = Screen(pixel[2], r, light);
@@ -56,6 +68,9 @@ internal static unsafe class MaskGlow
             }
         }
     }
+
+    static byte ScreenAlpha(byte background, int color, float light, float alpha, float output) =>
+        (byte)MathF.Round((background * alpha + (1 - background * alpha / 255f) * color * light) / output);
 
     static byte Screen(byte background, int color, float light) =>
         (byte)(background + MathF.Round((255 - background) * color / 255f * light));
