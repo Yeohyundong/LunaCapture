@@ -31,7 +31,7 @@ internal sealed partial class HistoryJson : JsonSerializerContext;
 internal static class HistoryStore
 {
     public const int ThumbSide = 240;
-    public static readonly int[] MaxOptions = [0, 50, 100, 200]; // 0 = 기록 끔
+    public static readonly int[] MaxOptions = [50, 100, 200];
 
     public static string Dir =>
         Environment.GetEnvironmentVariable("LUNA_HISTORY_DIR") is { Length: > 0 } test // 개발용 시험: 임시 폴더
@@ -43,10 +43,17 @@ internal static class HistoryStore
     static string Orig(string id) => Path.Combine(Dir, id + ".orig.png");
     public static string Thumb(string id) => Path.Combine(Dir, id + ".thumb.png");
 
-    static string NewId() => DateTime.Now.ToString("yyyyMMdd_HHmmss_fff");
+    static string NewId()
+    {
+        // 같은 순간에 이전 편집본과 새 캡처를 함께 기록해도 덮어쓰지 않는다.
+        string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss_fff");
+        string id = stamp;
+        for (int i = 1; File.Exists(Json(id)); i++) id = $"{stamp}_{i:D3}";
+        return id;
+    }
 
     /// <summary>사진 캡처 직후: 원본·미리보기 저장. 기록이 꺼져 있으면 null.</summary>
-    public static string? AddImage(PixelImage original, string? savedPath)
+    public static string? AddImage(PixelImage original, string? savedPath, PixelImage? composite = null, List<Annotation>? items = null)
     {
         if (Max <= 0) return null;
         try
@@ -54,8 +61,12 @@ internal static class HistoryStore
             Directory.CreateDirectory(Dir);
             string id = NewId();
             PngEncoder.Save(original, Orig(id));
-            PngEncoder.Save(Composer.Thumbnail(original, ThumbSide), Thumb(id));
-            Write(new HistoryEntry { Id = id, Kind = "image", FilePath = savedPath, Width = original.Width, Height = original.Height, Created = DateTime.Now });
+            PngEncoder.Save(Composer.Thumbnail(composite ?? original, ThumbSide), Thumb(id));
+            Write(new HistoryEntry
+            {
+                Id = id, Kind = "image", FilePath = savedPath, Width = original.Width, Height = original.Height,
+                Created = DateTime.Now, Items = items?.Select(AnnotationJson.ToDto).ToList() ?? []
+            });
             TrimToMax();
             return id;
         }
@@ -63,12 +74,13 @@ internal static class HistoryStore
     }
 
     /// <summary>편집이 끝나면: 주석 목록과 미리보기(편집본)를 갱신. 자르기로 원본이 바뀌었으면 newOriginal도 저장.</summary>
-    public static void UpdateImage(string id, PixelImage composite, IEnumerable<Annotation> items, string? savedPath, PixelImage? newOriginal = null)
+    public static bool UpdateImage(string id, PixelImage composite, IEnumerable<Annotation> items, string? savedPath, PixelImage? newOriginal = null)
     {
         try
         {
+            if (Max <= 0) return false;
             var e = Read(id);
-            if (e == null) return;
+            if (e == null) return false;
             if (newOriginal != null)
             {
                 PngEncoder.Save(newOriginal, Orig(id));
@@ -76,11 +88,13 @@ internal static class HistoryStore
                 e.Height = newOriginal.Height;
             }
             e.Items = items.Select(AnnotationJson.ToDto).ToList();
-            if (savedPath != null) e.FilePath = savedPath;
+            // 기록만 갱신했다면 예전 PNG와 연결을 끊어 복사할 때 최신 주석을 합성한다.
+            e.FilePath = savedPath;
             PngEncoder.Save(Composer.Thumbnail(composite, ThumbSide), Thumb(id));
             Write(e);
+            return true;
         }
-        catch (Exception ex) { Log.Error(ex); }
+        catch (Exception ex) { Log.Error(ex); return false; }
     }
 
     /// <summary>GIF·동영상: 파일 위치와 미리보기만 기록 (영상 자체는 복사하지 않음).</summary>
@@ -127,10 +141,9 @@ internal static class HistoryStore
     /// <summary>최대 개수를 넘는 오래된 기록을 지운다. (설정에서 개수를 줄였을 때도 호출)</summary>
     public static void TrimToMax()
     {
-        if (!Directory.Exists(Dir)) return;
+        if (Max <= 0 || !Directory.Exists(Dir)) return;
         var ids = Directory.GetFiles(Dir, "*.json").Select(Path.GetFileNameWithoutExtension).OrderByDescending(x => x, StringComparer.Ordinal).ToList();
-        int keep = Math.Max(0, Max);
-        foreach (var id in ids.Skip(keep)) Delete(id!);
+        foreach (var id in ids.Skip(Max)) Delete(id!);
     }
 
     static HistoryEntry? Read(string id)

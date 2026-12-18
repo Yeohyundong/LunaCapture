@@ -42,14 +42,15 @@ internal sealed unsafe partial class TrayApp
             case SettingAction.Notes: ShowUpdateNotes(); break;
             case SettingAction.Feedback: OpenFeedback(); break;
             case SettingAction.HistoryChanged:
-                HistoryStore.TrimToMax();
-                _history?.Reload();
+                if (Settings.KeepHistory) _history?.Reload();
+                else _history?.Destroy();
                 _editor?.ReloadHistory();
                 break;
             case SettingAction.Uninstall:
                 if (Installer.IsRunningInstalled && User32.MessageBoxW(_editor?.Handle ?? Handle,
                     "LunaCapture를 제거할까요?\n\n찍어 둔 캡처 파일과 설정은 지워지지 않아요.", "LunaCapture 제거", 0x4 | 0x20) == 6)
                 {
+                    if (_editor != null && !_editor.Close(allowDiscard: true)) return;
                     Installer.Uninstall();
                     Destroy();
                 }

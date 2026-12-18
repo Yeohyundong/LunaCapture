@@ -14,6 +14,7 @@ internal sealed partial class TrayApp
     {
         if (_editor != null) { _editor.BringToFront(); return; }
 
+        if (!Settings.KeepHistory) { OpenImageFromTray(); return; }
         foreach (var entry in HistoryStore.LoadAll().Where(e => e.Kind == "image"))
         {
             var doc = OpenEntryAsDocument(entry);
@@ -43,7 +44,10 @@ internal sealed partial class TrayApp
         try
         {
             if (EditableImageFile.Load(path) is { } image)
-                return MakeDocument(image, [], savedPath: null, historyId: null, openedFileName: Path.GetFileName(path));
+            {
+                string name = Path.GetFileName(path);
+                return MakeDocument(image, [], new PhotoOutput(openedFileName: name), openedFileName: name);
+            }
         }
         catch (Exception ex) { Log.Error(ex); }
         User32.MessageBoxW(owner, "이미지를 열지 못했어요. 파일이 손상되었거나 너무 큰지 확인해 주세요.\nPNG, JPG, BMP, GIF(첫 장)를 지원해요.", "파일 열기", 0x30);
@@ -55,7 +59,7 @@ internal sealed partial class TrayApp
         if (_history != null) { _history.BringToFront(); return; }
         if (Settings.HistoryMax <= 0)
         {
-            Notify("캡처 기록이 꺼져 있어요", "트레이 메뉴 › 설정 › 캡처 기록 보관 에서 켤 수 있어요.", Win.NIIF_INFO);
+            Notify("캡처 기록이 꺼져 있어요", "트레이 메뉴 › 설정 › 저장·기록 › 캡처 기록 보관에서 켤 수 있어요.", Win.NIIF_INFO);
             return;
         }
         try
@@ -81,7 +85,7 @@ internal sealed partial class TrayApp
             Notify("원본을 찾을 수 없어요", "기록 파일이 지워졌어요.", Win.NIIF_WARNING);
             return;
         }
-        OpenEditor(doc, "기록에서 열었어요 · 고치면 원래 파일에 다시 저장돼요");
+        OpenEditor(doc, EditorWindow.HistoryOpenedStatus);
     }
 
     /// <summary>복사: 사진은 이미지로(편집 포함), GIF·동영상은 파일로.</summary>

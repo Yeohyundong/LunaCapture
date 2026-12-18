@@ -1,7 +1,7 @@
 # LunaCapture 인수인계
 
-- 문서 갱신일: 2026-12-17 (한국 시간)
-- 코드 기준 버전: **1.2.33** (`src/LunaCapture/LunaCapture.csproj`)
+- 문서 갱신일: 2026-12-18 (한국 시간)
+- 코드 기준 버전: **1.3.0** (`src/LunaCapture/LunaCapture.csproj`)
 - 1.2.15 공개 릴리스는 1.2.10 이후의 변경 사항을 모은다. 1.2.11~1.2.14의 작업 이력은 아래에 유지하고, 사용자용 CHANGELOG는 1.2.15 한 항목으로 통합했다.
 - 저장소: <https://github.com/Yeohyundong/LunaCapture> / 기본 브랜치 `main`
 - 시작할 때 Git 상태·현재 버전·요청 범위를 다시 확인한다. 아래 배포 결과는 이전 작업에서 확인한 사실이며 실시간 원격 조회 결과가 아니다.
@@ -42,7 +42,7 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 | 기록 | `Services/HistoryStore.cs`, `Editor/HistoryPanel.cs`, `Editor/HistoryWindow.cs`, `Editor/HistoryDeleteButton.cs` |
 | 도형 꼬리·편집 화면 배율 | `Editor/ShapeTail.cs`, `Editor/EditorWindow.Shapes.cs`, `Editor/EditorWindow.Zoom.cs` |
 | 모자이크·블러·딤드·네온 강조선 | `Editor/EditorWindow.Masks.cs`, `Editor/Annotations.cs`, `Editor/BlurFilter.cs`, `Editor/MaskGlow.cs`, `Editor/Composer.cs` |
-| 설정 | `Services/AppSettings.cs`, `Editor/SettingsWindow.cs`, `TrayApp.Settings.cs`, `Editor/EditorWindow.Settings.cs` |
+| 설정 | `Services/AppSettings.cs`, `Services/PhotoOutput.cs`, `Editor/SettingsWindow.cs`, `TrayApp.Settings.cs`, `Editor/EditorWindow.Settings.cs` |
 | GIF·동영상 | `TrayApp.Recording.cs`, `Recording/`, `Gif/`, `Editor/GifTrimWindow.cs` |
 | 클립보드 | `Services/ClipboardService.cs` |
 | 설치·업데이트 | `Services/Installer.cs`, `Services/UpdateService.cs`, `Services/UpdateInstaller.cs`, `Services/ReleaseChannel.cs`, `TrayApp.Updates.cs`, `Editor/UpdateFailureWindow.cs`, `src/LunaCapture.Maintenance/` |
@@ -54,7 +54,7 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 
 - PrtSc 캡처, 캡처 화면 Tab 녹화 모드, Shift+PrtSc 기록 창. 편집 도구 모음에 저장 폴더 열기가 있다.
 - 선(A)은 직선·L자형·곡선과 양끝 장식을 고른다. 도형의 상하좌우 접점에서 끌어 연결한다. 선 더블클릭으로 옵션 변경, 양끝 손잡이로 재연결, 몸통 이동으로 분리한다. L자형 선의 노란 마름모를 끌면 양 끝은 고정되고 꺾이는 위치만 바뀐다.
-- 편집 창의 파일 열기(Ctrl+O)나 트레이의 이미지 파일 열기로 새 문서를 연다. 기존 작업은 저장 후 같은 창에서 전환한다.
+- 편집 창의 파일 열기(Ctrl+O)나 트레이의 이미지 파일 열기로 새 문서를 연다. 기존 작업은 저장·기록 설정을 적용한 뒤 같은 창에서 전환한다.
 - 투명 PNG를 열면 체크무늬로 미리 보며 자동 저장·선택 저장·기록 복원에 알파가 유지된다. 투명 이미지의 오려내기는 빈 자리를 투명하게 지운다.
 - 상단 그림 삽입(Ctrl+I), 탐색기 파일 드롭, Ctrl+V로 현재 이미지 위에 그림을 추가한다. E로 영역을 먼저 지정하면 그 안에 비율을 유지해 맞춘다.
 - 도형(R)은 기본 사각형·둥근 사각형·타원과 테두리·채우기별 색상 및 불투명도를 제공한다. R 메뉴에서 꼬리를 추가하고 B로 켜고 끈다. 텍스트·도형 안 글자·말풍선·번호의 폰트 크기를 조절한다.
@@ -67,6 +67,15 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 - 파일명은 앱 이름 우선 / 날짜·시간 우선 / Luna 고정 3가지다. 타임스탬프는 `yyyyMMdd_HHmmss_fff`, 전체 화면·앱 판별 실패는 Luna 대체. 금지 문자 치환과 앱 이름 길이 제한을 적용한다.
 
 ## 최근 변경 사항
+
+### 1.3.0 — 저장 및 기록 관리
+
+- 설정 → 저장·기록의 세 스위치와 보관 개수, 폴더·파일명 탭을 분리했다. 사진 자동 저장·자동 복사는 기존 설정 파일에서 기본 켜짐이다. 기록은 기존 HistoryMax를 유지한다. 0은 보관 중단이며 PausedHistoryMax에 이전 개수를 기억한다. 끄더라도 기존 기록은 삭제하지 않는다. 명시적으로 개수를 줄이는 경우에만 확인 후 정리한다.
+- `Services/PhotoOutput.cs`가 캡처 직후와 수정한 문서의 완료·닫기·전환 시 현재 설정으로 PNG, 복사, 기록을 각각 처리한다. 직접 연 파일은 변경이 있을 때만 처리하며 자동 저장 시 별도 사본을 만든다. 기록만 바뀐 경우 예전 PNG 경로를 분리해 기록에서 최신 편집본을 복사할 수 있다. 녹화 파일 저장·복사는 기존대로 유지하고 보관 여부는 사진과 공유한다.
+- 자동 출력이 전부 꺼졌거나 모두 실패하면 직접 저장·복사할 수 있게 편집 창을 연다. 수동 모드에서 내보내지 않은 작업을 닫거나 전환할 때는 버리기 확인을 거친다. 명시적 저장·복사는 설정의 영향을 받지 않는다. ‘이번만 보호’는 보류했다.
+- `Services/PhotoOutputSelfTest.cs`는 history 검사에서 임시 폴더와 복사 대역으로 8가지 조합, 기록 복원, 구버전 설정, 복사 실패를 점검한다.
+- 로컬 Native AOT 1.3.0에서 history·update·feedback·gif·recording 통과. 격리한 설정 창에서 100·125·150·200% 배율의 클릭 영역과 스위치·개수 복원, 숨긴 편집 창에서 수동 저장·복사와 닫기·전환 취소를 확인했다. 파일 선택·복사·확인 응답은 모의 입력했다. 시작 프로그램 조회 권한이 없는 경우에도 다른 설정을 사용할 수 있다.
+- `tools/test-update.ps1 -Version 1.3.0`에서 1.2.2·1.2.21 호환과 격리된 취소·복구·교체 통과. ZIP의 7개 파일과 배포 폴더, 루트·dist·빌드·배포 실행 파일 해시 일치 확인. 공개 배포는 별도다.
 
 ### 1.2.33 — 투명 PNG 편집 및 저장
 
@@ -144,7 +153,7 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 ### 1.2.25 — 편집 툴바와 설정 창
 
 - 편집 창과 트레이의 설정 진입점은 `TrayApp.Settings.cs`에서 하나의 `Editor/SettingsWindow.cs`로 연결한다. 트레이 최상위 메뉴는 Windows 메뉴를 유지한다. 파일 이름은 기존 `CaptureNameStyle`과 `CaptureFileName.Create`를 사용한다. 보관 수 축소 시 확인 후에만 저장·정리하며 열려 있는 기록 목록과 편집기 패널을 갱신한다.
-- 캡처·녹화 / 저장·기록 / 시스템 탭과 공통 업데이트·피드백 버튼이 있다. 좌우로 탭을 바꾸고 Tab·Shift+Tab, Enter·Space, Esc를 지원한다. 설정 창이 열려 있는 동안 기존 업데이트 대기 조건을 유지한다. 단축키·업데이트·피드백으로 이동할 때 설정 창을 먼저 닫는다.
+- 1.3부터 캡처·녹화 / 저장·기록 / 폴더·파일명 / 시스템 탭과 공통 업데이트·피드백 버튼이 있다. 좌우로 탭을 바꾸고 Tab·Shift+Tab, Enter·Space, Esc를 지원한다. 설정 창이 열려 있는 동안 기존 업데이트 대기 조건을 유지한다. 단축키·업데이트·피드백으로 이동할 때 설정 창을 먼저 닫는다.
 - `Editor/Toolbar.cs`의 오른쪽 버튼은 16px Medium이다. 너비에 따라 아이콘을 생략하거나 두 줄로 배치한다. `Interop/GdiPlus.cs`에서 UI의 글자 표시만 바꾸며 이미지 합성은 기존 방식이다. `Fonts/LunaSans-Medium.ttf`는 Pretendard v1.3.9 Medium을 기존 방식으로 축소했다. `tools/make_ui_font.py`의 선택 인자에 Medium TTF를 전달하면 다시 만든다.
 - 로컬 렌더링 검사에서 100~200% 배율의 툴바 버튼, 설정 탭과 키보드 이동, 임시 설정 저장·복원을 확인했다. 설치 제거, Windows 시작 등록, 실제 사용자 기록 축소와 다중 모니터 간 이동은 실행하지 않았다.
 - 로컬 Native AOT 1.2.25에서 GIF·기록·업데이트·피드백·녹화 검사와 1.2.2·1.2.21 ZIP 호환, 교체·취소·복구 검사를 통과했다. 툴바 버튼 범위 검사는 `--history-selftest`에 포함된다. 개발용 `--preview-editor`에서는 트레이 연결이 없어 설정을 열 수 없다.

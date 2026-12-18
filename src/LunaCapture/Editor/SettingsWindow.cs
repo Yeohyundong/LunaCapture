@@ -12,9 +12,9 @@ internal sealed class SettingsWindow : ValuePanel
     const int Margin = 24, ContentWidth = PanelWidth - 2 * Margin;
     const int ListTop = 120, RowHeight = 68, TextLeft = 40, IconTextLeft = 76;
     const uint Surface = 0xFF2A2B35, Subtle = 0xFF393A47, Lilac = 0xFFC3B8FF;
-    static readonly string[] Tabs = ["캡처·녹화", "저장·기록", "시스템"];
+    static readonly string[] Tabs = ["캡처·녹화", "저장·기록", "폴더·파일명", "시스템"];
     static readonly string[] Names = ["앱 이름 먼저", "날짜·시간 먼저", "Luna 고정"];
-    static readonly string[] Limits = HistoryStore.MaxOptions.Select(n => n == 0 ? "끄기" : $"{n}개").ToArray();
+    static readonly string[] Limits = HistoryStore.MaxOptions.Select(n => $"{n}개").ToArray();
     static AppSettings Settings => AppSettings.Current;
     readonly Action<SettingAction> _action;
     readonly Func<string> _updateText;
@@ -22,6 +22,7 @@ internal sealed class SettingsWindow : ValuePanel
     string _update;
     int _page, _focus = -1;
     bool _startup;
+    readonly bool _startupUnavailable;
 
     public SettingsWindow(nint owner, POINT center, Func<string> updateText, Action<SettingAction> action, Action closed)
         : base(owner, PanelWidth, PanelHeight, closed, center, fit: true)
@@ -29,7 +30,12 @@ internal sealed class SettingsWindow : ValuePanel
         _action = action;
         _updateText = updateText;
         _update = updateText();
-        _startup = StartupRegistration.IsEnabled;
+        try { _startup = StartupRegistration.IsEnabled; }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            // 시작 프로그램 조회가 제한된 환경에서도 캡처 설정은 사용할 수 있다.
+            _startupUnavailable = true;
+        }
         User32.SetTimer(Handle, 1, 750, 0);
         Show();
     }
@@ -152,8 +158,9 @@ internal sealed class SettingsWindow : ValuePanel
 
         if (_page == 0)
         {
-            Row(0, "editor", "캡처 후 편집 창 열기", "이미지에 바로 글자나 도형을 추가해요.",
-                () => Save(Settings.OpenEditor, v => Settings.OpenEditor = v, !Settings.OpenEditor), Settings.OpenEditor, IconKind.Camera);
+            Row(0, "editor", "캡처 후 편집 창 열기", Settings.ManualOnly
+                ? "저장·복사·기록이 모두 꺼져 있어 항상 열려요." : "이미지에 바로 글자나 도형을 추가해요.",
+                ToggleEditor, Settings.ShouldOpenEditor, IconKind.Camera);
             Row(1, "trim", "GIF 녹화 후 자르기 창 열기", "남길 구간과 화면 영역을 선택해요.",
                 () => Save(Settings.OpenGifTrim, v => Settings.OpenGifTrim = v, !Settings.OpenGifTrim), Settings.OpenGifTrim, IconKind.Crop);
             Row(2, "cursor", "녹화할 때 커서 표시", "GIF와 동영상에 마우스 포인터를 함께 담아요.",
@@ -162,21 +169,45 @@ internal sealed class SettingsWindow : ValuePanel
         }
         else if (_page == 1)
         {
+            Row(0, "saveImage", "이미지 자동 저장", Settings.AutoSaveImage
+                ? "캡처와 편집 결과를 저장 폴더에 PNG로 저장해요." : "저장 폴더에 이미지를 남기려면 Ctrl+S를 누르세요.",
+                () => Save(Settings.AutoSaveImage, v => Settings.AutoSaveImage = v, !Settings.AutoSaveImage), Settings.AutoSaveImage);
+            Row(1, "copyImage", "클립보드 자동 복사", Settings.AutoCopyImage
+                ? "캡처 직후와 편집 완료 시 이미지를 복사해요." : "이미지는 Ctrl+C로 직접 복사할 수 있어요.",
+                () => Save(Settings.AutoCopyImage, v => Settings.AutoCopyImage = v, !Settings.AutoCopyImage), Settings.AutoCopyImage);
+            Row(2, "history", "캡처 기록 보관", Settings.KeepHistory
+                ? "이미지 원본과 편집 정보, 녹화 목록을 PC에 보관해요." : "기존 기록은 유지돼요. 다시 켜면 볼 수 있어요.",
+                ToggleHistory, Settings.KeepHistory);
+            int y = ListTop + 3 * RowHeight;
+            if (Settings.KeepHistory)
+            {
+                Label("기록 보관 개수", body, TextMain, TextLeft, y + RowHeight / 2);
+                Choices(g, "limit", y + 16, Limits, Array.IndexOf(HistoryStore.MaxOptions, Settings.HistoryMax), detail, ChangeLimit);
+            }
+            else Label(Settings.ManualOnly ? "편집 창이 항상 열려요. Ctrl+S로 저장하거나 Ctrl+C로 복사하세요."
+                : "기록 보관을 켜면 보관 개수를 선택할 수 있어요.", detail, TextSub, TextLeft, y + RowHeight / 2);
+        }
+        else if (_page == 2)
+        {
             Row(0, "image", "이미지·GIF 저장 폴더", Settings.ImageFolderOrDefault, () => Folder(false), icon: IconKind.Folder);
             Row(1, "video", "동영상 저장 폴더", Settings.VideoFolderOrDefault, () => Folder(true), icon: IconKind.Folder);
-            int nameRow = ListTop + 2 * RowHeight, limitRow = nameRow + RowHeight;
-            Label("저장 파일 이름", body, TextMain, TextLeft, nameRow + 23);
+            int y = ListTop + 2 * RowHeight;
+            Label("저장 파일 이름", body, TextMain, TextLeft, y + RowHeight / 2);
             var style = Settings.FileNameStyle;
-            Label(CaptureFileName.Create("Chrome", _example, "png", style), caption, TextSub, TextLeft, nameRow + 49);
-            Choices(g, "name", nameRow + 5, Names, (int)style, detail, i => Save(style, v => Settings.FileNameStyle = v, (CaptureNameStyle)i));
-            Label("캡처 기록 보관", body, TextMain, TextLeft, limitRow + RowHeight / 2);
-            Choices(g, "limit", limitRow + 16, Limits, Array.IndexOf(HistoryStore.MaxOptions, Settings.HistoryMax), detail, ChangeLimit);
+            Choices(g, "name", y + 16, Names, (int)style, detail, i => Save(style, v => Settings.FileNameStyle = v, (CaptureNameStyle)i));
+            Label("파일 이름 예시", body, TextMain, TextLeft, y + RowHeight + 22);
+            Label(CaptureFileName.Create("Chrome", _example, "png", style), detail, TextSub, TextLeft, y + RowHeight + 46);
         }
         else
         {
             Row(0, "auto", "자동 업데이트", "열린 편집 창과 녹화 작업을 마친 뒤 적용해요.",
                 () => _action(SettingAction.AutoUpdate), Settings.AutoUpdate);
-            Row(1, "startup", "Windows 시작 시 자동 실행", "로그인하면 트레이에서 캡처를 준비해요.", ToggleStartup, _startup);
+            if (_startupUnavailable)
+            {
+                Label("Windows 시작 시 자동 실행", body, TextSub, TextLeft, ListTop + RowHeight + 23);
+                Label("이 PC에서는 시작 프로그램 설정을 확인할 수 없어요.", detail, TextSub, TextLeft, ListTop + RowHeight + 46);
+            }
+            else Row(1, "startup", "Windows 시작 시 자동 실행", "로그인하면 트레이에서 캡처를 준비해요.", ToggleStartup, _startup);
             Row(2, "takeover", "PrtSc 키 우선 사용", "다른 앱과 단축키가 겹칠 때 LunaCapture가 먼저 사용해요.",
                 () => _action(SettingAction.Takeover), Settings.PrintScreenTakeover == true);
             if (Installer.IsRunningInstalled)
@@ -295,14 +326,36 @@ internal sealed class SettingsWindow : ValuePanel
         else Save(Settings.ImageFolder, v => Settings.ImageFolder = v, path);
     }
 
+    void ToggleEditor()
+    {
+        if (Settings.ManualOnly)
+        {
+            User32.MessageBoxW(Handle, "편집 창을 끄려면 저장·기록에서 자동 저장, 자동 복사, 기록 보관 중 하나를 먼저 켜 주세요.", "캡처 후 편집 창 열기", 0x40);
+            return;
+        }
+        Save(Settings.OpenEditor, v => Settings.OpenEditor = v, !Settings.OpenEditor);
+    }
+
+    void ToggleHistory()
+    {
+        var previous = (Settings.HistoryMax, Settings.PausedHistoryMax);
+        int restore = HistoryStore.MaxOptions.Contains(Settings.PausedHistoryMax) ? Settings.PausedHistoryMax : 100;
+        var next = Settings.KeepHistory ? (0, Settings.HistoryMax) : (restore, restore);
+        if (Save(previous, v => (Settings.HistoryMax, Settings.PausedHistoryMax) = v, next))
+            _action(SettingAction.HistoryChanged);
+    }
+
     void ChangeLimit(int index)
     {
         int limit = HistoryStore.MaxOptions[index];
         if (Settings.HistoryMax == limit) return;
         if (limit < Settings.HistoryMax && User32.MessageBoxW(Handle,
-            (limit == 0 ? "기록을 끄고 기존 기록을 모두 지울까요?" : $"최근 {limit}개를 남기고 이전 기록을 지울까요?") +
+            $"최근 {limit}개를 남기고 이전 기록을 지울까요?" +
             "\n\n편집 가능한 원본도 함께 지워져요. 별도로 저장한 파일은 유지돼요.", "캡처 기록 보관", 0x134) != 6) return;
-        if (Save(Settings.HistoryMax, v => Settings.HistoryMax = v, limit)) _action(SettingAction.HistoryChanged);
+        bool reduce = limit < Settings.HistoryMax;
+        if (!Save(Settings.HistoryMax, v => Settings.HistoryMax = v, limit)) return;
+        if (reduce) HistoryStore.TrimToMax();
+        _action(SettingAction.HistoryChanged);
     }
 
     void ToggleStartup()

@@ -11,6 +11,11 @@ namespace LunaCapture.Services;
 internal sealed class AppSettings
 {
     public bool OpenEditor { get; set; } = true;
+    public bool AutoSaveImage { get; set; } = true;
+    public bool AutoCopyImage { get; set; } = true;
+    [JsonIgnore] public bool KeepHistory => HistoryMax > 0;
+    [JsonIgnore] public bool ManualOnly => !AutoSaveImage && !AutoCopyImage && !KeepHistory;
+    [JsonIgnore] public bool ShouldOpenEditor => OpenEditor || ManualOnly;
     public bool AutoUpdate { get; set; } = true;
     public bool OpenGifTrim { get; set; } = true;
     public bool ShowCursor { get; set; } = true;
@@ -25,6 +30,8 @@ internal sealed class AppSettings
 
     /// <summary>캡처 기록 보관 개수 (0 = 기록 안 함)</summary>
     public int HistoryMax { get; set; } = 100;
+    // 구버전에서도 0은 끔으로 읽힌다. 보관을 다시 켤 때만 이전 개수를 복원한다.
+    public int PausedHistoryMax { get; set; } = 100;
 
     /// <summary>"설치 없이 실행"을 고른 버전 (그 버전에서는 다시 묻지 않음).</summary>
     public string? InstallDeclinedVersion { get; set; }

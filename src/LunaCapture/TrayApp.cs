@@ -109,7 +109,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
 
     void StartCapture(CaptureMode mode)
     {
-        if (_busy || _recSetup != null || IsRecording) return;
+        if (_busy || _finishingCapture || _recSetup != null || IsRecording) return;
         _busy = true;
         try
         {
@@ -155,107 +155,78 @@ internal sealed unsafe partial class TrayApp : NativeWindow
             return;
         }
 
-        string? path = null, histId = null;
-        string fileName = CaptureFileName.Create(appName, DateTime.Now, "png");
-        // 이전 편집본을 먼저 저장한다. 이후 새 캡처를 복사해야 클립보드도 최신 캡처를 유지한다.
-        bool startEditor = Settings.OpenEditor && (_editor == null || _editor.Close());
-        bool copied = false;
-        try
+        // 이전 편집본이 새 캡처의 클립보드를 덮지 않도록 먼저 마친다.
+        bool open = Settings.ShouldOpenEditor;
+        bool ready = !open || _editor == null || _editor.Close();
+        var output = new PhotoOutput(CaptureFileName.Create(appName, DateTime.Now, "png"));
+        var result = output.Write(image, image, [], AutoCopy);
+        _lastSavedPath = result.Path;
+        if (result.Recorded)
         {
-            // 편집기를 열더라도 원본은 먼저 복사·저장해 둔다 (편집기를 안 써도 바로 붙여넣기 가능).
-            copied = ClipboardService.SetImage(Handle, image, preserveObjects: true);
-            path = SaveImage(image, Path.Combine(SaveFolder, fileName));
-            histId = HistoryStore.AddImage(image, path);
-        }
-        catch (Exception ex)
-        {
-            Log.Error(ex);
-            Notify("저장 실패", ex.Message, Win.NIIF_WARNING);
+            _history?.Reload();
+            _editor?.ReloadHistory();
         }
 
-        if (startEditor)
+        // 사용할 수 있는 결과가 없다면 편집 창에서 직접 저장할 기회를 준다.
+        if (ready && (open || !result.HasOutput))
         {
             try
             {
-                string status = (copied ? "클립보드에 복사했고, " : "") + (path != null ? "자동 저장했어요" : "저장하지 못했어요");
-                var savedPath = path;
-                OpenEditor(MakeDocument(image, [], savedPath, histId, fileName), status);
-                return;
+                var doc = MakeDocument(image, [], output, pendingCapture: !result.HasOutput);
+                if (OpenEditor(doc, result.Status)) return;
             }
-            catch (Exception ex)
-            {
-                Log.Error(ex);
-            }
+            catch (Exception ex) { Log.Error(ex); }
         }
 
-        if (path != null)
-            Notify(copied ? "캡처 완료 · 클립보드에 복사됨" : "캡처 완료",
-                $"{image.Width}×{image.Height}  ·  {Path.GetFileName(path)}\n클릭하면 폴더를 엽니다.", Win.NIIF_INFO);
+        string info = $"{image.Width}×{image.Height}  ·  {result.Status}";
+        if (result.Path != null) info += $"\n{Path.GetFileName(result.Path)} · 클릭하면 폴더를 엽니다.";
+        else if (!result.HasOutput) info += "\n캡처를 보관하지 못했어요. 기존 편집을 마친 뒤 다시 캡처해 주세요.";
+        Notify(result.HasOutput ? "캡처 완료" : "캡처를 보관하지 못했어요", info,
+            result.Error == null && result.HasOutput ? Win.NIIF_INFO : Win.NIIF_WARNING);
         MemoryTrimmer.Trim();
     }
 
-    /// <summary>캡처는 기존 경로에, 직접 연 파일은 별도 PNG에 저장한다.</summary>
-    EditorDocument MakeDocument(PixelImage original, List<Annotation> items, string? savedPath, string? historyId, string? fileName = null, string? openedFileName = null)
+    bool AutoCopy(PixelImage image) => ClipboardService.SetImage(Handle, image, preserveObjects: true);
+
+    EditorDocument MakeDocument(PixelImage original, List<Annotation> items, PhotoOutput output,
+        string? openedFileName = null, bool pendingCapture = false)
     {
-        string? path = savedPath;
-        var savedOriginal = original;
         return new EditorDocument
         {
             Original = original,
             Items = items,
-            HistoryId = historyId,
+            HistoryId = output.HistoryId,
             OpenedFileName = openedFileName,
-            SuggestedFileName = openedFileName != null ? EditableImageFile.CopyName(openedFileName) :
-                fileName ?? Path.GetFileName(savedPath),
+            SuggestedFileName = output.SuggestedName,
+            PendingCapture = pendingCapture,
             Save = (edited, newOriginal, finalItems) =>
             {
-                if (openedFileName != null && path == null)
-                {
-                    path = EditableImageFile.SaveCopy(edited, SaveFolder, openedFileName);
-                    _lastSavedPath = path;
-                    // 열어 보기만 한 파일은 저장 폴더와 기록에 남기지 않는다.
-                    historyId = HistoryStore.AddImage(newOriginal, path);
-                    savedOriginal = newOriginal;
-                }
-                else
-                {
-                    path = SaveImage(edited, path ?? Path.Combine(SaveFolder,
-                        fileName ?? CaptureFileName.Create(null, DateTime.Now, "png")));
-                }
-                var changed = ReferenceEquals(newOriginal, savedOriginal) ? null : newOriginal;
-                savedOriginal = newOriginal;
-                if (historyId != null) HistoryStore.UpdateImage(historyId, edited, finalItems, path, changed);
-                try
-                {
-                    ClipboardService.SetImage(Handle, edited, preserveObjects: true);
-                    _history?.Reload();
-                }
-                catch (Exception ex) { Log.Error(ex); }
+                var result = output.Write(edited, newOriginal, finalItems, AutoCopy,
+                    originalChanged: !ReferenceEquals(newOriginal, original));
+                if (result.Path != null) _lastSavedPath = result.Path;
+                if (result.Recorded) _history?.Reload();
+                if (result.Error == null) return;
+                if (!result.HasOutput || (Settings.AutoSaveImage && result.Path == null))
+                    throw new IOException(result.Status);
+                Notify("편집 결과 확인", result.Status, Win.NIIF_WARNING);
             },
         };
     }
 
     /// <summary>편집 창을 연다. 캡처 기록이 켜져 있으면 오른쪽에 기록 패널이 붙는다.</summary>
-    void OpenEditor(EditorDocument doc, string status)
+    bool OpenEditor(EditorDocument doc, string status)
     {
-        if (_editor != null && !_editor.Close()) return;
+        if (_editor != null && !_editor.Close()) return false;
         _editor = new EditorWindow(doc, status, () => { _editor = null; MemoryTrimmer.Trim(); },
             OpenEntryAsDocument, () => OpenSettings(fromEditor: true), PickImageDocument);
+        return true;
     }
 
     /// <summary>기록 항목 → 편집기 문서 (원본 + 그려 둔 주석).</summary>
     EditorDocument? OpenEntryAsDocument(HistoryEntry e)
     {
         var original = HistoryStore.LoadOriginal(e.Id);
-        return original == null ? null : MakeDocument(original, HistoryStore.LoadItems(e), e.FilePath, e.Id);
-    }
-
-    string SaveImage(PixelImage image, string path)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        PngEncoder.Save(image, path);
-        _lastSavedPath = path;
-        return path;
+        return original == null ? null : MakeDocument(original, HistoryStore.LoadItems(e), new PhotoOutput(savedPath: e.FilePath, historyId: e.Id));
     }
 
     void ShowMenu()
@@ -314,7 +285,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
             case CmdHistory: OpenHistory(); break;
             case CmdOpenEditor: OpenEditorFromTray(); break;
             case CmdOpenFile: OpenImageFromTray(); break;
-            case CmdExit: Destroy(); break;
+            case CmdExit: if (_editor == null || _editor.Close(allowDiscard: true)) Destroy(); break;
         }
     }
 

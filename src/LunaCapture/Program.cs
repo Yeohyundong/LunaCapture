@@ -185,6 +185,8 @@ internal static unsafe class Program
             LunaCapture.Services.AppSettings.Load();
             var log = new System.Text.StringBuilder();
             string bubbleTestDirectory = Path.GetDirectoryName(Path.GetFullPath(args[1]))!;
+            LunaCapture.Services.PhotoOutputSelfTest.Run(bubbleTestDirectory);
+            log.AppendLine("자동 저장·클립보드 복사·기록 8조합 · 편집 완료 · 파일 열기 · 이전 설정 및 보관 중단 검사 통과");
             LunaCapture.Editor.EmojiSelfTest.Run();
             LunaCapture.Editor.Toolbar.TestLayout();
             log.AppendLine("툴바 100~200% 배율 · 창 너비별 모든 버튼 클릭 영역 통과");

@@ -159,19 +159,28 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         _drawingTail = TailDir.None;
         if (_panel != null) { _panel.CurrentId = doc.HistoryId; _panel.RevealCurrent(); }
         SetBase(_base);
-        ShowStatus(doc.OpenedFileName != null ? FileOpenedStatus : "기록에서 열었어요 · 고치면 원래 파일에 다시 저장돼요");
+        _exported = false;
+        ShowStatus(doc.OpenedFileName != null ? FileOpenedStatus : HistoryOpenedStatus);
     }
+
+    bool _exported;
+
+    bool ConfirmDiscard() => _exported || User32.MessageBoxW(Handle,
+        "저장하거나 복사하지 않은 이미지가 있어요. 이 작업을 버릴까요?\n\n아니요를 누르면 계속 편집할 수 있어요.",
+        "이미지 확인", 0x134 /* 기본 아니요 */) == 6;
 
     /// <summary>바꾼 게 있으면 문서의 저장 동작(파일·클립보드·기록 갱신)을 부른다.</summary>
     bool SaveIfChanged(bool allowDiscard = false)
     {
         // 직접 연 파일은 모든 편집을 되돌린 경우에도 별도 사본을 만들지 않는다.
-        if (_undo.Count == 0 && (_redo.Count == 0 || _doc.OpenedFileName != null)) return true;
+        if (_undo.Count == 0 && (_redo.Count == 0 || _doc.OpenedFileName != null))
+            return !_doc.PendingCapture || ConfirmDiscard();
+        if (AppSettings.Current.ManualOnly) return ConfirmDiscard();
         try { _doc.Save(Composite(), _base, Snapshot()); }
         catch (Exception ex)
         {
             Log.Error(ex);
-            string error = "편집본을 저장하지 못했어요. 저장 폴더를 확인해 주세요.\n" + ex.Message;
+            string error = "편집 결과를 모두 반영하지 못했어요.\n" + ex.Message;
             if (allowDiscard)
                 return User32.MessageBoxW(Handle, error + "\n\n저장하지 않고 닫을까요?\n아니요를 누르면 현재 작업을 유지합니다.",
                     "편집본 저장 실패", 0x134 /* Yes/No, 기본 아니요 */) == 6;
@@ -183,7 +192,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         try
         {
             if (_doc.HistoryId != null) _panel?.RefreshThumb(_doc.HistoryId);
-            else if (_doc.OpenedFileName != null) _panel?.Load();
+            else _panel?.Load();
         }
         catch (Exception ex) { Log.Error(ex); }
         return true;
@@ -1285,12 +1294,14 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     /// <summary>바꾸기 직전에 부른다: 지금 상태를 되돌리기 목록에 넣는다.</summary>
     void PushUndo()
     {
+        _exported = false;
         _undo.Push((_base, Snapshot()));
         _redo.Clear();
     }
 
     void RestoreFrom((PixelImage Base, List<Annotation> Items) state)
     {
+        _exported = false;
         var shapeId = (_selected as RectAnnotation)?.ShapeId;
         _items.Clear();
         _items.AddRange(state.Items);
@@ -1842,6 +1853,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     void CopyToClipboard()
     {
         bool ok = ClipboardService.SetImage(Handle, Composite());
+        if (ok) _exported = true;
         ShowStatus(ok ? "클립보드에 복사했어요" : "클립보드 복사에 실패했어요");
     }
 
@@ -1871,6 +1883,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         try
         {
             PngEncoder.Save(image, path);
+            _exported = true;
             ShowStatus("저장했어요: " + Path.GetFileName(path));
         }
         catch (Exception ex)

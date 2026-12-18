@@ -148,7 +148,7 @@ internal sealed partial class Toolbar : IDisposable
         Add(ItemKind.SaveAs, 0, tw, "다른 이름으로 저장 (Ctrl+S)");
         Add(ItemKind.OpenFolder, 0, folder, "캡처 사진 저장 폴더 열기");
         Add(ItemKind.Settings, 0, tw, "설정 · 업데이트 · 이거 고쳐주세요!");
-        Add(ItemKind.Done, 0, tw, "완료 (Enter) · 편집 내용이 자동 저장돼요");
+        Add(ItemKind.Done, 0, tw, "완료 (Enter) · 저장·기록 설정에 따라 편집을 마쳐요");
 
         MinWidth = S(820);
         MainHeight = Height;

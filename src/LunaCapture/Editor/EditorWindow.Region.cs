@@ -204,6 +204,7 @@ internal sealed unsafe partial class EditorWindow
     {
         if (RegionRect() is not { } r) return;
         bool ok = ClipboardService.SetImage(Handle, RegionImage(r));
+        if (ok) _exported = true;
         ShowStatus(ok ? $"선택 영역({r.Width}×{r.Height})을 복사했어요" : "클립보드 복사에 실패했어요");
     }
 

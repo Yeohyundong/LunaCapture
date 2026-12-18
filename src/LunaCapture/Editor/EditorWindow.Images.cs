@@ -6,7 +6,10 @@ namespace LunaCapture.Editor;
 
 internal sealed unsafe partial class EditorWindow
 {
-    internal const string FileOpenedStatus = "새 편집을 시작했어요 · 변경하면 편집본을 따로 저장해요";
+    internal static string FileOpenedStatus => AppSettings.Current.AutoSaveImage
+        ? "새 편집을 시작했어요 · 변경하면 편집본을 따로 저장해요" : "이미지 파일을 열었어요 · PNG 자동 저장 꺼짐";
+    internal static string HistoryOpenedStatus => AppSettings.Current.AutoSaveImage
+        ? "기록에서 열었어요 · 편집하면 PNG로 저장해요" : "기록에서 열었어요 · PNG 자동 저장 꺼짐";
     readonly Func<nint, EditorDocument?>? _pickDocument;
     bool _pickingImages;
     RECT CanvasRect => new(0, 0, _base.Width, _base.Height);
