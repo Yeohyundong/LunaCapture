@@ -176,7 +176,9 @@ internal sealed class SettingsWindow : ValuePanel
                 ? "캡처 직후와 편집 완료 시 이미지를 복사해요." : "이미지는 Ctrl+C로 직접 복사할 수 있어요.",
                 () => Save(Settings.AutoCopyImage, v => Settings.AutoCopyImage = v, !Settings.AutoCopyImage), Settings.AutoCopyImage);
             Row(2, "history", "캡처 기록 보관", Settings.KeepHistory
-                ? "이미지 원본과 편집 정보, 녹화 목록을 PC에 보관해요." : "기존 기록은 유지돼요. 다시 켜면 볼 수 있어요.",
+                ? (HistoryStore.RetentionDays > 0 ? $"최근 {HistoryStore.RetentionDays}일 보관 · 기록 창에서 자동 정리 기간 변경"
+                    : "이미지 원본과 편집 정보, 녹화 목록을 PC에 보관해요.")
+                : "기존 기록은 유지돼요. 다시 켜면 볼 수 있어요.",
                 ToggleHistory, Settings.KeepHistory);
             int y = ListTop + 3 * RowHeight;
             if (Settings.KeepHistory)
@@ -338,6 +340,9 @@ internal sealed class SettingsWindow : ValuePanel
 
     void ToggleHistory()
     {
+        int days = HistoryStore.RetentionDays;
+        if (!Settings.KeepHistory && days > 0 && User32.MessageBoxW(Handle,
+            $"기록 보관과 최근 {days}일 자동 정리를 다시 켤까요?\n다음 정리 때 기간이 지난 기록 원본과 편집 정보가 삭제돼요.\n별도로 저장한 파일은 유지돼요.", "기록 보관 재개", 0x134) != 6) return;
         var previous = (Settings.HistoryMax, Settings.PausedHistoryMax);
         int restore = HistoryStore.MaxOptions.Contains(Settings.PausedHistoryMax) ? Settings.PausedHistoryMax : 100;
         var next = Settings.KeepHistory ? (0, Settings.HistoryMax) : (restore, restore);
@@ -349,10 +354,9 @@ internal sealed class SettingsWindow : ValuePanel
     {
         int limit = HistoryStore.MaxOptions[index];
         if (Settings.HistoryMax == limit) return;
-        if (limit < Settings.HistoryMax && User32.MessageBoxW(Handle,
-            $"최근 {limit}개를 남기고 이전 기록을 지울까요?" +
-            "\n\n편집 가능한 원본도 함께 지워져요. 별도로 저장한 파일은 유지돼요.", "캡처 기록 보관", 0x134) != 6) return;
         bool reduce = limit < Settings.HistoryMax;
+        if (reduce && !HistoryDeleteButton.Confirm(Handle, $"최근 {limit}개를 남기고 이전 기록을 지울까요?",
+                HistoryStore.Summarize(HistoryStore.LoadAll().Skip(limit)))) return;
         if (!Save(Settings.HistoryMax, v => Settings.HistoryMax = v, limit)) return;
         if (reduce) HistoryStore.TrimToMax();
         _action(SettingAction.HistoryChanged);

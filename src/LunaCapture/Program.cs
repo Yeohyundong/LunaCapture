@@ -185,6 +185,8 @@ internal static unsafe class Program
             LunaCapture.Services.AppSettings.Load();
             var log = new System.Text.StringBuilder();
             string bubbleTestDirectory = Path.GetDirectoryName(Path.GetFullPath(args[1]))!;
+            LunaCapture.Services.HistoryManagementSelfTest.Run(bubbleTestDirectory);
+            log.AppendLine("기록 관리 · 개수와 용량 · 종류/날짜 필터 · 기간 정리 · 전체 삭제 · 별도 파일 보존 통과");
             LunaCapture.Services.PhotoOutputSelfTest.Run(bubbleTestDirectory);
             log.AppendLine("자동 저장·클립보드 복사·기록 8조합 · 편집 완료 · 파일 열기 · 이전 설정 및 보관 중단 검사 통과");
             LunaCapture.Editor.EmojiSelfTest.Run();
@@ -519,7 +521,7 @@ internal static unsafe class Program
             GdiPlus.Startup();
             UiFonts.LoadEmbedded();
             LunaCapture.Services.AppSettings.Load();
-            _ = new LunaCapture.Editor.HistoryWindow(_ => { }, _ => { }, () => User32.PostQuitMessage(0));
+            _ = new LunaCapture.Editor.HistoryWindow(_ => { }, _ => { }, () => User32.PostQuitMessage(0), () => { }, () => null);
             MSG m;
             while (User32.GetMessageW(&m, 0, 0, 0) > 0) { User32.TranslateMessage(&m); User32.DispatchMessageW(&m); }
             GdiPlus.Shutdown();

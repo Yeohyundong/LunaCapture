@@ -1,7 +1,7 @@
 # LunaCapture 인수인계
 
-- 문서 갱신일: 2026-12-18 (한국 시간)
-- 코드 기준 버전: **1.3.0** (`src/LunaCapture/LunaCapture.csproj`)
+- 문서 갱신일: 2026-12-19 (한국 시간)
+- 코드 기준 버전: **1.3.1** (`src/LunaCapture/LunaCapture.csproj`)
 - 1.2.15 공개 릴리스는 1.2.10 이후의 변경 사항을 모은다. 1.2.11~1.2.14의 작업 이력은 아래에 유지하고, 사용자용 CHANGELOG는 1.2.15 한 항목으로 통합했다.
 - 저장소: <https://github.com/Yeohyundong/LunaCapture> / 기본 브랜치 `main`
 - 시작할 때 Git 상태·현재 버전·요청 범위를 다시 확인한다. 아래 배포 결과는 이전 작업에서 확인한 사실이며 실시간 원격 조회 결과가 아니다.
@@ -39,7 +39,7 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 | 연결선·도형 접점 | `Editor/ArrowAnnotation.cs`, `Editor/Connectors.cs`, `Editor/EditorWindow.Lines.cs`, `Editor/ConnectorSelfTest.cs` |
 | 주석 모델·그리기·직렬화 | `Editor/Annotations.cs`, `Editor/Stickers.cs`, `Editor/AnnotationJson.cs`, `Editor/Composer.cs` |
 | 색상 | `Editor/EditorWindow.Palettes.cs`, `Editor/ColorPaletteWindow.cs`, `Editor/ColorPaletteSections.cs`, `Editor/ScreenColorPicker.cs` |
-| 기록 | `Services/HistoryStore.cs`, `Editor/HistoryPanel.cs`, `Editor/HistoryWindow.cs`, `Editor/HistoryDeleteButton.cs` |
+| 기록 | `Services/HistoryStore.cs`, `Services/HistoryManagement.cs`, `Editor/HistoryPanel.cs`, `Editor/HistoryWindow.cs`, `Editor/HistoryDeleteButton.cs` |
 | 도형 꼬리·편집 화면 배율 | `Editor/ShapeTail.cs`, `Editor/EditorWindow.Shapes.cs`, `Editor/EditorWindow.Zoom.cs` |
 | 모자이크·블러·딤드·네온 강조선 | `Editor/EditorWindow.Masks.cs`, `Editor/Annotations.cs`, `Editor/BlurFilter.cs`, `Editor/MaskGlow.cs`, `Editor/Composer.cs` |
 | 설정 | `Services/AppSettings.cs`, `Services/PhotoOutput.cs`, `Editor/SettingsWindow.cs`, `TrayApp.Settings.cs`, `Editor/EditorWindow.Settings.cs` |
@@ -67,6 +67,15 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 - 파일명은 앱 이름 우선 / 날짜·시간 우선 / Luna 고정 3가지다. 타임스탬프는 `yyyyMMdd_HHmmss_fff`, 전체 화면·앱 판별 실패는 Luna 대체. 금지 문자 치환과 앱 이름 길이 제한을 적용한다.
 
 ## 최근 변경 사항
+
+### 1.3.1 — 캡처 기록 관리
+
+- HistoryWindow와 HistoryWindow.Controls가 전체·종류별·기간별 목록과 선택 개수/용량을 표시한다. 선택은 ID 단위로 유지하고 필터 변경 시 해제한다. Ctrl+A와 결과 삭제는 현재 필터에만 적용한다. 기간 직접 지정은 HistoryPeriodWindow의 Windows 날짜 선택기 두 개를 사용한다.
+- HistoryManagement에서 용량과 별도 이미지 경로 유무를 집계한다. 사용자가 따로 내보낸 모든 경로는 추적할 수 없으므로 ‘파일을 확인할 수 없음’으로 안내한다. 별도 저장 파일은 삭제·집계하지 않는다. 기록 창과 편집 패널은 삭제 후 서로 갱신한다.
+- HistoryRetentionDays 기본값은 0이다. 7·30·90·180일은 로컬 날짜 기준으로 오늘을 포함한다. 설정 확인 시 바로 정리한다. TrayApp.History가 앱 시작 시와 매시간 검사하며 기록 보관 중단 중에는 실행하지 않는다. 활성 편집 문서는 자동 정리에서 제외하고 기존 개수 제한은 유지한다.
+- HistoryManagementSelfTest를 history 검사에 포함했다. 날짜 경계, 별도 파일이 없을 때의 경고 수, 필터 교집합, 보관 중단·활성 편집 예외, 기간·전체 삭제와 실제 저장 파일 보존을 확인한다.
+- 1.3.1 로컬 Native AOT에서 history·update·feedback·gif·recording 통과. 별도 검사 창에서 100~200% 배율과 좁은 창의 버튼 배치, 다중 선택 중 목록 갱신, 삭제 취소 및 필터 범위, 날짜 선택기 값, 자동 정리 설정 저장·복원을 확인했다. 메뉴 선택과 확인 응답은 모의 입력했다. 실제 사용자 기록은 사용하지 않았다.
+- 배포 폴더와 ZIP의 7개 파일 일치, 1.2.2·1.2.21 호환 및 격리된 업데이트 취소·복구·교체 통과. 장시간 실행 후 타이머에 의한 정리는 별도 실시간 확인을 하지 않았다.
 
 ### 1.3.0 — 저장 및 기록 관리
 

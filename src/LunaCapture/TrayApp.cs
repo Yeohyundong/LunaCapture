@@ -38,6 +38,8 @@ internal sealed unsafe partial class TrayApp : NativeWindow
 
         RegisterCaptureKey();
         StartUpdates(skipUpdate);
+        RunHistoryCleanup();
+        User32.SetTimer(Handle, HistoryTimer, 3600000, 0);
     }
 
     protected override nint WndProc(uint msg, nint wParam, nint lParam)
@@ -60,6 +62,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
                 return 0;
 
             case Win.WM_TIMER:
+                if (wParam == (nint)HistoryTimer) { RunHistoryCleanup(); return 0; }
                 if (wParam == (nint)UpdateTimer) { UpdateTick(); return 0; }
                 if (wParam == (nint)RetryKeyTimer) RetryCaptureKey();
                 return 0;
@@ -94,6 +97,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
                 PrintScreenHook.Uninstall();
                 ShutdownRecording();
                 User32.KillTimer(Handle, UpdateTimer);
+                User32.KillTimer(Handle, HistoryTimer);
                 RemoveTrayIcon();
                 User32.PostQuitMessage(0);
                 return 0;
@@ -218,7 +222,8 @@ internal sealed unsafe partial class TrayApp : NativeWindow
     {
         if (_editor != null && !_editor.Close()) return false;
         _editor = new EditorWindow(doc, status, () => { _editor = null; MemoryTrimmer.Trim(); },
-            OpenEntryAsDocument, () => OpenSettings(fromEditor: true), PickImageDocument);
+            OpenEntryAsDocument, () => OpenSettings(fromEditor: true), PickImageDocument)
+        { HistoryDeleted = () => _history?.Reload() };
         return true;
     }
 

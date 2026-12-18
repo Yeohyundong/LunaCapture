@@ -30,6 +30,8 @@ internal sealed class AppSettings
 
     /// <summary>캡처 기록 보관 개수 (0 = 기록 안 함)</summary>
     public int HistoryMax { get; set; } = 100;
+    /// <summary>오늘을 포함해 보관할 날짜 수. 0은 기간 자동 정리 안 함.</summary>
+    public int HistoryRetentionDays { get; set; }
     // 구버전에서도 0은 끔으로 읽힌다. 보관을 다시 켤 때만 이전 개수를 복원한다.
     public int PausedHistoryMax { get; set; } = 100;
 

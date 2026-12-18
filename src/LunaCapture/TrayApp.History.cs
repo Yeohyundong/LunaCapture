@@ -9,6 +9,24 @@ namespace LunaCapture;
 internal sealed partial class TrayApp
 {
     HistoryWindow? _history;
+    const nuint HistoryTimer = 72;
+
+    void RunHistoryCleanup()
+    {
+        int days = HistoryStore.RetentionDays;
+        if (!Settings.KeepHistory || days == 0 || _history?.Confirming == true || _settingsWindow != null ||
+            _busy || _finishingCapture || _finishingRecording || IsRecording) return;
+        try
+        {
+            var expired = HistoryStore.Expired(HistoryStore.LoadDates(), days, DateTime.Today, _editor?.CurrentHistoryId);
+            if (expired.Count == 0) return;
+            var result = HistoryStore.Remove(expired);
+            _history?.Reload();
+            _editor?.ReloadHistory();
+            if (result.Failed > 0) Notify("기록 자동 정리", result.Status, Win.NIIF_WARNING, () => OpenHistory());
+        }
+        catch (Exception ex) { Log.Error(ex); }
+    }
 
     void OpenEditorFromTray()
     {
@@ -64,7 +82,9 @@ internal sealed partial class TrayApp
         }
         try
         {
-            _history = new HistoryWindow(EditFromHistory, CopyFromHistory, () => { _history = null; MemoryTrimmer.Trim(); });
+            _history = new HistoryWindow(EditFromHistory, CopyFromHistory,
+                () => { _history = null; MemoryTrimmer.Trim(); },
+                () => _editor?.ReloadHistory(), () => _editor?.CurrentHistoryId);
         }
         catch (Exception ex)
         {

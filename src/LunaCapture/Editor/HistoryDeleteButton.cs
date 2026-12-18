@@ -30,11 +30,15 @@ internal static class HistoryDeleteButton
         g.FillRect(color, x + 8 * scale, y + 6 * scale, scale, 6 * scale);
     }
 
+    public static bool Confirm(nint owner, string question, HistorySummary summary)
+    {
+        string text = $"{question}\n\n{summary.Description}\n\n원본과 편집 정보, 미리보기를 지워요. 되돌릴 수 없어요.\n별도로 저장한 이미지·GIF·동영상 파일은 유지돼요.";
+        return User32.MessageBoxW(owner, text, "캡처 기록 정리", 0x134 /* 기본 아니요 */) == 6;
+    }
+
     public static bool Delete(nint owner, HistoryEntry entry)
     {
-        if (User32.MessageBoxW(owner,
-            "이 캡처 기록을 삭제할까요?\n기록의 원본과 편집 정보가 삭제되며 되돌릴 수 없어요.\n별도로 저장한 이미지·녹화 파일은 그대로 유지돼요.",
-            "캡처 기록 삭제", 0x00000134 /* YESNO · WARNING · 기본값 아니요 */) != 6) return false;
+        if (!Confirm(owner, "이 캡처 기록을 삭제할까요?", HistoryStore.Summarize([entry]))) return false;
         bool deleted = HistoryStore.Delete(entry.Id);
         if (!deleted) User32.MessageBoxW(owner, "기록을 완전히 삭제하지 못했어요. 잠시 후 다시 시도해 주세요.", "삭제 실패", 0x10);
         return deleted;

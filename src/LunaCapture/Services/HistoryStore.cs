@@ -20,6 +20,14 @@ internal sealed class HistoryEntry
     public List<AnnotationDto> Items { get; set; } = [];
 }
 
+// 자동 정리는 원본 이미지와 큰 주석 목록을 메모리에 올릴 필요가 없다.
+internal sealed class HistoryStamp
+{
+    public string Id { get; set; } = "";
+    public DateTime Created { get; set; }
+}
+
+[JsonSerializable(typeof(HistoryStamp))]
 [JsonSerializable(typeof(HistoryEntry))]
 internal sealed partial class HistoryJson : JsonSerializerContext;
 
@@ -28,7 +36,7 @@ internal sealed partial class HistoryJson : JsonSerializerContext;
 /// 기록 하나 = {id}.json (정보 + 주석) + {id}.thumb.png (미리보기) + 사진이면 {id}.orig.png (편집 전 원본).
 /// 최대 개수를 넘으면 가장 오래된 것부터 지운다(밀어내기).
 /// </summary>
-internal static class HistoryStore
+internal static partial class HistoryStore
 {
     public const int ThumbSide = 240;
     public static readonly int[] MaxOptions = [50, 100, 200];
@@ -125,6 +133,24 @@ internal static class HistoryStore
         return list;
     }
 
+    internal static IEnumerable<HistoryEntry> LoadDates()
+    {
+        if (!Directory.Exists(Dir)) yield break;
+        foreach (string file in Directory.EnumerateFiles(Dir, "*.json"))
+        {
+            string id = Path.GetFileNameWithoutExtension(file);
+            if (!ValidId(id)) continue;
+            HistoryStamp? stamp;
+            try
+            {
+                using var stream = File.OpenRead(file);
+                stamp = JsonSerializer.Deserialize(stream, HistoryJson.Default.HistoryStamp);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { continue; }
+            if (stamp?.Id == id) yield return new HistoryEntry { Id = id, Created = stamp.Created };
+        }
+    }
+
     public static PixelImage? LoadOriginal(string id) => Interop.GdiPlus.LoadImage(Orig(id));
 
     public static List<Annotation> LoadItems(HistoryEntry e) =>
@@ -133,9 +159,16 @@ internal static class HistoryStore
     /// <summary>기록에서만 지운다 (사진·GIF·동영상 저장 파일은 그대로).</summary>
     public static bool Delete(string id)
     {
-        foreach (var f in new[] { Json(id), Orig(id), Thumb(id) })
-            try { if (File.Exists(f)) File.Delete(f); } catch (Exception ex) { Log.Error(ex); }
-        return !File.Exists(Json(id)) && !File.Exists(Orig(id)) && !File.Exists(Thumb(id));
+        if (!ValidId(id)) return false;
+        // 잠긴 파일이 있으면 목록 정보는 남겨 다음에 다시 정리할 수 있게 한다.
+        try
+        {
+            File.Delete(Thumb(id));
+            File.Delete(Orig(id));
+            File.Delete(Json(id));
+            return true;
+        }
+        catch (Exception ex) { Log.Error(ex); return false; }
     }
 
     /// <summary>최대 개수를 넘는 오래된 기록을 지운다. (설정에서 개수를 줄였을 때도 호출)</summary>
@@ -143,12 +176,21 @@ internal static class HistoryStore
     {
         if (Max <= 0 || !Directory.Exists(Dir)) return;
         var ids = Directory.GetFiles(Dir, "*.json").Select(Path.GetFileNameWithoutExtension).OrderByDescending(x => x, StringComparer.Ordinal).ToList();
-        foreach (var id in ids.Skip(Max)) Delete(id!);
+        foreach (var id in ids.Where(id => id != null && ValidId(id)).Skip(Max)) Delete(id!);
     }
+
+    // 기록 ID는 이 앱이 만드는 시각 및 중복 방지 번호만 허용한다.
+    static bool ValidId(string id) => id.Length >= 19 && id[8] == '_' && id[15] == '_' &&
+        id.All(c => char.IsAsciiDigit(c) || c == '_');
 
     static HistoryEntry? Read(string id)
     {
-        try { return JsonSerializer.Deserialize(File.ReadAllText(Json(id)), HistoryJson.Default.HistoryEntry); }
+        if (!ValidId(id)) return null;
+        try
+        {
+            var entry = JsonSerializer.Deserialize(File.ReadAllText(Json(id)), HistoryJson.Default.HistoryEntry);
+            return entry?.Id == id ? entry : null;
+        }
         catch { return null; }
     }
 

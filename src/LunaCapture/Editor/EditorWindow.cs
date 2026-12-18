@@ -18,6 +18,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     PixelImage _base;
     bool _hasTransparency;
     EditorDocument _doc;
+    internal string? CurrentHistoryId => _doc.HistoryId;
+    internal Action? HistoryDeleted { get; init; }
     readonly Func<HistoryEntry, EditorDocument?>? _openEntry; // 기록 패널에서 다른 캡처를 열 때
     HistoryPanel? _panel;
     readonly Action _onClosed;
@@ -234,6 +236,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             if (target != null && HistoryDeleteButton.Delete(Handle, target))
             {
                 _panel.Load();
+                HistoryDeleted?.Invoke();
                 ShowStatus("캡처 기록 삭제 · 저장된 파일은 유지");
                 Invalidate();
             }

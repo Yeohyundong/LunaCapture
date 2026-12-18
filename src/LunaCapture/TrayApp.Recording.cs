@@ -117,6 +117,7 @@ internal sealed partial class TrayApp
             HistoryStore.AddRecording(_recKind == RecordKind.Gif ? "gif" : "mp4", result.Path, _recThumb, _recRect.Width, _recRect.Height);
             _recThumb = null;
             _history?.Reload();
+            _editor?.ReloadHistory();
             bool copied = ClipboardService.SetFile(Handle, result.Path, preserveObjects: true);
 
             string title = result.HitLimit ? "목표 용량에 도달해 녹화를 멈췄어요" : $"{kindName} 저장 완료";
