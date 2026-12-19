@@ -77,7 +77,7 @@ internal sealed unsafe partial class EditorWindow
     bool CanAdjustMaskGlow => CurrentMaskOptions.Outside && MaskHighlight;
     int MaskGlowStrength => (_adjustingGlow ? _maskStrengthDraft : null) ??
         Math.Clamp(OutsideMask?.GlowStrength ?? AppSettings.Current.MaskGlowStrength, 0, 100);
-    bool UsesMaskThickness => _tool == Tool.Mosaic || _selected is MosaicAnnotation;
+    bool UsesMaskThickness => PropertyTool == Tool.Mosaic;
     int MaskStrokeIndex
     {
         get

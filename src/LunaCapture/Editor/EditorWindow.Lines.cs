@@ -21,6 +21,8 @@ internal sealed unsafe partial class EditorWindow
         }
     }
 
+    internal static string LineOptionTip(int id) => id < 3 ? Routes[id] : $"{LineLabels[id / 4]} 모양을 {Ends[id % 4]}로 설정";
+
     static RectF LineCell(int row, int col)
     {
         int width = row == 0 ? 84 : 63;

@@ -171,6 +171,11 @@ internal sealed unsafe partial class EditorWindow
         nint menu = User32.CreatePopupMenu();
         User32.AppendMenuW(menu, Win.MF_STRING | (ClipboardService.CanPaste ? 0u : 0x1u /* MF_GRAYED */), 1, "붙여넣기\tCtrl+V");
         User32.AppendMenuW(menu, Win.MF_STRING, 4, "그림 삽입…\tCtrl+I");
+        if (_tool == Tool.Rect)
+        {
+            User32.AppendMenuW(menu, Win.MF_STRING, 5, "기본 사각형으로 그리기");
+            User32.AppendMenuW(menu, Win.MF_STRING, 6, "이미지 전체에 사각형 그리기");
+        }
         User32.AppendMenuW(menu, Win.MF_STRING, 2, "이미지 전체 영역 선택\tCtrl+A");
         User32.AppendMenuW(menu, Win.MF_STRING, 3, "추가한 객체 모두 선택");
         POINT pt = new() { X = x, Y = y };
@@ -181,6 +186,12 @@ internal sealed unsafe partial class EditorWindow
         else if (cmd == 2) SelectAll();
         else if (cmd == 3) SelectAllObjects();
         else if (cmd == 4) PickImages();
+        else if (cmd is 5 or 6)
+        {
+            ClearSelection();
+            if (cmd == 5) ChangeShape(ShapeKind.Rect, DefaultStroke, DefaultStroke & 0xFFFFFF, resetTail: true);
+            else FullImageRectangle();
+        }
     }
 
     // ───────────────────────── 동작 ─────────────────────────

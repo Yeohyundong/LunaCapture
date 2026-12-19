@@ -33,6 +33,8 @@ internal sealed unsafe partial class RegionOverlay : NativeWindow
     GdiSurface? _frozen, _dim, _back;
     nint _accentBrush, _recordBrush, _labelBrush, _guideBrush, _font, _crossCursor;
     GdiFont? _modeFont, _hintFont, _loupeFont;
+    readonly string? _repeatKey;
+    readonly bool _showKeys = AppSettings.Current.ShowToolbarShortcuts;
     float _scale = 1f;
 
     bool _mouseDown, _dragging;
@@ -40,8 +42,9 @@ internal sealed unsafe partial class RegionOverlay : NativeWindow
     RECT? _selection;
     bool _finished;
 
-    RegionOverlay(CaptureMode mode, Action<OverlayResult?> onDone, CaptureArea? previous)
+    RegionOverlay(CaptureMode mode, Action<OverlayResult?> onDone, CaptureArea? previous, string? repeatKey)
     {
+        _repeatKey = repeatKey;
         _mode = mode;
         _onDone = onDone;
         _previous = previous is { Available: true } ? previous : null;
@@ -69,7 +72,7 @@ internal sealed unsafe partial class RegionOverlay : NativeWindow
         _cursor = ToLocal(pt);
         _selection = HitWindow(_cursor)?.Bounds;
         _homeMonitor = MonitorAt(_cursor);
-        _scale = Math.Min(_scale, _homeMonitor.Width / 590f);
+        _scale = Math.Min(_scale, _homeMonitor.Width / (_showKeys ? 638f : 590f));
         _font = Gdi32.CreateFontW(-(int)(14 * _scale), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, UiFonts.BoldFamily);
         _modeFont = new GdiFont(UiFonts.Family, 14 * _scale, bold: true);
         _hintFont = new GdiFont(UiFonts.Family, 13 * _scale, bold: false);
@@ -81,7 +84,8 @@ internal sealed unsafe partial class RegionOverlay : NativeWindow
         User32.ForceForeground(Handle); // PrtSc를 키보드 훅으로 받았어도 Tab·Esc가 이 창으로 오게
     }
 
-    public static void Start(CaptureMode mode, Action<OverlayResult?> onDone, CaptureArea? previous) => _ = new RegionOverlay(mode, onDone, previous);
+    public static void Start(CaptureMode mode, Action<OverlayResult?> onDone, CaptureArea? previous, string? repeatKey) =>
+        _ = new RegionOverlay(mode, onDone, previous, repeatKey);
 
     bool IsRecordingMode => _mode == CaptureMode.Record;
 
@@ -98,10 +102,10 @@ internal sealed unsafe partial class RegionOverlay : NativeWindow
         int gap = (int)(4 * _scale), height = (int)(34 * _scale);
         bool timer = !IsRecordingMode && !_creatingRegion;
         bool recall = _previous != null && !_creatingRegion;
-        int mode = (int)(70 * _scale), menu = (int)(104 * _scale);
-        int previous = recall ? (int)(94 * _scale) + gap : 0;
-        int delay = timer ? (int)(108 * _scale) + gap : 0;
-        int confirm = Adjusting ? (int)(84 * _scale) + gap : 0;
+        int mode = (int)((_showKeys ? 74 : 70) * _scale), menu = (int)(104 * _scale);
+        int previous = recall ? (int)((_showKeys ? 102 : 94) * _scale) + gap : 0;
+        int delay = timer ? (int)((_showKeys ? 116 : 108) * _scale) + gap : 0;
+        int confirm = Adjusting ? (int)((_showKeys ? 120 : 84) * _scale) + gap : 0;
         int total = (mode + gap) * ModeCount + menu + previous + delay + confirm;
         int x = _homeMonitor.Left + (_homeMonitor.Width - total) / 2;
         int y = _homeMonitor.Top + (int)(28 * _scale);
@@ -386,7 +390,7 @@ internal sealed unsafe partial class RegionOverlay : NativeWindow
             bool selected = (int)_mode == i;
             if (selected)
                 g.FillRoundRect(i == 0 ? 0xFF8B7CF6 : 0xFFE5484D, r.Left, r.Top, r.Width, r.Height, 7 * _scale);
-            g.CenterText(ModeLabels[i], _modeFont!, selected ? 0xFFFFFFFF : 0xFFB4B4BE, r.Left, r.Top, r.Width, r.Height);
+            DrawKeyButton(g, r, ModeLabels[i], i == 0 ? "1" : "2", selected ? 0xFFFFFFFF : 0xFFCACAD6);
         }
 
         DrawRegionButtons(g);
@@ -397,6 +401,36 @@ internal sealed unsafe partial class RegionOverlay : NativeWindow
         float hx = (first.Left + last.Right - hw) / 2, hy = last.Bottom + 14 * _scale;
         g.FillRoundRect(0xD01E1E24, hx - 10 * _scale, hy - 5 * _scale, hw + 20 * _scale, hh + 10 * _scale, 8 * _scale);
         g.Text(hint, _hintFont!, 0xFFE6E6EC, hx, hy);
+
+        if (RepeatHint is not { } key) return;
+        const string label = "캡처 화면을 열기 전에 이 키를 누르면 직전 영역을 다시 찍어요.";
+        float title = g.MeasureWidth(label, _hintFont!), badge = g.MeasureWidth(key, _hintFont!) + 14 * _scale;
+        float width = title + badge + 30 * _scale;
+        if (width > _homeMonitor.Width) return;
+        float x = (first.Left + last.Right - width) / 2, y = hy + hh + 10 * _scale;
+        g.FillRoundRect(0xF01E1E24, x, y, width, hh + 12 * _scale, 8 * _scale);
+        g.Text(label, _hintFont!, 0xFFE6E6EC, x + 10 * _scale, y + 6 * _scale);
+        g.FillRoundRect(0xFF52457F, x + width - badge - 6 * _scale, y + 3 * _scale, badge, hh + 6 * _scale, 5 * _scale);
+        g.CenterText(key, _hintFont!, 0xFFFFFFFF, x + width - badge - 6 * _scale, y, badge, hh + 12 * _scale);
+    }
+
+    string? RepeatHint => !IsRecordingMode && !_creatingRegion && !_mouseDown && !Adjusting &&
+        (_showKeys || Contains(_previousButton, _cursor)) ? _repeatKey : null;
+
+    void DrawKeyButton(Gfx g, RECT r, string label, string key, uint color)
+    {
+        if (!_showKeys)
+        {
+            g.CenterText(label, _modeFont!, color, r.Left, r.Top, r.Width, r.Height);
+            return;
+        }
+        float w = Math.Max(19 * _scale, g.MeasureWidth(key, _hintFont!) + 9 * _scale);
+        float text = g.MeasureWidth(label, _modeFont!);
+        float x = r.Left + (r.Width - text - w - 6 * _scale) / 2;
+        g.CenterText(label, _modeFont!, color, x, r.Top, text, r.Height);
+        x += text + 6 * _scale;
+        g.FillRoundRect(0x80101019, x, r.Top + 7 * _scale, w, r.Height - 14 * _scale, 5 * _scale);
+        g.CenterText(key, _hintFont!, 0xFFF3F0FF, x, r.Top, w, r.Height);
     }
 
     /// <summary>

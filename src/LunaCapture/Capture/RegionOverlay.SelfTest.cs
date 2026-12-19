@@ -7,13 +7,14 @@ namespace LunaCapture.Capture;
 internal sealed unsafe partial class RegionOverlay
 {
     // 실제 화면, 마우스 캡처, 사용자 단축키를 사용하지 않고 같은 메시지 처리 경로를 실행한다.
-    RegionOverlay(GdiSurface surface, CaptureArea? previous, Action<OverlayResult?> done)
+    RegionOverlay(GdiSurface surface, CaptureArea? previous, Action<OverlayResult?> done, string? repeatKey = null)
     {
         _originX = -surface.Width;
         _homeMonitor = new(0, 0, surface.Width, surface.Height);
         _windows = [];
         _onDone = done;
         _previous = previous;
+        _repeatKey = repeatKey;
         _frozen = surface;
         LayoutModeButtons();
     }
@@ -59,7 +60,7 @@ internal sealed unsafe partial class RegionOverlay
         using var surface = new GdiSurface(820, 520);
         ((uint*)surface.Bits)[200 * 820 + 100] = 0xFF123456;
         var settings = AppSettings.Current;
-        bool old = settings.AdjustCaptureArea;
+        bool old = settings.AdjustCaptureArea, oldKeys = settings.ShowToolbarShortcuts;
         OverlayResult? result = null;
         int callbacks = 0;
         RegionOverlay Open()
@@ -124,8 +125,18 @@ internal sealed unsafe partial class RegionOverlay
             foreach (float scale in new[] { 1f, 1.25f, 1.5f, 1.75f, 2f })
             {
                 using var monitor = new GdiSurface((int)(820 * scale), (int)(520 * scale));
-                var overlay = new RegionOverlay(monitor, previous, _ => { }) { _scale = scale };
+                settings.ShowToolbarShortcuts = false;
+                var plain = new RegionOverlay(monitor, previous, _ => { }, "Ctrl+F8") { _scale = scale };
+                plain.LayoutModeButtons();
+                Check(plain.RepeatHint == null, "단축키 표시 끄기");
+                plain._cursor = new POINT { X = plain._previousButton.Left, Y = plain._previousButton.Top };
+                Check(plain.RepeatHint == "Ctrl+F8" && plain.CaptureHint().Contains("(R)"), "직전 영역에 마우스를 올려 단축키 확인");
+                settings.ShowToolbarShortcuts = true;
+                var overlay = new RegionOverlay(monitor, previous, _ => { }, "Ctrl+F8") { _scale = scale };
+                Check(overlay.RepeatHint == "Ctrl+F8" && new RegionOverlay(monitor, previous, _ => { }).RepeatHint == null,
+                    "사용자 지정과 등록 실패 시 단축키 안내");
                 overlay.PreviewArea(area);
+                Check(overlay.RepeatHint == null, "영역 조정 중 바로 캡처 안내 숨기기");
                 Check(overlay._modeRects[0].Left > 0 && overlay._lastButton.Right <= monitor.Width &&
                     overlay._lastButton.Bottom <= monitor.Height && overlay._regionButton.Right < overlay._previousButton.Left &&
                     overlay._previousButton.Right < overlay._delayButton.Left && overlay._delayButton.Right < overlay._confirmButton.Left,
@@ -134,6 +145,6 @@ internal sealed unsafe partial class RegionOverlay
                 CaptureCountdown.Draw(g, scale, 10, true);
             }
         }
-        finally { settings.AdjustCaptureArea = old; }
+        finally { settings.AdjustCaptureArea = old; settings.ShowToolbarShortcuts = oldKeys; }
     }
 }

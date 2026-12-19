@@ -2,7 +2,7 @@
 
 namespace LunaCapture.Editor;
 
-internal enum ItemKind { Tool, InsertImage, Color, ShapeColor, ShapeOpacity, ShapePreset, Thickness, FontSize, Undo, Redo, Zoom, OpenImage, History, Copy, SaveAs, OpenFolder, Settings, Done }
+internal enum ItemKind { Tool, Options, Line, InsertImage, Color, ShapeColor, Thickness, FontSize, MaskView, Undo, Redo, Zoom, OpenImage, History, Copy, SaveAs, OpenFolder, Settings, Done }
 
 internal struct ToolbarItem
 {
@@ -11,6 +11,7 @@ internal struct ToolbarItem
     public bool Inside;
     public RECT Bounds;
     public string Tip;
+    public string? Key;
 }
 
 /// <summary>편집기 상단 툴바: 배치, 그리기, 클릭 판정.</summary>
@@ -46,6 +47,15 @@ internal sealed partial class Toolbar : IDisposable
     public string Status = "";
     public bool OutputStatus;
     bool _statusBelow;
+    string? _hoverTip;
+    int _statusLeft, _statusRight;
+    public Tool Context { get; private set; }
+    public bool Typing, EditingNumber;
+    public (LineRoute Route, LineEnd Start, LineEnd End) LineStyle;
+    public int ShapeIndex;
+    public string? SizeDraft;
+    public bool ReplaceSize;
+    public Func<string?>? RepeatKey;
     public bool PanelVisible;
     public OutputTarget CopyTarget;
     public bool SaveRegion;
@@ -60,12 +70,20 @@ internal sealed partial class Toolbar : IDisposable
     public bool ShowMaskView, MaskResultVisible;
     public bool MaskThickness, MaskThicknessEnabled;
 
-    float _s = 1f;
+    float _s = 1f, _dpi = 1f;
     GdiFont? _label, _iconT, _action, _preset;
-    bool _actionIcons;
+    bool _actionIcons, _showKeys;
+    int ToolRowHeight => S(_showKeys ? 62 : 46);
     public int ZoomPercent = 100;
 
     public void SetScale(float scale)
+    {
+        _dpi = scale;
+        MinWidth = (int)MathF.Round(820 * scale);
+        SetDrawingScale(scale);
+    }
+
+    void SetDrawingScale(float scale)
     {
         _s = scale;
         Dispose();
@@ -73,99 +91,131 @@ internal sealed partial class Toolbar : IDisposable
         _label = new GdiFont(UiFonts.Medium, 14 * scale, bold: false);
         _action = new GdiFont(UiFonts.Medium, 16 * scale, bold: false);
         _iconT = new GdiFont(UiFonts.Family, 17 * scale, bold: true);
-        Height = S(52);
+        Height = ToolRowHeight;
     }
 
     int S(float v) => (int)MathF.Round(v * _s);
 
-    public void Layout(int width, bool shapes = false)
+    internal static readonly (Tool Tool, string Key, string Tip)[] Tools =
+    [
+        (Tool.Objects, "V", "드래그해서 여러 객체 선택하기"),
+        (Tool.Select, "E", "복사하거나 자를 영역 선택하기"),
+        (Tool.Rect, "R", "도형과 말풍선 그리기"),
+        (Tool.Arrow, "A", "직선, 꺾인선, 곡선 그리기"),
+        (Tool.Pen, "P", "펜"),
+        (Tool.Highlighter, "H", "형광펜"),
+        (Tool.Text, "T", "텍스트"),
+        (Tool.Number, "N", "번호 넣기"),
+        (Tool.Sticker, "S", "이모지와 스티커 넣기"),
+        (Tool.Mosaic, "M", "모자이크, 블러, 딤드로 가리기")
+    ];
+
+    public void Layout(int width, Tool context, bool shapes) =>
+        Layout(width, context, shapes, Services.AppSettings.Current.ShowToolbarShortcuts);
+
+    void Layout(int width, Tool context, bool shapes, bool showKeys)
     {
-        if (ShapeControls != shapes) HoverIndex = -1;
+        _showKeys = showKeys;
+        if (ShapeControls != shapes || Context != context) HoverIndex = -1;
+        Context = context;
         ShapeControls = shapes;
         Items.Clear();
-        // 기본 폭(1180)에서는 파일 작업도 첫 줄에 두고, 좁은 창은 두 줄을 사용한다.
-        bool compact = width < S(1490);
-        bool slim = width >= S(1180) && width < S(1360);
-        bool narrowRow = slim && width < S(1250);
-        int btn = S(narrowRow ? 26 : width < S(860) || slim ? 28 : compact ? 30 : 36);
-        int gap = S(compact ? 1 : 2), sep = S(narrowRow ? 4 : slim ? 6 : compact ? 8 : 14);
-        int step = S(narrowRow ? 24 : slim ? 26 : 30);
-        int top = (S(52) - btn) / 2;
-        int x = S(8);
-
-        void Add(ItemKind kind, int value, int w, string tip)
+        // 작은 모니터에 최대화하면 Windows가 최소 너비보다 좁은 창을 줄 수 있다.
+        float scale = width < MinWidth ? Math.Max(0.5f, width / 840f) : _dpi;
+        if (scale != _s) SetDrawingScale(scale);
+        MainHeight = ToolRowHeight;
+        Height = MainHeight + S(44);
+        bool compact = width < S(1180);
+        bool tight = width < S(990);
+        int top = S(4), bottom = MainHeight - S(4), gap = S(2), x = S(8);
+        void Add(ItemKind kind, int value, int w, string tip, string? key = null)
         {
-            Items.Add(new ToolbarItem { Kind = kind, Value = value, Bounds = new RECT(x, top, x + w, top + btn), Tip = tip });
-            x += w + gap;
+            Items.Add(new ToolbarItem { Kind = kind, Value = value, Bounds = new RECT(x, top, x + S(w), bottom), Inside = kind == ItemKind.ShapeColor && value == 0,
+                Tip = tip, Key = key });
+            x += S(w) + gap;
         }
 
-        Add(ItemKind.Tool, (int)Tool.Objects, btn, "드래그해서 여러 객체 선택하기 (V)");
-        Add(ItemKind.Tool, (int)Tool.Rect, btn, "도형과 말풍선 그리기 (R)");
-        Add(ItemKind.Tool, (int)Tool.Select, btn, "복사하거나 자를 영역 선택하기 (E)");
-        Add(ItemKind.Tool, (int)Tool.Arrow, btn, "직선, 꺾인선, 곡선 그리기 (A)");
-        Add(ItemKind.Tool, (int)Tool.Pen, btn, "펜 (P)");
-        Add(ItemKind.Tool, (int)Tool.Highlighter, btn, "형광펜 (H)");
-        Add(ItemKind.Tool, (int)Tool.Text, btn, "텍스트 (T)");
-        Add(ItemKind.Tool, (int)Tool.Number, btn, "번호 넣기 (N)");
-        Add(ItemKind.Tool, (int)Tool.Sticker, btn, "이모지와 스티커 넣기 (S)");
-        Add(ItemKind.InsertImage, 0, S(width < S(900) || narrowRow ? 40 : slim ? 64 : 92), "현재 이미지 위에 그림 추가하기 (Ctrl+I)");
-        Add(ItemKind.Tool, (int)Tool.Mosaic, btn, "모자이크, 블러, 딤드로 가리기 (M)");
-        x += sep;
-        if (!shapes)
+        // 도구와 파일 작업은 선택 대상에 따라 이동하지 않는다.
+        int button = tight || (!compact && width < S(1250)) ? 29 : width < S(1340) ? 35 : width < S(1450) ? 40 : 44;
+        foreach (var tool in Tools)
         {
-            Add(ItemKind.Color, 0, S(slim ? 30 : 36), "색상 고르기");
-            x += sep;
+            if (tool.Tool == Tool.Rect) x += S(8);
+            Add(ItemKind.Tool, (int)tool.Tool, button, tool.Tip, tool.Key);
         }
-        Add(ItemKind.Thickness, 0, step, "얇게 (1)");
-        Add(ItemKind.Thickness, 1, step, "보통 (2)");
-        Add(ItemKind.Thickness, 2, step, "굵게 (3)");
-        x += sep;
-        Add(ItemKind.FontSize, -1, step, "글자 크기 줄이기 (최소 8)");
-        Add(ItemKind.FontSize, 0, S(slim ? 56 : 64), "선택하거나 입력 중인 글자의 크기");
-        Add(ItemKind.FontSize, 1, step, "글자 크기 키우기 (최대 144)");
-        x += sep;
-        Add(ItemKind.Undo, 0, btn, "되돌리기 (Ctrl+Z)");
-        Add(ItemKind.Redo, 0, btn, "다시 실행 (Ctrl+Y)");
-        x += sep;
-        Add(ItemKind.Zoom, -1, S(slim ? 24 : 27), "축소 (Ctrl+−)");
-        Add(ItemKind.Zoom, 0, S(slim ? 52 : 57), "화면에 맞추기 (Ctrl+0)");
-        Add(ItemKind.Zoom, 1, S(slim ? 24 : 27), "확대 (Ctrl++)");
-        int leftEnd = x;
+        Add(ItemKind.InsertImage, 0, _showKeys ? 46 : 40, "현재 이미지 위에 그림 추가하기", "Ctrl+I");
+        _actionIcons = width >= S(1530);
+        int regular = _actionIcons ? 76 : tight ? 40 : 54;
+        int wide = _actionIcons ? 108 : tight ? 74 : 82;
+        int actions = width - S(8) - 3 * S(regular) - 4 * S(wide) - gap * 6;
+        x = actions;
+        Add(ItemKind.OpenImage, 0, wide, "다른 이미지로 새 편집 시작하기", "Ctrl+O");
+        Add(ItemKind.History, 0, regular, "캡처 기록 패널 열기/닫기");
+        Add(ItemKind.Copy, 0, wide, "복사하기", "Ctrl+C");
+        Add(ItemKind.SaveAs, 0, wide, "다른 이름으로 저장하기", "Ctrl+S");
+        Add(ItemKind.OpenFolder, 0, wide, "캡처 사진 저장 폴더 열기");
+        Add(ItemKind.Settings, 0, regular, "설정 열기");
+        Add(ItemKind.Done, 0, regular, "편집 창 닫기", "Enter");
 
-        // 너비가 충분하면 아이콘을 함께 표시한다. 작은 화면에서도 설정·완료를 창 밖으로 밀지 않는다.
-        int ActionsWidth(int regular, int folder) => regular * 3 + folder * 4 + gap * 6 + S(10);
-        int iconButton = S(compact ? 70 : 76), iconFolder = S(compact ? 102 : 108);
-        _actionIcons = width >= leftEnd + S(12) + ActionsWidth(iconButton, iconFolder);
-        bool tight = width < leftEnd + S(8) + ActionsWidth(S(56), S(84));
-        int tw = _actionIcons ? iconButton : S(tight ? 44 : 56);
-        int folder = _actionIcons ? iconFolder : S(tight ? 74 : 84);
-        int rightWidth = ActionsWidth(tw, folder);
-        bool wrap = width < leftEnd + S(8) + rightWidth;
-        if (wrap)
+        // 폭이 좁아지면 되돌리기와 확대 도구만 속성 줄 오른쪽으로 옮긴다.
+        if (compact)
         {
-            tw = S(58);
-            folder = S(90);
-            rightWidth = ActionsWidth(tw, folder);
+            top = MainHeight + S(1);
+            bottom = Height - S(1);
         }
-        // 좁은 창에서는 버튼 너비를 유지하고, 여유가 있으면 버튼 사이를 먼저 띄운다.
-        int spare = wrap ? width - rightWidth : width - leftEnd - rightWidth - S(12);
-        gap += Math.Clamp(spare / 6, 0, S(6) - gap);
-        rightWidth = ActionsWidth(tw, folder);
-        Height = S(wrap ? 94 : 52);
-        btn = S(36);
-        top = Height - S(8) - btn;
-        x = width - rightWidth;
-        Add(ItemKind.OpenImage, 0, folder, "다른 이미지로 새 편집 시작하기 (Ctrl+O)");
-        Add(ItemKind.History, 0, tw, "캡처 기록 패널 열기/닫기");
-        Add(ItemKind.Copy, 0, folder, "복사하기 (Ctrl+C)");
-        Add(ItemKind.SaveAs, 0, folder, "다른 이름으로 저장하기 (Ctrl+S)");
-        Add(ItemKind.OpenFolder, 0, folder, "캡처 사진 저장 폴더 열기");
-        Add(ItemKind.Settings, 0, tw, "설정 열기");
-        Add(ItemKind.Done, 0, tw, "편집 창 닫기 (Enter)");
-
-        MinWidth = S(820);
-        MainHeight = Height;
-        if (shapes) LayoutShapeControls(width);
+        int side = _showKeys ? 45 : 32;
+        x = (compact ? width - S(8) : actions - S(12)) - 4 * S(side) - S(58) - S(10) - 4 * gap;
+        int viewLeft = x;
+        Add(ItemKind.Undo, 0, side, "되돌리기", "Ctrl+Z");
+        Add(ItemKind.Redo, 0, side, "다시 실행", "Ctrl+Y");
+        x += S(10);
+        Add(ItemKind.Zoom, -1, side, "축소", "Ctrl+−");
+        Add(ItemKind.Zoom, 0, 58, "화면에 맞추기", "Ctrl+0");
+        Add(ItemKind.Zoom, 1, side, "확대", "Ctrl++");
+        top = MainHeight + S(6);
+        bottom = Height - S(6);
+        x = S(8);
+        if (context is Tool.Rect or Tool.Number or Tool.Sticker or Tool.Mosaic or Tool.Arrow)
+        {
+            string options = context switch
+            {
+                Tool.Rect => "도형과 말풍선", Tool.Number => "번호", Tool.Sticker => "스티커",
+                Tool.Arrow => "선", _ => "가리기"
+            };
+            Add(ItemKind.Options, 0, context == Tool.Rect ? 50 : context == Tool.Arrow ? 46 : 68, options + " 설정 열기");
+            x += S(5);
+        }
+        if (shapes)
+        {
+            Add(ItemKind.ShapeColor, 0, 40, "채우기 색상과 불투명도");
+            Add(ItemKind.ShapeColor, 1, 40, "테두리 색상과 불투명도");
+            x += S(8);
+        }
+        if (!shapes && context is not (Tool.Sticker or Tool.Select or Tool.Objects))
+            Add(ItemKind.Color, 0, 38, "색상 고르기");
+        if (context is not (Tool.Text or Tool.Select or Tool.Objects))
+        {
+            for (int i = 0; i < 3; i++)
+                Add(ItemKind.Thickness, i, 32, i == 0 ? "얇게" : i == 1 ? "보통" : "굵게", (i + 1).ToString());
+            x += S(6);
+        }
+        if (context == Tool.Mosaic) Add(ItemKind.MaskView, 0, 148, "영역 추가와 결과 보기 전환", "Space");
+        if (context is Tool.Text or Tool.Rect or Tool.Number)
+        {
+            Add(ItemKind.FontSize, -1, 26, "글자 크기 줄이기 (최소 8)");
+            Add(ItemKind.FontSize, 0, 58, "글자 크기 입력 (8~144)");
+            Add(ItemKind.FontSize, 1, 26, "글자 크기 키우기 (최대 144)");
+        }
+        if (context == Tool.Arrow)
+        {
+            for (int i = 0; i < 12; i++)
+            {
+                if (i == 3) continue;
+                if (i == 4 || i == 8) x += S(compact ? 6 : 58);
+                Add(ItemKind.Line, i, compact ? 25 : 42, EditorWindow.LineOptionTip(i));
+            }
+        }
+        _statusLeft = x + S(8);
+        _statusRight = compact ? viewLeft - S(10) : width - S(10);
     }
 
     public int HitTest(int x, int y)
@@ -173,8 +223,7 @@ internal sealed partial class Toolbar : IDisposable
         for (int i = 0; i < Items.Count; i++)
         {
             var b = Items[i].Bounds;
-            if (ShowMaskView && Items[i] is { Kind: ItemKind.FontSize, Value: -1 })
-                b.Right = Items[i + 2].Bounds.Right;
+            if (!ShowMaskView && Items[i].Kind == ItemKind.MaskView) continue;
             if (x >= b.Left && x < b.Right && y >= b.Top && y < b.Bottom) return i;
         }
         return -1;
@@ -188,13 +237,26 @@ internal sealed partial class Toolbar : IDisposable
         foreach (float scale in new[] { 1f, 1.25f, 1.5f, 1.75f, 2f })
         {
             toolbar.SetScale(scale);
-            foreach (bool shapes in new[] { false, true })
-            foreach (int width in new[] { 820, 859, 860, 899, 900, 960, 1024, 1179, 1180, 1200, 1249, 1250, 1280, 1299, 1300, 1350, 1360, 1440, 1490, 1600, 1920 })
+            foreach (bool showKeys in new[] { false, true })
+            foreach (Tool context in Enum.GetValues<Tool>())
+            foreach (int width in new[] { 640, 768, 819, 820, 960, 989, 990, 1024, 1179, 1180, 1200, 1249, 1250, 1280, 1339, 1340, 1449, 1450, 1529, 1530, 1600, 1920 })
             {
-                int pixels = toolbar.S(width);
-                toolbar.Layout(pixels, shapes);
+                int pixels = (int)MathF.Round(width * scale);
+                bool shapes = context == Tool.Rect;
+                toolbar.ShowMaskView = context == Tool.Mosaic;
+                toolbar.Layout(pixels, context, shapes, showKeys);
+                if (!toolbar.Hint(toolbar.Items.First(t => t.Kind == ItemKind.Tool)).Contains("(V)"))
+                    throw new Exception("객체 선택 단축키 도움말 누락");
                 if (shapes) toolbar.TestShapeControls();
-                if (width >= 1180 && toolbar.MainHeight != toolbar.S(52))
+                if (toolbar.Items.Count(t => t.Kind == ItemKind.Tool) != Enum.GetValues<Tool>().Length)
+                    throw new Exception("툴바 도구 누락");
+                toolbar.Typing = true;
+                if (toolbar.AvailableKey(toolbar.Items.First(t => t.Kind == ItemKind.Tool)) != null ||
+                    toolbar.AvailableKey(toolbar.Items.Single(t => t.Kind == ItemKind.Done)) != null ||
+                    toolbar.AvailableKey(toolbar.Items.Single(t => t.Kind == ItemKind.Copy)) != "Ctrl+C")
+                    throw new Exception("글자 입력 중 툴바 단축키 표시 오류");
+                toolbar.Typing = false;
+                if (toolbar.Height != toolbar.S(showKeys ? 62 : 46) + toolbar.S(44))
                     throw new Exception($"툴바 기본 폭 줄바꿈 {width} / {scale}");
                 foreach (var item in toolbar.Items.Where(x => x.Kind is ItemKind.Copy or ItemKind.SaveAs))
                 {
@@ -207,11 +269,17 @@ internal sealed partial class Toolbar : IDisposable
                 var insert = toolbar.Items.Single(x => x.Kind == ItemKind.InsertImage);
                 if (open.Bounds.Width < toolbar.S(74) || insert.Bounds.Width < toolbar.S(40) ||
                     (insert.Bounds.Bottom > open.Bounds.Top && insert.Bounds.Right >= open.Bounds.Left) ||
-                    !open.Tip.Contains("Ctrl+O") || !insert.Tip.Contains("Ctrl+I"))
+                    open.Key != "Ctrl+O" || insert.Key != "Ctrl+I")
                     throw new Exception($"파일 열기와 그림 삽입 버튼 확인 필요 {width} / {scale}");
                 for (int i = 0; i < toolbar.Items.Count; i++)
                 {
-                    var b = toolbar.Items[i].Bounds;
+                    var item = toolbar.Items[i];
+                    var b = item.Bounds;
+                    if (showKeys && item.Key is { } key &&
+                        measure.MeasureWidth(key, toolbar._preset!) + toolbar.S(7) > b.Width)
+                        throw new Exception($"단축키 잘림 {key} {width} / {scale}");
+                    if (item.Kind == ItemKind.Tool && (item.Key?.Length != 1 || Tools.Count(t => t.Key == item.Key) != 1))
+                        throw new Exception("도구 단축키 중복 또는 누락");
                     if (b.Left < 0 || b.Right > pixels || b.Top < 0 || b.Bottom > toolbar.Height ||
                         toolbar.HitTest(b.Left, b.Top) != i || toolbar.HitTest(b.Right - 1, b.Bottom - 1) != i)
                         throw new Exception($"툴바 버튼 배치 오류 {width} / {scale} / {toolbar.Items[i].Kind}");
@@ -224,38 +292,34 @@ internal sealed partial class Toolbar : IDisposable
     {
         g.FillRect(Bg, 0, 0, width, Height);
         g.FillRect(Separator, 0, Height - 1, width, 1);
-        if (ShapeControls) DrawShapeDivider(g, width);
+        g.FillRect(0xFF2C2C36, 0, MainHeight, width, Height - MainHeight - 1);
+        g.FillRect(Separator, 0, MainHeight, width, 1);
         foreach (var item in Items)
-            if (item.Kind is ItemKind.Color or ItemKind.Undo || item.Kind == ItemKind.FontSize && item.Value == -1)
-                g.FillRect(Separator, item.Bounds.Left - S(item.Bounds.Height < S(36) ? 4 : 8), S(15), S(1), S(22));
+            if (item.Kind == ItemKind.Tool && item.Value == (int)Tool.Rect || item.Kind is ItemKind.Undo or ItemKind.OpenImage)
+            {
+                var b = item.Bounds;
+                g.FillRect(Separator, b.Left - S(6), (b.Top + b.Bottom) / 2 - S(11), S(1), S(22));
+            }
 
         for (int i = 0; i < Items.Count; i++)
         {
             var it = Items[i];
             var b = it.Bounds;
-            if (it.Kind is ItemKind.ShapeColor or ItemKind.ShapeOpacity or ItemKind.ShapePreset)
+            if (it.Kind == ItemKind.ShapeColor)
             {
                 DrawShapeControl(g, it, i == HoverIndex);
                 continue;
             }
-            // 가림 영역을 배치하는 동안 글자 크기 자리를 화면 전환에 사용한다.
-            if (ShowMaskView && it.Kind == ItemKind.FontSize)
-            {
-                if (it.Value == -1)
-                {
-                    int right = Items[i + 2].Bounds.Right;
-                    bool hover = HoverIndex >= i && HoverIndex <= i + 2;
-                    g.FillRoundRect(hover ? 0xFF62577F : 0xFF443B5D, b.Left, b.Top, right - b.Left, b.Height, S(5));
-                    g.CenterText(MaskResultVisible ? "영역 추가 (Space)" : "결과 보기 (Space)", _label!, IconColor,
-                        b.Left, b.Top, right - b.Left, b.Height);
-                }
-                continue;
-            }
+            if (it.Kind == ItemKind.MaskView && !ShowMaskView) continue;
+            if (it.Kind == ItemKind.Line && it.Value is 4 or 8 && b.Width >= S(42))
+                g.CenterText(it.Value == 4 ? "시작점" : "끝점", _label!, 0xFFD2D2E0,
+                    b.Left - S(58), b.Top, S(58), b.Height);
             bool selected = it.Kind switch
             {
                 ItemKind.Tool => it.Value == (int)CurrentTool,
                 ItemKind.Thickness => (!MaskThickness || MaskThicknessEnabled) && it.Value == ThicknessIndex,
                 ItemKind.History => PanelVisible,
+                ItemKind.Line => it.Value == (int)LineStyle.Route || it.Value == 4 + (int)LineStyle.Start || it.Value == 8 + (int)LineStyle.End,
                 _ => false,
             };
             bool enabled = it.Kind switch
@@ -268,39 +332,60 @@ internal sealed partial class Toolbar : IDisposable
 
             if (it.Kind == ItemKind.Done)
                 g.FillRoundRect(i == HoverIndex ? 0xFF8876EF : 0xFF705EDC, b.Left, b.Top, b.Width, b.Height, S(9));
+            else if (it.Kind == ItemKind.MaskView)
+                g.FillRoundRect(i == HoverIndex ? 0xFF62577F : 0xFF443B5D, b.Left, b.Top, b.Width, b.Height, S(6));
             else if (selected)
                 g.FillRoundRect(it.Kind == ItemKind.Thickness ? Hover : 0xFF494065, b.Left, b.Top, b.Width, b.Height, S(8));
             else if (i == HoverIndex && enabled && it.Kind != ItemKind.Color)
                 g.FillRoundRect(Hover, b.Left, b.Top, b.Width, b.Height, S(8));
 
             uint fg = !enabled ? Dim : selected ? 0xFFDBD4FF : IconColor;
+            if (_showKeys && AvailableKey(it) is { } key)
+            {
+                bool inline = it.Kind is ItemKind.Thickness or ItemKind.MaskView;
+                int w = Math.Max(S(inline ? 15 : 19), (int)Math.Ceiling(g.MeasureWidth(key, _preset!)) + S(inline ? 4 : 7));
+                int h = S(18);
+                int x = inline ? b.Right - w - S(2) : b.Left + (b.Width - w) / 2;
+                int y = inline ? b.Top + (b.Height - h) / 2 : b.Bottom - h - S(b.Top < MainHeight ? 4 : 1);
+                g.FillRoundRect(selected ? 0xFFBEB2FF : 0xA5111119, x, y, w, h, S(5));
+                g.CenterText(key, _preset!, !enabled ? Dim : selected ? 0xFF201937 : 0xFFE1DDF6, x, y, w, h);
+                if (inline) it.Bounds.Right = x;
+                else it.Bounds.Bottom = y;
+            }
             DrawItem(g, it, fg, i == HoverIndex);
         }
 
-        // 상태 메시지: 왼쪽 그룹과 오른쪽 버튼 사이 빈 공간에.
         _statusBelow = false;
+        _hoverTip = null;
         string text = Status;
-        if (HoverIndex >= 0 && HoverIndex < Items.Count)
+        if (SizeDraft != null) return;
+        if ((uint)HoverIndex < Items.Count)
         {
             var hovered = Items[HoverIndex];
             text = hovered switch
             {
-                { Kind: ItemKind.FontSize } when ShowMaskView => "영역 지정 ↔ 결과 보기 (Space)",
                 { Kind: ItemKind.Thickness } when MaskThicknessEnabled => $"강조선 두께 ({hovered.Value + 1})",
                 { Kind: ItemKind.Thickness } when MaskThickness => "바깥쪽을 가릴 때 강조선 두께를 바꿀 수 있어요.",
-                _ => hovered.Tip,
+                _ => Hint(hovered),
             };
         }
-        if (text.Length > 0 && _label != null && !FileTipVisible)
-        {
-            int left = MainHeight > S(52) ? S(14) : Items.Last(x => x.Kind == ItemKind.Zoom).Bounds.Right + S(16);
-            int right = Items.First(x => x.Kind == ItemKind.OpenImage).Bounds.Left - S(12);
-            float w = g.MeasureWidth(text, _label);
-            if (w <= right - left)
-                g.Text(text, _label, 0xFFC1C1CE, left, MainHeight - S(26) - g.LineHeight(_label) / 2);
-            else _statusBelow = OutputStatus && HoverIndex < 0;
-        }
+        if (FileTipVisible) return;
+        if (text.Length == 0 && Context is Tool.Objects or Tool.Select)
+            text = Context == Tool.Objects ? "드래그해서 여러 객체를 선택하세요." : "복사하거나 자를 곳을 드래그하세요.";
+        if (_showKeys && text.Length == 0 && _statusRight - _statusLeft >= S(166) && RepeatKey?.Invoke() is { } shortcut)
+            text = $"직전 영역 다시 캡처 ({shortcut})";
+        if (text.Length == 0) return;
+        if (g.MeasureWidth(text, _label!) <= _statusRight - _statusLeft)
+            g.Text(text, _label!, 0xFFCFCFDE, _statusLeft, MainHeight + S(22) - g.LineHeight(_label!) / 2);
+        else if ((uint)HoverIndex < Items.Count) _hoverTip = text;
+        else _statusBelow = OutputStatus;
     }
+
+    string? AvailableKey(ToolbarItem item) => EditingNumber || SizeDraft != null ||
+        Typing && item.Kind is ItemKind.Tool or ItemKind.InsertImage or ItemKind.Thickness or ItemKind.Done ||
+        item.Kind == ItemKind.Thickness && MaskThickness && !MaskThicknessEnabled ? null : item.Key;
+
+    string Hint(ToolbarItem item) => AvailableKey(item) is { } key ? $"{item.Tip} ({key})" : item.Tip;
 
     bool FileTipVisible => HoverIndex >= 0 && HoverIndex < Items.Count &&
         Items[HoverIndex].Kind is ItemKind.OpenImage or ItemKind.InsertImage or ItemKind.Copy or ItemKind.SaveAs or ItemKind.Done;
@@ -308,10 +393,11 @@ internal sealed partial class Toolbar : IDisposable
     // 폭에 따라 상태 문구가 생략돼도 열기와 삽입의 차이를 같은 위치에 안내한다.
     public void DrawFileTip(Gfx g, int width)
     {
-        if (!FileTipVisible && !_statusBelow) return;
+        if (!FileTipVisible && !_statusBelow && _hoverTip == null) return;
         var item = _statusBelow ? default : Items[HoverIndex];
-        string tip = _statusBelow ? Status : item.Kind switch
+        string tip = _statusBelow ? Status : _hoverTip ?? item.Kind switch
         {
+            ItemKind.Copy or ItemKind.SaveAs or ItemKind.Done when AvailableKey(item) == null => item.Tip,
             ItemKind.Copy => CopyTarget switch
             {
                 OutputTarget.Region => "선택한 영역만 복사하기 (Ctrl+C)\n전체 이미지를 복사하려면 Ctrl+Shift+C를 누르세요.",
@@ -322,7 +408,7 @@ internal sealed partial class Toolbar : IDisposable
                 ? "선택한 영역만 저장하기 (Ctrl+S)\n전체 이미지를 저장하려면 Ctrl+Shift+S를 누르세요."
                 : "전체 이미지 저장하기 (Ctrl+S)",
             ItemKind.Done when DoneTip.Length > 0 => DoneTip,
-            _ => item.Tip
+            _ => Hint(item)
         };
         var lines = tip.Split('\n');
         float w = lines.Max(line => g.MeasureWidth(line, _label!)) + S(24);
@@ -349,10 +435,37 @@ internal sealed partial class Toolbar : IDisposable
                 DrawToolIcon(g, (Tool)it.Value, fg, cx, cy, r);
                 break;
 
+            case ItemKind.Options:
+                string title = Context switch
+                {
+                    Tool.Arrow => "선", Tool.Number => "번호",
+                    Tool.Sticker => "스티커", _ => "가리기"
+                };
+                g.FillRoundRect(hover ? 0xFF555569 : 0xFF41414F, b.Left, b.Top, b.Width, b.Height, S(6));
+                if (Context == Tool.Rect)
+                {
+                    DrawShapeIcon(g, ShapeIndex, cx - S(6), cy, _s, fg);
+                    g.FillPolygon(fg, [new(cx+S(9),cy-S(2)), new(cx+S(17),cy-S(2)), new(cx+S(13),cy+S(2))]);
+                }
+                else CenterText(g, title + " ▾", _label!, fg, b);
+                break;
+            case ItemKind.Line:
+                bool route = it.Value < 3;
+                var line = new ArrowAnnotation
+                {
+                    Color = fg, Width = S(2), DetailScale = _s,
+                    Route = route ? (LineRoute)it.Value : LineRoute.Straight,
+                    Start = it.Value is >= 4 and < 8 ? (LineEnd)(it.Value % 4) : LineEnd.Plain,
+                    End = it.Value >= 8 ? (LineEnd)(it.Value % 4) : LineEnd.Plain,
+                    From = new(cx - S(9), cy + (route ? S(6) : 0)), To = new(cx + S(9), cy - (route ? S(6) : 0))
+                };
+                line.Draw(null!, g);
+                break;
             case ItemKind.InsertImage:
-                if (b.Width <= S(40)) CenterText(g, "삽입", _label!, fg, b);
-                else if (b.Width <= S(64)) CenterText(g, "그림 삽입", _label!, fg, b);
-                else Icons.Label(g, b, IconKind.Picture, S(18), S(6), "그림 삽입", _label!, fg);
+                Icons.Draw(g, IconKind.Picture, cx - S(2), cy - S(1), S(19), fg);
+                g.FillEllipse(0xFF353142, cx + S(2), cy, S(13), S(13));
+                g.Line(0xFFC8BDFF, S(2), cx + S(4), cy + S(6), cx + S(13), cy + S(6));
+                g.Line(0xFFC8BDFF, S(2), cx + S(8.5f), cy + S(1.5f), cx + S(8.5f), cy + S(10.5f));
                 break;
             case ItemKind.Color:
             {
@@ -372,8 +485,24 @@ internal sealed partial class Toolbar : IDisposable
                 break;
             }
 
+            case ItemKind.MaskView:
+                CenterText(g, MaskResultVisible ? "영역 추가" : "결과 보기", _label!, fg, b);
+                break;
             case ItemKind.FontSize:
-                CenterText(g, it.Value < 0 ? "A−" : it.Value > 0 ? "A+" : $"{TextSize:0.#} px", _label!, fg, b);
+                if (it.Value != 0) CenterText(g, it.Value < 0 ? "A−" : "A+", _label!, fg, b);
+                else
+                {
+                    g.FillRoundRect(SizeDraft != null && ReplaceSize ? 0xFF554889 : 0xFF1D1D26,
+                        b.Left, b.Top + S(3), b.Width, b.Height - S(6), S(5));
+                    g.RoundRect(SizeDraft != null || hover ? Accent : 0xFF51515E, _s,
+                        b.Left, b.Top + S(3), b.Width, b.Height - S(6), S(5));
+                    CenterText(g, SizeDraft ?? $"{TextSize:0.#}", _label!, fg, b);
+                    if (SizeDraft != null && !ReplaceSize)
+                    {
+                        float caret = cx + g.MeasureWidth(SizeDraft, _label!) / 2 + S(1);
+                        g.Line(fg, _s, caret, cy - S(8), caret, cy + S(8));
+                    }
+                }
                 break;
 
             case ItemKind.Zoom:
@@ -397,6 +526,12 @@ internal sealed partial class Toolbar : IDisposable
                     ItemKind.Done => ("완료", IconKind.Check),
                     _ => throw new ArgumentOutOfRangeException()
                 };
+                if (_showKeys && it.Kind is (ItemKind.History or ItemKind.OpenFolder or ItemKind.Settings))
+                {
+                    Icons.Draw(g, icon, cx, b.Top + S(16), S(16), fg);
+                    g.CenterText(text, _preset!, fg, b.Left, b.Bottom - S(22), b.Width, S(18));
+                    break;
+                }
                 if (it.Kind == ItemKind.Done) fg = 0xFFFFFFFF;
                 Icons.Label(g, b, _actionIcons ? icon : IconKind.None, S(16), S(8), text, _action!, fg);
                 break;

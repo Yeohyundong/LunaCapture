@@ -124,14 +124,15 @@ internal static unsafe class Program
                 g.FillRect(0xFF1C1C20, 0, 0, w, h);
                 var tb = new LunaCapture.Editor.Toolbar();
                 tb.SetScale(1f);
-                tb.Layout(w);
+                tb.Layout(w, LunaCapture.Editor.Tool.Rect, true);
+                tb.ShapeStroke = 0xFFE5484D;
                 tb.CurrentTool = LunaCapture.Editor.Tool.Rect;
                 tb.CurrentColor = 0xFFE5484D;
                 tb.ThicknessIndex = 1;
                 tb.Draw(g, w);
                 // 캡처 이미지처럼 밝은 바탕
-                g.FillRect(0xFFF4F5F7, 16, 64, w - 32, h - 80);
-                g.FillRect(0xFF2F3A4A, 16, 64, (w - 32) / 2, h - 80); // 어두운 바탕 절반 (흰 풍선 경계 확인용)
+                g.FillRect(0xFFF4F5F7, 16, tb.Height + 12, w - 32, h - tb.Height - 28);
+                g.FillRect(0xFF2F3A4A, 16, tb.Height + 12, (w - 32) / 2, h - tb.Height - 28); // 어두운 바탕 절반 (흰 풍선 경계 확인용)
             }
             using (var g = new Gfx(surf.Dc, forImage: true))
             {

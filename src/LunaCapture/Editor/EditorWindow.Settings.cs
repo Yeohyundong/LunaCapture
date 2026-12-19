@@ -14,6 +14,13 @@ internal sealed unsafe partial class EditorWindow
         else ShowStatus("미리보기에서는 설정을 변경할 수 없어요");
     }
 
+    internal void RefreshToolbar()
+    {
+        _toolbar.HoverIndex = -1;
+        if (_clientW > 0 && _clientH > 0) LayoutCanvas(_clientW, _clientH);
+        Invalidate();
+    }
+
     internal void ReloadHistory()
     {
         if (_openEntry == null) return;

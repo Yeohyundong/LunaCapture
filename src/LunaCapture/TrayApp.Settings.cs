@@ -35,6 +35,7 @@ internal sealed unsafe partial class TrayApp
     {
         switch (action)
         {
+            case SettingAction.ToolbarChanged: _editor?.RefreshToolbar(); break;
             case SettingAction.Hotkeys: OpenHotkeySettings(); break;
             case SettingAction.Takeover: SetTakeover(Settings.PrintScreenTakeover != true); break;
             case SettingAction.AutoUpdate: ToggleAutoUpdate(); break;

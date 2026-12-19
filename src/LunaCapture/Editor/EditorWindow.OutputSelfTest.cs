@@ -18,6 +18,7 @@ internal sealed unsafe partial class EditorWindow
         }
 
         var s = AppSettings.Current;
+        bool oldKeys = s.ShowToolbarShortcuts;
         var previous = (s.AutoSaveImage, s.AutoCopyImage, s.HistoryMax, s.ImageFolder);
         string dir = Directory.CreateDirectory(Path.Combine(root, "editor-" + Guid.NewGuid().ToString("N"))).FullName;
         var original = new PixelImage(240, 180);
@@ -66,6 +67,99 @@ internal sealed unsafe partial class EditorWindow
         try
         {
             s.ImageFolder = dir;
+            s.ShowToolbarShortcuts = false;
+            var barTest = Start(new PhotoOutput("toolbar.png"));
+            barTest.OnResize(1180, 720);
+            int plainHeight = barTest._toolbar.Height;
+            barTest.OnKeyDown('P', false, false);
+            Check(barTest._tool == Tool.Pen, "단축키 표시를 꺼도 펜 선택");
+            barTest.OnKeyDown('R', false, false);
+            s.ShowToolbarShortcuts = true;
+            barTest.RefreshToolbar();
+            Check(barTest._toolbar.Height > plainHeight, "편집 중 단축키 표시 켜기");
+            var done = barTest._toolbar.Items.Single(i => i.Kind == ItemKind.Done).Bounds;
+            foreach (var tool in Toolbar.Tools)
+            {
+                barTest.OnKeyDown(tool.Key[0], false, false);
+                Check(barTest._tool == tool.Tool &&
+                    barTest._toolbar.Items.Single(i => i.Kind == ItemKind.Done).Bounds.Equals(done),
+                    $"도구 단축키와 완료 버튼 위치 {tool.Key}");
+            }
+            var pointer = barTest._toolbar.Items.Single(t => t.Kind == ItemKind.Tool && t.Key == "V").Bounds;
+            barTest.OnMouseDown((pointer.Left + pointer.Right) / 2, pointer.Bottom - 5);
+            Check(barTest._tool == Tool.Objects, "단축키 표시 부분 클릭");
+            barTest._selected = barTest._items[0];
+            barTest.Invalidate();
+            Check(barTest._toolbar.ShapeControls, "선택한 도형의 속성");
+            barTest.OnKeyDown('3', false, false);
+            Check(barTest._items[0].Width == LineWidths[2] * barTest._scale, "굵기 단축키");
+            barTest.OnKeyDown('Z', true, false);
+            Check(barTest._items[0].Width == 4, "굵기 변경 취소");
+            s.ShowToolbarShortcuts = false;
+            barTest.RefreshToolbar();
+            Check(barTest._toolbar.Height == plainHeight && barTest._items[0].Width == 4, "단축키 표시 끄기와 작업 유지");
+            var b = Start(new PhotoOutput("shape-toolbar.png"));
+            b.OnResize(1180, 720);
+            b._marquee = null;
+            b._selected = b._items[0];
+            b.Invalidate();
+            void ClickButton(ItemKind kind, int value = 0)
+            {
+                var bounds = b._toolbar.Items.Single(i => i.Kind == kind && (kind == ItemKind.Options || i.Value == value)).Bounds;
+                b.OnMouseDown((bounds.Left + bounds.Right) / 2, (bounds.Top + bounds.Bottom) / 2);
+            }
+            void ClickCell(RectF cell)
+            {
+                var rect = b.StripRect();
+                b.OnMouseDown(rect.Left + (int)((cell.X + cell.Width/2)*b._scale),
+                    rect.Top + (int)((cell.Y + cell.Height/2)*b._scale));
+            }
+            foreach (int id in new[] { 3, 2, 1, 0 })
+            {
+                ClickButton(ItemKind.Options);
+                ClickCell(ShapeCell(id));
+                Check(b.ShapeTarget is { } shape && shape.Shape == ShapeKinds[id] &&
+                    (shape.Tail != null) == (id == 3) && !b.HasStrip, $"도형 선택 {id}");
+            }
+            ClickButton(ItemKind.ShapeColor);
+            Check(b.PaintOpen && b._paintInside == true, "채우기 메뉴");
+            ClickCell(PaintCell(4));
+            var fill = b.ShapeFill;
+            var track = b.OpacityTrack(b.StripRect());
+            int undoCount = b._undo.Count;
+            Check(fill == Toolbar.Palette[4] && b.ShapeStroke == 0xFFFF0000, "채우기만 변경");
+            foreach (bool apply in new[] { false, true })
+            {
+                b._opacityDrag = (track, true);
+                b._opacityPercent = -1;
+                b.TrackOpacity((track.Left + track.Right) / 2);
+                Check(b.PreviewPaint().Fill == WithOpacity(fill, 50) && b.ShapeFill == fill, "불투명도 미리보기");
+                b.EndOpacity(apply, releaseCapture: false);
+                Check(b._undo.Count == undoCount + (apply ? 1 : 0) &&
+                    b.ShapeFill == (apply ? WithOpacity(fill, 50) : fill), "불투명도 취소와 적용");
+            }
+            ClickButton(ItemKind.ShapeColor, 1);
+            ClickCell(PaintCell(ClearPaint));
+            Check(b.ShapeStroke >> 24 == 0 && b.ShapeFill == WithOpacity(fill, 50), "테두리만 제거");
+            b.OnKeyDown(Win.VK_ESCAPE, false, false);
+            Check(!b.HasStrip, "색상 메뉴 닫기");
+            ClickButton(ItemKind.FontSize);
+            b.OnChar('3'); b.OnChar('6'); b.OnChar('\r');
+            Check(b.CurrentTextSize == 36 && b._toolbar.SizeDraft == null, "글자 크기 직접 입력");
+            ClickButton(ItemKind.FontSize);
+            b.OnChar('9'); b.OnKeyDown(Win.VK_ESCAPE, false, false);
+            Check(b.CurrentTextSize == 36, "글자 크기 취소");
+            ClickButton(ItemKind.FontSize);
+            b.OnChar('1'); b.OnChar('4'); b.OnChar('5'); b.OnChar('\r');
+            Check(b.CurrentTextSize == 36, "글자 크기 범위 검사");
+            b.SetTool(Tool.Text);
+            b.StartText(new PointF(25, 25));
+            b.OnChar('x');
+            ClickButton(ItemKind.FontSize);
+            b.OnChar('4'); b.OnChar('2'); b.OnChar('\r');
+            Check(b.Editing?.Text == "x" && b.CurrentTextSize == 42, "크기 입력 중 본문 유지");
+            b.CommitText();
+
             for (int mask = 0; mask < 8; mask++)
             {
                 s.AutoSaveImage = (mask & 1) != 0;
@@ -185,6 +279,7 @@ internal sealed unsafe partial class EditorWindow
         finally
         {
             w?.Destroy();
+            s.ShowToolbarShortcuts = oldKeys;
             (s.AutoSaveImage, s.AutoCopyImage, s.HistoryMax, s.ImageFolder) = previous;
         }
     }

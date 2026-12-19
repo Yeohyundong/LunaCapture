@@ -43,6 +43,19 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     POINT _lastClickPos;
     Annotation? _lastClickItem;
     readonly Toolbar _toolbar = new();
+    internal Func<string?>? RepeatKey { init => _toolbar.RepeatKey = value; }
+    Tool PropertyTool => _objectSelection.Count > 1 ? Tool.Objects : (_selected ?? Editing) switch
+    {
+        RectAnnotation or BubbleAnnotation => Tool.Rect,
+        ArrowAnnotation => Tool.Arrow,
+        TextAnnotation => Tool.Text,
+        PenAnnotation pen => pen.Highlighter ? Tool.Highlighter : Tool.Pen,
+        NumberAnnotation => Tool.Number,
+        StickerAnnotation => Tool.Sticker,
+        MosaicAnnotation => Tool.Mosaic,
+        null => _tool,
+        _ => Tool.Objects
+    };
 
     GdiSurface? _committed, _work, _back;
     Annotation? _active;
@@ -127,7 +140,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     {
         _scale = scale;
         _toolbar.SetScale(scale);
-        _toolbar.Layout((int)(1180 * scale), ShapeColorsActive);
+        _toolbar.Layout((int)(1180 * scale), PropertyTool, ShapeColorsActive);
         _barFont?.Dispose();
         _barFont = new GdiFont(UiFonts.Medium, 14 * scale, bold: false);
         _panel?.SetScale(scale);
@@ -141,6 +154,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     /// </summary>
     void SwitchTo(EditorDocument doc)
     {
+        FinishSizeInput(true);
         if (!FinishNumberEdit(true)) return;
         CommitText();
         if (!SaveIfChanged()) return;
@@ -455,6 +469,9 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 }
                 return 0;
 
+            case 0x0008: // WM_KILLFOCUS
+                FinishSizeInput(true);
+                return 0;
             case Win.WM_CLOSE:
                 Close(allowDiscard: true);
                 return 0;
@@ -478,6 +495,11 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         int order = HitShapeOrder(x, y);
         if (_orderHover != order) { _orderHover = order; Invalidate(); }
         if (HasStrip && StripMode == 1) HoverEmoji(HitStrip(x, y));
+        if (HasStrip && StripMode == 3 && HitStrip(x, y) is var cell && cell != _shapeHover)
+        {
+            _shapeHover = cell;
+            Invalidate();
+        }
         if (_panel?.IsScrolling == true) { _panel.DragScrollbar(y); Invalidate(); return; }
         if (_maskStrengthDraft.HasValue) { TrackMaskStrength(x); return; }
         if (PanelShown && !_dragging && _panel!.SetHover(x, y)) Invalidate();
@@ -550,15 +572,14 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     void OnMouseDown(int x, int y)
     {
         if (_panOrigin != null || _opacityDrag != null || !FinishNumberEdit(true)) return;
+        FinishSizeInput(true);
         if (y < _toolbar.Height)
         {
             int i = _toolbar.HitTest(x, y);
             if (i >= 0)
             {
                 var item = _toolbar.Items[i];
-                if (item.Kind is ItemKind.ShapeColor or ItemKind.ShapeOpacity or ItemKind.ShapePreset)
-                    OnShapeControl(item, x);
-                else OnToolbarClick(item);
+                OnToolbarClick(item);
             }
             return;
         }
@@ -569,6 +590,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         }
         if (HitStrip(x, y) is var si and >= 0)
         {
+            if (PaintOpen) { ClickPaint(si, x); return; }
             if (StripMode == 1) { ClickEmoji(si, y); return; }
             if (StripMode == 5 && si is StrengthSlider or GlowSlider)
             {
@@ -804,9 +826,17 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
     void OnToolbarClick(ToolbarItem item)
     {
+        if (PaintOpen && item.Kind != ItemKind.ShapeColor) _stripOpen = false;
         switch (item.Kind)
         {
             case ItemKind.Tool: SetTool((Tool)item.Value); break;
+            case ItemKind.Options:
+                _stripOpen = !_stripOpen;
+                if (_stripOpen && StripMode == 1) OpenEmoji();
+                Invalidate();
+                break;
+            case ItemKind.Line: _stripOpen = false; ChooseLineOption(item.Value); Invalidate(); break;
+            case ItemKind.ShapeColor: TogglePaint(item.Inside); break;
             case ItemKind.OpenImage: OpenImageFile(); break;
             case ItemKind.InsertImage: PickImages(); break;
             case ItemKind.Color: OpenColorPalette(); break;
@@ -816,9 +846,10 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 if (Editing is RectAnnotation r) { r.Width = LineWidths[_thickness] * _scale; RenderActive(); }
                 RestyleSelected(color: false);
                 break;
+            case ItemKind.MaskView: ToggleMaskView(); break;
             case ItemKind.FontSize:
-                if (ShowMaskViewControl) ToggleMaskView();
-                else if (item.Value != 0) ChangeTextSize(item.Value * 2);
+                if (item.Value == 0) BeginSizeInput();
+                else ChangeTextSize(item.Value * 2);
                 break;
             case ItemKind.Zoom: ZoomStep(item.Value); break;
             case ItemKind.Undo: Undo(); break;
@@ -840,6 +871,15 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
     void OnKeyDown(int vk, bool ctrl, bool shift)
     {
+        if (_toolbar.SizeDraft != null)
+        {
+            // Enter와 숫자는 WM_CHAR에서 한 번만 처리한다. 입력 중인 본문으로 전달하지 않는다.
+            if (vk == Win.VK_ESCAPE) FinishSizeInput(false);
+            else if (vk == 0x09) FinishSizeInput(true);
+            else if (vk == Win.VK_DELETE) { _toolbar.SizeDraft = ""; _toolbar.ReplaceSize = false; Invalidate(); }
+            else if (ctrl && vk == 'A') { _toolbar.ReplaceSize = true; Invalidate(); }
+            return;
+        }
         if (_panOrigin != null) { if (vk == Win.VK_ESCAPE) StopPan(); return; }
         if (_opacityDrag != null)
         {
@@ -871,6 +911,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             if (vk == Win.VK_ESCAPE) CancelObjectResize();
             return;
         }
+        if (PaintOpen && vk != Win.VK_ESCAPE) { _stripOpen = false; Invalidate(); }
         if (vk == Win.VK_ESCAPE && HasStrip)
         {
             _stripOpen = false;
@@ -980,19 +1021,14 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         {
             case Win.VK_ESCAPE:
             case Win.VK_RETURN: Close(allowDiscard: true); break;
-            case 'A': SetTool(Tool.Arrow); break;
-            case 'E': SetTool(Tool.Select); break;
-            case 'V': SetTool(Tool.Objects); break;
-            case 'R': SetTool(Tool.Rect); break;
-            case 'P': SetTool(Tool.Pen); break;
-            case 'H': SetTool(Tool.Highlighter); break;
-            case 'T': SetTool(Tool.Text); break;
-            case 'M': SetTool(Tool.Mosaic); break;
             case 'B': ToggleTail(); break;
-            case 'N': SetTool(Tool.Number); break;
-            case 'S': SetTool(Tool.Sticker); break;
             case '1': case '2': case '3':
-                if (!SetMaskThickness(vk - '1')) { _thickness = vk - '1'; Invalidate(); }
+                foreach (var item in _toolbar.Items)
+                    if (item.Kind == ItemKind.Thickness && item.Value == vk - '1') { OnToolbarClick(item); break; }
+                break;
+            default:
+                foreach (var shortcut in Toolbar.Tools)
+                    if (vk == shortcut.Key[0]) { SetTool(shortcut.Tool); break; }
                 break;
         }
     }
@@ -1000,7 +1036,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     void SetTool(Tool tool)
     {
         ShowPorts(null, null);
-        if (tool == Tool.Rect) ShowStatus("B로 말풍선 꼬리를 붙이고 V로 도형을 옮길 수 있어요.");
+        if (PaintOpen) _stripOpen = false;
         if (tool == Tool.Arrow) ShowStatus("보라색 점에서 다른 도형까지 끌어 연결하세요.");
         if (_tool != tool) _showMaskResult = true;
         if (StripMode != 0 && tool == StripTool)
@@ -1015,7 +1051,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         _tool = tool;
         if (tool != Tool.Objects) ClearSelection();
         _marquee = null;
-        _stripOpen = tool != Tool.Objects && StripMode != 0;
+        _stripOpen = tool is not (Tool.Objects or Tool.Arrow or Tool.Rect) && StripMode != 0;
         if (tool == Tool.Sticker) OpenEmoji();
         Invalidate();
     }
@@ -1070,7 +1106,12 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         }
     }
 
-    bool _stripOpen;
+    bool _stripVisible;
+    bool _stripOpen
+    {
+        get => _stripVisible;
+        set { _stripVisible = value; _paintInside = null; _shapeHover = -1; }
+    }
     bool HasStrip => _stripOpen && StripMode != 0;
     Tool StripTool => StripMode switch { 1 => Tool.Sticker, 4 => Tool.Number, 5 => Tool.Mosaic, LineStrip => Tool.Arrow, _ => Tool.Rect };
     int StripCount => StripMode switch { 4 => 3, _ => 0 };
@@ -1084,7 +1125,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     {
         int cell = (int)(40 * _scale), pad = (int)(6 * _scale);
         int w = cell * StripCount + pad * 2, h = cell + pad * 2;
-        if (StripMode == 3) { w = (int)(ShapeMenuWidth * _scale); h = (int)(ShapeMenuHeight * _scale); }
+        if (PaintOpen) { w = (int)(PaintWidth * _scale); h = (int)(PaintHeight * _scale); }
+        else if (StripMode == 3) { w = (int)(ShapeMenuWidth * _scale); h = (int)(ShapeMenuHeight * _scale); }
         if (StripMode == 1) { w = EmojiPx(346); h = EmojiPx(123 + EmojiRows * EmojiCell); }
         if (StripMode == 4) { w = (int)(220 * _scale); h = (int)(240 * _scale); }
         if (StripMode == 5) { w = (int)(328 * _scale); h = (int)(MaskStripHeight * _scale); }
@@ -1093,6 +1135,12 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         var anchor = StripTool;
         foreach (var it in _toolbar.Items)
             if (it.Kind == ItemKind.Tool && it.Value == (int)anchor) x = Math.Max(x, it.Bounds.Left - w / 2 + it.Bounds.Width / 2);
+        if (StripMode == 3)
+        {
+            foreach (var it in _toolbar.Items)
+                if (PaintOpen ? it.Kind == ItemKind.ShapeColor && it.Inside == _paintInside : it.Kind == ItemKind.Options)
+                    x = it.Bounds.Left;
+        }
         x = Math.Min(x, Math.Max(0, _clientW - w - (int)(8 * _scale)));
         // 창이 낮으면 도구 모음과 메뉴 사이 여백부터 줄인다.
         int y = _toolbar.Height + Math.Clamp(_clientH - _toolbar.Height - h, 0, (int)(6 * _scale));
@@ -1104,6 +1152,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         if (!HasStrip) return -1;
         var r = StripRect();
         if (x < r.Left || x >= r.Right || y < r.Top || y >= r.Bottom) return -1;
+        if (PaintOpen) return HitPaint(r, x, y);
         if (StripMode == 3) return HitShapeStrip(r, x, y);
         if (StripMode == LineStrip) return HitLineStrip(r, x, y);
         if (StripMode == 1) return HitEmoji(r, x, y);
@@ -1133,7 +1182,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         {
             if (i is >= 20 and < 30)
             {
-                if (i != 21) ChangeTextSize(i == 20 ? -2 : 2);
+                if (i == 21) BeginSizeInput();
+                else ChangeTextSize(i == 20 ? -2 : 2);
                 return;
             }
             if (_selected is NumberAnnotation) PushUndo();
@@ -1163,6 +1213,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         int cell = (int)(40 * _scale), pad = (int)(6 * _scale);
         g.FillRoundRect(0x33000000, r.Left, r.Top + 2 * _scale, r.Width, r.Height, 10 * _scale);
         g.FillRoundRect(0xF22A2A30, r.Left, r.Top, r.Width, r.Height, 10 * _scale);
+        if (PaintOpen) { DrawPaint(g, r); return; }
         if (StripMode == 3) { DrawShapeStrip(g, r); return; }
         if (StripMode == LineStrip) { DrawLineStrip(g, r); return; }
         if (StripMode == 1) { DrawEmoji(g, r); return; }
@@ -1207,8 +1258,46 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         }
     }
 
+    void BeginSizeInput()
+    {
+        _stripOpen = false;
+        _toolbar.SizeDraft = $"{CurrentTextSize:0.#}";
+        _toolbar.ReplaceSize = true;
+        if (Editing != null) Imm32.ImmAssociateContext(Handle, 0);
+        Invalidate();
+    }
+
+    void FinishSizeInput(bool apply)
+    {
+        if (_toolbar.SizeDraft is not { } draft) return;
+        bool changed = draft != $"{CurrentTextSize:0.#}";
+        _toolbar.SizeDraft = null;
+        if (Editing != null) Imm32.ImmAssociateContext(Handle, _imeContext);
+        if (apply && changed && draft.Length > 0)
+        {
+            if (int.TryParse(draft, out int size) && size is >= 8 and <= 144)
+            {
+                if (size != CurrentTextSize) ChangeTextSize(size - CurrentTextSize);
+            }
+            else ShowStatus("글자 크기는 8부터 144까지 입력할 수 있어요.");
+        }
+        Invalidate();
+    }
+
     void OnChar(char c)
     {
+        if (_toolbar.SizeDraft is { } size)
+        {
+            if (c == '\r') { FinishSizeInput(true); return; }
+            if (c != '\b' && !char.IsAsciiDigit(c)) return;
+            if (_toolbar.ReplaceSize) size = "";
+            _toolbar.ReplaceSize = false;
+            if (c == '\b') size = size.Length == 0 ? "" : size[..^1];
+            else if (size.Length < 4) size += c;
+            _toolbar.SizeDraft = size;
+            Invalidate();
+            return;
+        }
         if (_numberEditing != null) { NumberChar(c); return; }
         if (Editing is not { } t) return;
         switch (c)
@@ -1530,6 +1619,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     /// <summary>주석을 오른쪽 클릭: 선택하고 순서·삭제 메뉴를 띄운다.</summary>
     void OnRightClick(int x, int y)
     {
+        FinishSizeInput(true);
         if (y < _toolbar.Height || _dragging) return;
         if (!FinishNumberEdit(true)) return;
         CommitText();
@@ -2003,6 +2093,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     internal bool Close(bool allowDiscard = false)
     {
         if (_closing || _pickingImages) return false;
+        FinishSizeInput(true);
         if (!FinishNumberEdit(true)) return false;
         _closing = true;
         EndOpacity(false);
@@ -2046,7 +2137,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
     void LayoutCanvas(int w, int h)
     {
-        _toolbar.Layout(w, ShapeColorsActive);
+        _toolbar.Layout(w, PropertyTool, ShapeColorsActive);
         int pad = (int)(16 * _scale);
         int canvasW = Math.Max(1, w - PanelWidth);
         int availW = Math.Max(1, canvasW - pad * 2), availH = Math.Max(1, h - _toolbar.Height - pad * 2);
@@ -2061,8 +2152,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         _dispW = Math.Max(1, (int)MathF.Round(_base.Width * _zoom));
         _dispH = Math.Max(1, (int)MathF.Round(_base.Height * _zoom));
         _imgX = (canvasW - _dispW) / 2;
-        // 여백이 충분하면 도형을 선택해도 이미지가 이동하지 않는다.
-        _imgY = Math.Max(_toolbar.Height + pad, _toolbar.MainHeight + (h - _toolbar.MainHeight - _dispH) / 2);
+        // 속성 줄을 제외한 편집 영역의 가운데에 맞춘다.
+        _imgY = Math.Max(_toolbar.Height + pad, _toolbar.Height + (h - _toolbar.Height - _dispH) / 2);
     }
 
     void Paint()
@@ -2098,7 +2189,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
         using (var g = new Gfx(dc))
         {
-            if (Editing is { } t)
+            if (_toolbar.SizeDraft == null && Editing is { } t)
             {
                 using var mg = new Gfx(_work.Dc, forImage: true);
                 var (cx, cy, ch) = t.Caret(mg);
@@ -2108,10 +2199,16 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             }
 
             _toolbar.CurrentTool = _tool;
+            _toolbar.Typing = Editing != null;
+            _toolbar.EditingNumber = _numberEditing != null;
+            _toolbar.ShapeIndex = ShapeIndex;
+            _toolbar.LineStyle = LineStyle;
             _toolbar.ZoomPercent = Math.Max(1, (int)MathF.Round(_zoom * 100));
-            _toolbar.CurrentColor = _color;
+            var target = _selected ?? Editing;
+            _toolbar.CurrentColor = target is TextAnnotation or ArrowAnnotation or NumberAnnotation or PenAnnotation { Highlighter: false }
+                ? target.Color : _color;
             (_toolbar.ShapeStroke, _toolbar.ShapeFill) = PreviewPaint();
-            _toolbar.ShowMaskView = ShowMaskViewControl;
+            _toolbar.ShowMaskView = PropertyTool == Tool.Mosaic && ShowMaskViewControl;
             _toolbar.MaskResultVisible = _showMaskResult;
             _toolbar.MaskThickness = UsesMaskThickness;
             _toolbar.MaskThicknessEnabled = UsesMaskThickness && CurrentMaskOptions.Outside;
@@ -2137,7 +2234,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 _toolbar.DoneTip = CompletionTip();
             _toolbar.Draw(g, _clientW);
             if (HasStrip) DrawStrip(g);
-            _toolbar.DrawFileTip(g, _clientW);
+            if (!HasStrip) _toolbar.DrawFileTip(g, _clientW);
         }
 
         var pr = ps.rcPaint;
@@ -2148,7 +2245,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     void Invalidate()
     {
         // 드래그 도중에는 좌표계를 바꾸지 않는다.
-        if (!_dragging && _clientW > 0 && _clientH > 0 && _toolbar.ShapeControls != ShapeColorsActive)
+        if (!_dragging && _clientW > 0 && _clientH > 0 && (_toolbar.ShapeControls != ShapeColorsActive || _toolbar.Context != PropertyTool))
             LayoutCanvas(_clientW, _clientH);
         if (Handle != 0) User32.InvalidateRect(Handle, null, 0);
     }

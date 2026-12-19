@@ -123,7 +123,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
         _busy = true;
         try
         {
-            RegionOverlay.Start(mode, OnOverlayDone, _lastArea);
+            RegionOverlay.Start(mode, OnOverlayDone, _lastArea, _hasRepeatKey ? _repeatShortcut.ToString() : null);
         }
         catch (Exception ex)
         {
@@ -238,7 +238,10 @@ internal sealed unsafe partial class TrayApp : NativeWindow
         if (_editor != null && !_editor.Close()) return false;
         _editor = new EditorWindow(doc, status, () => { _editor = null; MemoryTrimmer.Trim(); },
             OpenEntryAsDocument, () => OpenSettings(fromEditor: true), PickImageDocument)
-        { HistoryDeleted = () => _history?.Reload() };
+        {
+            HistoryDeleted = () => _history?.Reload(),
+            RepeatKey = () => _hasRepeatKey && _lastArea is { Available: true } ? _repeatShortcut.ToString() : null
+        };
         return true;
     }
 

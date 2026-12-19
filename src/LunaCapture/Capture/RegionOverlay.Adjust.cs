@@ -65,10 +65,18 @@ internal sealed unsafe partial class RegionOverlay
         if (_creatingRegion) return "저장할 영역을 드래그하세요. Esc로 돌아갈 수 있어요.";
         if (_mouseDown && !Adjusting)
             return "Space를 누른 채 움직이면 영역이 이동해요. Shift를 누르고 놓으면 크기를 조정해요.";
+        if (!_showKeys && !_mouseDown)
+        {
+            if (HitModeButton(_cursor) == 0) return "사진으로 캡처해요. (1)";
+            if (HitModeButton(_cursor) == 1) return "화면을 녹화해요. (2)";
+            if (Contains(_confirmButton, _cursor)) return IsRecordingMode ? "녹화 설정을 열어요. (Enter)" : "선택한 영역을 캡처해요. (Enter)";
+            if (Contains(_previousButton, _cursor)) return "직전 영역을 불러와 위치와 크기를 조정해요. (R)";
+            if (Contains(_delayButton, _cursor)) return "캡처할 때까지 기다릴 시간을 선택해요. (D)";
+        }
         if (Contains(_delayButton, _cursor)) return Adjusting
             ? "선택한 시간이 지나면 이 영역을 바로 캡처해요."
             : "시간이 지나면 화면이 멈춰요. 그때 캡처할 곳을 고르세요.";
-        if (Contains(_previousButton, _cursor)) return "직전에 캡처한 영역을 불러와요. (R)";
+        if (Contains(_previousButton, _cursor)) return "직전 영역을 불러와 위치와 크기를 조정해요.";
         if (Adjusting)
         {
             if (_preset != null)

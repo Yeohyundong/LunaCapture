@@ -40,18 +40,18 @@ internal sealed unsafe partial class RegionOverlay
         g.FillRoundRect(_creatingRegion || _preset != null ? 0xFF504779 : 0xFF36363F,
             menu.Left, menu.Top, menu.Width, menu.Height, 7 * _scale);
         g.CenterText("저장 영역  ▾", _modeFont!, 0xFFF4F3FF, menu.Left, menu.Top, menu.Width, menu.Height);
-        void Extra(RECT r, string label)
+        void Extra(RECT r, string label, string key)
         {
             if (r.Width <= 0) return;
             g.FillRoundRect(Contains(r, _cursor) ? 0xFF504779 : 0xFF36363F, r.Left, r.Top, r.Width, r.Height, 7 * _scale);
-            g.CenterText(label, _modeFont!, 0xFFF4F3FF, r.Left, r.Top, r.Width, r.Height);
+            DrawKeyButton(g, r, label, key, 0xFFF4F3FF);
         }
-        Extra(_previousButton, "직전 영역");
-        Extra(_delayButton, "지연 캡처  ▾");
+        Extra(_previousButton, "직전 영역", "R");
+        Extra(_delayButton, "지연 캡처 ▾", "D");
         if (!Adjusting) return;
         var ok = _confirmButton;
         g.FillRoundRect(IsRecordingMode ? 0xFFE5484D : 0xFF8B7CF6, ok.Left, ok.Top, ok.Width, ok.Height, 7 * _scale);
-        g.CenterText(IsRecordingMode ? "녹화 설정" : "캡처", _modeFont!, 0xFFFFFFFF, ok.Left, ok.Top, ok.Width, ok.Height);
+        DrawKeyButton(g, ok, IsRecordingMode ? "녹화 설정" : "캡처", "Enter", 0xFFFFFFFF);
     }
 
     void OpenRegionMenu()

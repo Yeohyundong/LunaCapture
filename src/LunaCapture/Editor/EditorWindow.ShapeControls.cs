@@ -4,33 +4,113 @@ namespace LunaCapture.Editor;
 
 internal sealed unsafe partial class EditorWindow
 {
-    ToolbarItem? _opacityDrag;
+    (RECT Track, bool Inside)? _opacityDrag;
+    bool? _paintInside;
+    int _shapeHover = -1;
+    bool PaintOpen => _stripOpen && _paintInside.HasValue && ShapeColorsActive;
+    const int PaintWidth = 300, PaintHeight = 132;
+    const int ClearPaint = 8, MorePaint = 9, OpacitySlider = 10;
     int _opacityPercent;
     int _orderHover = -1;
 
     static uint WithOpacity(uint color, int percent) =>
         (color & 0xFFFFFF) | ((uint)((percent * 255 + 50) / 100) << 24);
 
-    void OnShapeControl(ToolbarItem item, int x)
+    void TogglePaint(bool inside)
     {
-        _stripOpen = false;
+        bool close = PaintOpen && _paintInside == inside;
+        _stripOpen = !close;
+        if (!close) _paintInside = inside;
         Invalidate();
-        if (item.Kind == ItemKind.ShapeColor) OpenShapePalette(item.Inside);
-        else if (item.Kind == ItemKind.ShapePreset)
-            SetShapeColor(item.Inside, WithOpacity(item.Inside ? ShapeFill : ShapeStroke, item.Value));
-        else
+    }
+
+    static RectF PaintCell(int id) => id switch
+    {
+        ClearPaint => new(12, 90, 100, 30),
+        MorePaint => new(120, 90, 168, 30),
+        OpacitySlider => new(79, 47, 156, 34),
+        _ => new(10 + id * 35, 9, 34, 34)
+    };
+
+    int HitPaint(RECT rect, int x, int y)
+    {
+        PointF p = new((x - rect.Left) / _scale, (y - rect.Top) / _scale);
+        for (int id = 0; id <= OpacitySlider; id++)
+            if (Geo.Inside(PaintCell(id), p)) return id;
+        return -1;
+    }
+
+    RECT OpacityTrack(RECT rect)
+    {
+        var bar = PaintCell(OpacitySlider);
+        int X(float d) => rect.Left + (int)MathF.Round(d * _scale);
+        return new(X(bar.X + 7), 0, X(bar.X + bar.Width - 7), 0);
+    }
+
+    void ClickPaint(int id, int x)
+    {
+        bool inside = _paintInside == true;
+        if (id == OpacitySlider)
         {
-            _opacityDrag = item;
+            _opacityDrag = (OpacityTrack(StripRect()), inside);
             _opacityPercent = -1;
             User32.SetCapture(Handle);
             TrackOpacity(x);
+            return;
+        }
+        if (id == MorePaint)
+        {
+            _stripOpen = false;
+            Invalidate();
+            OpenShapePalette(inside);
+            return;
+        }
+        uint current = inside ? ShapeFill : ShapeStroke;
+        uint alpha = current >> 24 == 0 ? 0xFF000000 : current & 0xFF000000;
+        uint color = id == ClearPaint ? current & 0xFFFFFF : (Toolbar.Palette[id] & 0xFFFFFF) | alpha;
+        ApplyShapeColor(inside, color);
+    }
+
+    void DrawPaint(Gfx g, RECT rect)
+    {
+        var paint = PreviewPaint();
+        uint color = _paintInside == true ? paint.Fill : paint.Stroke;
+        float k = _scale, cy = rect.Top + 64*k;
+        for (int i = 0; i < Toolbar.Palette.Length; i++)
+        {
+            var cell = PaintCell(i);
+            float x = rect.Left + (cell.X + 17)*k, y = rect.Top + (cell.Y + 17)*k;
+            bool selected = (color >> 24) != 0 && (color & 0xFFFFFF) == (Toolbar.Palette[i] & 0xFFFFFF);
+            g.FillEllipse(Toolbar.Palette[i], x-11*k, y-11*k, 22*k, 22*k);
+            g.Ellipse(0x60888896, k, x-11*k, y-11*k, 22*k, 22*k);
+            if (selected || _shapeHover == i)
+                g.Ellipse(selected ? 0xFFB6A9FF : 0xFF8C8C99, 2*k, x-14*k, y-14*k, 28*k, 28*k);
+        }
+        using var label = new GdiFont(UiFonts.Medium, 14*k, false);
+        var track = OpacityTrack(rect);
+        int percent = (int)Math.Round((color >> 24) * 100.0 / 255);
+        float knob = track.Left + track.Width * percent / 100f;
+        g.CenterText("불투명도", label, 0xFFE9E9F5, rect.Left + 10*k, cy-14*k, 62*k, 28*k);
+        g.Line(0xFF5D5D6E, 4*k, track.Left, cy, track.Right, cy);
+        if (percent > 0) g.Line(0xFFAC9BFF, 4*k, track.Left, cy, knob, cy);
+        float r = (_shapeHover == OpacitySlider || _opacityDrag != null ? 7 : 6)*k;
+        g.FillEllipse(0xFFFAFAFF, knob-r, cy-r, 2*r, 2*r);
+        g.Ellipse(Toolbar.Accent, k, knob-r, cy-r, 2*r, 2*r);
+        g.CenterText($"{percent}%", label, 0xFFF4F4FF, rect.Left + 239*k, cy-14*k, 50*k, 28*k);
+        for (int id = ClearPaint; id <= MorePaint; id++)
+        {
+            var b = PaintCell(id);
+            float x = rect.Left + b.X*k, y = rect.Top + b.Y*k;
+            bool selected = id == ClearPaint && percent == 0;
+            g.FillRoundRect(selected ? 0xFF584A91 : id == _shapeHover ? 0xFF51515E : 0xFF3C3C49, x, y, b.Width*k, b.Height*k, 6*k);
+            g.CenterText(id == ClearPaint ? "없음" : "다른 색상…", label, 0xFFF5F5FF, x, y, b.Width*k, b.Height*k);
         }
     }
 
     void TrackOpacity(int x)
     {
         if (_opacityDrag is not { } item) return;
-        int percent = _toolbar.OpacityAt(item.Bounds, x);
+        int percent = (int)Math.Round(Math.Clamp((x - item.Track.Left) * 100.0 / item.Track.Width, 0, 100));
         if (_opacityPercent == percent) return;
         _opacityPercent = percent;
         Invalidate();

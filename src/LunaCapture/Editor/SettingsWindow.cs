@@ -4,7 +4,7 @@ using LunaCapture.Services;
 
 namespace LunaCapture.Editor;
 
-internal enum SettingAction { Hotkeys, Takeover, AutoUpdate, HistoryChanged, CheckUpdates, Notes, Feedback, Uninstall }
+internal enum SettingAction { Hotkeys, ToolbarChanged, Takeover, AutoUpdate, HistoryChanged, CheckUpdates, Notes, Feedback, Uninstall }
 
 internal sealed class SettingsWindow : ValuePanel
 {
@@ -124,7 +124,7 @@ internal sealed class SettingsWindow : ValuePanel
         float tabCenter = Px(Margin + (_page + 0.5f) * ContentWidth / Tabs.Length);
         float underline = g.MeasureWidth(Tabs[_page], body) + Px(24);
         g.FillRoundRect(Accent, tabCenter - underline / 2, Px(101), underline, Px(3), Px(1.5f));
-        int rows = _page == 0 ? 5 : 4;
+        int rows = _page == 0 ? 6 : 4;
         int height = 4 * RowHeight / rows;
         g.FillRoundRect(Surface, Px(Margin), Px(ListTop), Px(ContentWidth), Px(rows * height), Px(14));
         for (int i = 1; i < rows; i++)
@@ -147,8 +147,8 @@ internal sealed class SettingsWindow : ValuePanel
                 Shortcuts(g, title, body, caption, cy);
             else
             {
-                Label(title, body, TextMain, x, cy - 11);
-                Label(Fit(g, detailText, detail, Px(458 - x)), detail, TextSub, x, cy + 12);
+                Label(title, body, TextMain, x, cy - (height < 50 ? 10 : 11));
+                Label(Fit(g, detailText, detail, Px(458 - x)), detail, TextSub, x, cy + (height < 50 ? 10 : 12));
             }
             if (on.HasValue)
             {
@@ -169,7 +169,9 @@ internal sealed class SettingsWindow : ValuePanel
                 () => Save(Settings.OpenGifTrim, v => Settings.OpenGifTrim = v, !Settings.OpenGifTrim), Settings.OpenGifTrim, IconKind.Crop);
             Row(3, "cursor", "녹화할 때 커서 표시", "GIF와 동영상에 마우스 포인터를 함께 담아요.",
                 () => Save(Settings.ShowCursor, v => Settings.ShowCursor = v, !Settings.ShowCursor), Settings.ShowCursor, IconKind.Cursor);
-            Row(4, "keys", "캡처 단축키 설정하기", null, () => Open(SettingAction.Hotkeys), icon: IconKind.Keyboard);
+            Row(4, "shortcutLabels", "툴바에 단축키 표시", "캡처 화면과 편집 창의 버튼에 단축키를 함께 보여줘요.",
+                ToggleToolbarShortcuts, Settings.ShowToolbarShortcuts, IconKind.Keyboard);
+            Row(5, "keys", "캡처 단축키 설정하기", null, () => Open(SettingAction.Hotkeys), icon: IconKind.Keyboard);
         }
         else if (_page == 1)
         {
@@ -251,7 +253,7 @@ internal sealed class SettingsWindow : ValuePanel
             return x + width;
         }
 
-        float left = Px(IconTextLeft), top = Px(centerY - 11), bottom = Px(centerY + 12);
+        float left = Px(IconTextLeft), top = Px(centerY - 10), bottom = Px(centerY + 10);
         string repeat = CaptureHotkey.NormalizeRepeat(Settings.RepeatShortcut, Settings.CaptureShortcut, Settings.HistoryShortcut).ToString();
         float WidthOf(string label, string chord) => g.MeasureWidth(label, font) + g.MeasureWidth(chord, font) + Px(18);
         float width = WidthOf("캡처", capture) + WidthOf("기록", history) + WidthOf("직전 영역", repeat) + Px(30);
@@ -330,6 +332,12 @@ internal sealed class SettingsWindow : ValuePanel
         if (Handle == 0 || string.IsNullOrWhiteSpace(path)) return;
         if (video) Save(Settings.VideoFolder, v => Settings.VideoFolder = v, path);
         else Save(Settings.ImageFolder, v => Settings.ImageFolder = v, path);
+    }
+
+    void ToggleToolbarShortcuts()
+    {
+        if (Save(Settings.ShowToolbarShortcuts, v => Settings.ShowToolbarShortcuts = v, !Settings.ShowToolbarShortcuts))
+            _action(SettingAction.ToolbarChanged);
     }
 
     void ToggleEditor()

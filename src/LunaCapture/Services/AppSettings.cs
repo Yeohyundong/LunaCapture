@@ -11,6 +11,7 @@ namespace LunaCapture.Services;
 internal sealed class AppSettings
 {
     public bool AdjustCaptureArea { get; set; }
+    public bool ShowToolbarShortcuts { get; set; }
     public CaptureHotkey RepeatShortcut { get; set; } = CaptureHotkey.DefaultRepeat;
     public bool OpenEditor { get; set; } = true;
     public bool AutoSaveImage { get; set; } = true;

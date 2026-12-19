@@ -66,7 +66,7 @@ internal sealed unsafe partial class EditorWindow
     uint DrawingFill => _shapeFill ?? (DrawingStroke & 0xFFFFFF);
     uint ShapeStroke => ShapeTarget?.Stroke ?? DrawingStroke;
     uint ShapeFill => ShapeTarget?.Interior ?? DrawingFill;
-    bool ShapeColorsActive => ShapeTarget != null || (_tool == Tool.Rect && _selected == null && Editing == null);
+    bool ShapeColorsActive => PropertyTool == Tool.Rect && LegacyBubble == null;
 
     PointF ShapePoint(PointF p) => new(Math.Clamp(p.X, 0, _base.Width), Math.Clamp(p.Y, 0, _base.Height));
 
@@ -119,14 +119,19 @@ internal sealed unsafe partial class EditorWindow
         _options = new ColorPaletteWindow(Handle, (current >> 24) == 0 ? current | 0xFF000000 : current, color =>
         {
             if (color == 0) color = current & 0xFFFFFF;
-            SetShapeColor(inside, color);
-            if (!inside && ShapeTarget == null && (color >> 24) != 0)
-            {
-                _color = color;
-                AppSettings.Current.SelectedColor = color;
-                AppSettings.Save();
-            }
+            ApplyShapeColor(inside, color);
         }, () => _options = null, inside ? "도형 채우기 색상" : "도형 테두리 색상");
+    }
+
+    void ApplyShapeColor(bool inside, uint color)
+    {
+        SetShapeColor(inside, color);
+        if (!inside && ShapeTarget == null && (color >> 24) != 0)
+        {
+            _color = color;
+            AppSettings.Current.SelectedColor = color;
+            AppSettings.Save();
+        }
     }
 
     void FullImageRectangle()
@@ -153,22 +158,19 @@ internal sealed unsafe partial class EditorWindow
         Invalidate();
     }
 
-    static readonly ShapeKind[] ShapeKinds = [ShapeKind.Rect, ShapeKind.RoundedRect, ShapeKind.Ellipse];
-    static readonly string[] ShapeNames = ["사각형", "둥근 사각형", "타원"];
+    static readonly ShapeKind[] ShapeKinds = [ShapeKind.Rect, ShapeKind.RoundedRect, ShapeKind.Ellipse, ShapeKind.RoundedRect];
     static readonly string[] OrderNames = ["맨 앞으로", "앞으로", "뒤로", "맨 뒤로"];
-    const int ShapeMenuWidth = 334;
-    int ShapeMenuHeight => LegacyBubble == null ? 174 : 88;
-    int TailTop => LegacyBubble == null ? 94 : 8;
-    static readonly TailDir[] TailChoices = [TailDir.None, TailDir.BottomLeft, TailDir.BottomRight,
-        TailDir.TopLeft, TailDir.TopRight, TailDir.Left, TailDir.Right];
-    RectF TailCell(int i) => new(10 + 45*i, TailTop + 24, 43, 32);
+    const int ShapeMenuWidth = 190, ShapeMenuHeight = 54;
+    int ShapeIndex => CurrentTail != TailDir.None ? 3 : LegacyBubble != null ? 1 :
+        (ShapeTarget?.Shape ?? _shapeKind) switch { ShapeKind.RoundedRect => 1, ShapeKind.Ellipse => 2, _ => 0 };
+
+    TailDir PreferredTail => (TailDir)AppSettings.Clamp(AppSettings.Current.BubbleTail, 6);
 
     void ToggleTail()
     {
         bool enter = ShapeTarget == null && LegacyBubble == null && _tool != Tool.Rect;
         if (enter) SetTool(Tool.Rect);
-        var direction = (TailDir)AppSettings.Clamp(AppSettings.Current.BubbleTail, 6);
-        ChooseTail(enter || CurrentTail == TailDir.None ? direction : TailDir.None);
+        ChooseTail(enter || CurrentTail == TailDir.None ? PreferredTail : TailDir.None);
     }
 
     void ChooseTail(TailDir direction)
@@ -193,75 +195,67 @@ internal sealed unsafe partial class EditorWindow
         Invalidate();
     }
 
-    static RectF ShapeCell(int id) => id < 3
-        ? new(10 + id * 106, 10, 102, 34)
-        : new(10 + (id - 3) * 159, 52, 155, 32);
+    static RectF ShapeCell(int id) => new(7 + id * 45, 7, 41, 40);
 
     int HitShapeStrip(RECT rect, int x, int y)
     {
         PointF p = new((x - rect.Left) / _scale, (y - rect.Top) / _scale);
-        for (int i = 0; i < TailChoices.Length; i++)
-            if (Geo.Inside(TailCell(i), p)) return 5 + i;
-        if (LegacyBubble != null) return -1;
-        for (int id = 0; id < 5; id++)
+        for (int id = 0; id < ShapeKinds.Length; id++)
             if (Geo.Inside(ShapeCell(id), p)) return id;
         return -1;
     }
 
     void ChooseShapeOption(int id)
     {
-        if (id >= 5) { ChooseTail(TailChoices[id - 5]); return; }
-        if (id < 3) ChangeShape(ShapeKinds[id], ShapeStroke, ShapeFill);
-        else if (id == 3) ChangeShape(ShapeKind.Rect, DefaultStroke, DefaultStroke & 0xFFFFFF, resetTail: true);
-        else FullImageRectangle();
         _stripOpen = false;
+        if (id == ShapeIndex) { Invalidate(); return; }
+        var kind = ShapeKinds[id];
+        var direction = id == 3 ? PreferredTail : TailDir.None;
+        // 예전 말풍선도 다른 모양을 선택한 시점에만 같은 자리에 새 도형으로 바꾼다.
+        if (LegacyBubble is { } bubble)
+        {
+            if (id is 1 or 3) { ChooseTail(direction); return; }
+            using var g = MeasureGfx();
+            var body = bubble.BodyBounds(g);
+            var converted = new RectAnnotation
+            {
+                A = new(body.X, body.Y), B = new(body.X + body.Width, body.Y + body.Height),
+                Shape = kind, Color = bubble.Color & 0xFFFFFF, FillColor = bubble.Color,
+                Width = LineWidths[_thickness] * _scale, DetailScale = bubble.DetailScale,
+                Text = bubble.Text, Composing = bubble.Composing, FontSize = bubble.FontSize
+            };
+            if (_selected == bubble)
+            {
+                PushUndo();
+                _items[_items.IndexOf(bubble)] = converted;
+                _selected = converted;
+                RebuildCommitted();
+            }
+            else { _active = converted; RenderActive(); }
+        }
+        else if (ShapeTarget is { } shape)
+        {
+            if (shape == _selected) PushUndo();
+            shape.Shape = kind;
+            shape.SetTail(direction, _scale);
+            if (shape == _selected) RebuildCommitted();
+            else RenderActive();
+        }
+        else (_shapeKind, _drawingTail) = (kind, direction);
+        if (id == 3) ShowStatus(TailHint);
         Invalidate();
     }
 
     void DrawShapeStrip(Gfx g, RECT rect)
     {
         float k = _scale;
-        using var font = new GdiFont(UiFonts.Medium, 13 * k, false);
-        const uint fg = 0xFFF3F2FC;
-        void Button(int id, string label, bool selected = false, int indent = 0)
+        for (int i = 0; i < ShapeKinds.Length; i++)
         {
-            var b = ShapeCell(id);
+            var b = ShapeCell(i);
             float x = rect.Left + b.X*k, y = rect.Top + b.Y*k;
-            g.FillRoundRect(selected ? 0xFF584A91 : 0xFF3D3D49, x, y, b.Width*k, b.Height*k, 6*k);
-            if (selected) g.RoundRect(0xFFB4A7FF, k, x, y, b.Width*k, b.Height*k, 6*k);
-            g.CenterText(label, font, fg, x + indent*k, y, (b.Width-indent)*k, b.Height*k);
+            if (i == ShapeIndex || i == _shapeHover)
+                g.FillRoundRect(i == ShapeIndex ? 0xFF584A91 : 0xFF444450, x, y, b.Width*k, b.Height*k, 6*k);
+            Toolbar.DrawShapeIcon(g, i, x + b.Width*k/2, y + b.Height*k/2, 1.12f*k, 0xFFF4F2FF);
         }
-        g.Text("말풍선 꼬리  (B)", font, 0xFFDAD6FA, rect.Left + 12*k, rect.Top + (TailTop + 2)*k);
-        for (int i = 0; i < TailChoices.Length; i++)
-        {
-            var cell = TailCell(i);
-            var dir = TailChoices[i];
-            bool chosen = dir == CurrentTail;
-            float x = rect.Left + cell.X*k, y = rect.Top + cell.Y*k;
-            g.FillRoundRect(chosen ? 0xFF584A91 : 0xFF3D3D49, x, y, cell.Width*k, cell.Height*k, 5*k);
-            if (chosen) g.RoundRect(0xFFB4A7FF, k, x, y, cell.Width*k, cell.Height*k, 5*k);
-            if (i == 0) g.CenterText("없음", font, fg, x, y, cell.Width*k, cell.Height*k);
-            else
-            {
-                var b = new RectF(x + 10*k, y + (i <= 2 ? 6 : i <= 4 ? 12 : 9)*k, 23*k, 14*k);
-                var path = Stickers.BubblePath(b, Stickers.TipFor(b, dir, 7*k), 4*k, dir);
-                g.FillPath(path, chosen ? 0xFFFFFFFF : 0xFFDFDFEB);
-                Gfx.DeletePath(path);
-            }
-        }
-        using var hint = new GdiFont(UiFonts.Medium, 12*k, false);
-        g.Text("노란 점을 끌면 꼬리 폭이 바뀌어요.", hint, 0xFFCECED8,
-            rect.Left + 11*k, rect.Top + (TailTop + 60)*k);
-        if (LegacyBubble != null) return;
-        for (int i = 0; i < 3; i++)
-        {
-            Button(i, ShapeNames[i], ShapeKinds[i] == (ShapeTarget?.Shape ?? _shapeKind), 22);
-            float x = rect.Left + (ShapeCell(i).X + 9)*k, y = rect.Top + 20*k;
-            if (i == 2) g.Ellipse(fg, 1.5f*k, x, y, 16*k, 13*k);
-            else if (i == 1) g.RoundRect(fg, 1.5f*k, x, y, 16*k, 13*k, 4*k);
-            else g.Rect(fg, 1.5f*k, x, y, 16*k, 13*k);
-        }
-        Button(3, "기본 사각형");
-        Button(4, ShapeTarget == null ? "이미지 전체에 그리기" : "이미지 전체에 맞추기");
     }
 }

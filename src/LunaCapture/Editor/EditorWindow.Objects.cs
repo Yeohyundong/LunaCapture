@@ -302,7 +302,12 @@ internal sealed unsafe partial class EditorWindow
         {
             if (_selected is RectAnnotation or BubbleAnnotation)
             {
-                User32.AppendMenuW(menu, Win.MF_STRING, 5, "도형과 꼬리 설정\tR");
+                User32.AppendMenuW(menu, Win.MF_STRING, 5, "도형 모양 바꾸기\tR");
+                if (_selected is RectAnnotation)
+                {
+                    User32.AppendMenuW(menu, Win.MF_STRING, 14, "기본 사각형으로 되돌리기");
+                    User32.AppendMenuW(menu, Win.MF_STRING, 15, "이미지 전체에 맞추기");
+                }
                 User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
             }
             if (HasObjectSelection)
@@ -339,6 +344,8 @@ internal sealed unsafe partial class EditorWindow
                 case 7: PickImages(); break;
                 case 8: FitSelectedImage(false); break;
                 case 9: FitSelectedImage(true); break;
+                case 14: ChangeShape(ShapeKind.Rect, DefaultStroke, DefaultStroke & 0xFFFFFF, resetTail: true); break;
+                case 15: FullImageRectangle(); break;
                 case >= 10 and <= 13: Reorder((ZMove)(command - 10)); break;
             }
         }
