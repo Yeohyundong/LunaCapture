@@ -62,6 +62,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
                 return 0;
 
             case Win.WM_TIMER:
+                if (UninstallFlow.Active) return 0;
                 if (wParam == (nint)HistoryTimer) { RunHistoryCleanup(); return 0; }
                 if (wParam == (nint)UpdateTimer) { UpdateTick(); return 0; }
                 if (wParam == (nint)RetryKeyTimer) RetryCaptureKey();

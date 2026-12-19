@@ -188,6 +188,8 @@ internal static unsafe class Program
             string bubbleTestDirectory = Path.GetDirectoryName(Path.GetFullPath(args[1]))!;
             LunaCapture.Services.HistoryManagementSelfTest.Run(bubbleTestDirectory);
             log.AppendLine("기록 관리 · 개수와 용량 · 종류/날짜 필터 · 기간 정리 · 전체 삭제 · 별도 파일 보존 통과");
+            LunaCapture.Services.UninstallSelfTest.Run(bubbleTestDirectory);
+            log.AppendLine("앱 제거 · 데이터 선택 8조합 · 저장 폴더 중복 · 잠긴 파일과 별도 저장 파일 보존 통과");
             LunaCapture.Services.PhotoOutputSelfTest.Run(bubbleTestDirectory);
             log.AppendLine("자동 저장·클립보드 복사·기록 8조합 · 편집 완료 · 파일 열기 · 이전 설정 및 보관 중단 검사 통과");
             LunaCapture.Editor.EmojiSelfTest.Run();
@@ -571,12 +573,7 @@ internal static unsafe class Program
         // "설치된 앱"에서 제거를 누르면 이 인자로 실행된다
         if (args.Length == 1 && args[0] == "--uninstall")
         {
-            if (LunaPopup.Confirm(0, "LunaCapture를 제거할까요?\n\n찍어 둔 캡처 파일과 설정은 지워지지 않아요.", "LunaCapture 제거", "제거", danger: true))
-            {
-                LunaCapture.Services.Installer.CloseRunningInstance();
-                LunaCapture.Services.Installer.Uninstall();
-                LunaPopup.Alert(0, "LunaCapture를 제거했어요.", "LunaCapture");
-            }
+            UninstallFlow.Run(0);
             GdiPlus.Shutdown();
             return;
         }

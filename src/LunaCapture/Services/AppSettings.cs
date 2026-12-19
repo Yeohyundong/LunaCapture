@@ -109,7 +109,7 @@ internal sealed class AppSettings
         ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "LunaCapture")
         : VideoFolder;
 
-    static readonly string FilePath = Path.Combine(
+    internal static readonly string FilePath = Path.Combine(
         Environment.GetEnvironmentVariable("LUNA_SETTINGS_DIR") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LunaCapture"), "settings.json");
 
     public static AppSettings Current { get; private set; } = new();

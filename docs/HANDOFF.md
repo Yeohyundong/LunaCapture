@@ -1,7 +1,7 @@
 # LunaCapture 인수인계
 
 - 문서 갱신일: 2026-12-19 (한국 시간)
-- 코드 기준 버전: **1.3.2** (`src/LunaCapture/LunaCapture.csproj`)
+- 코드 기준 버전: **1.3.3** (`src/LunaCapture/LunaCapture.csproj`)
 - 1.2.15 공개 릴리스는 1.2.10 이후의 변경 사항을 모은다. 1.2.11~1.2.14의 작업 이력은 아래에 유지하고, 사용자용 CHANGELOG는 1.2.15 한 항목으로 통합했다.
 - 저장소: <https://github.com/Yeohyundong/LunaCapture> / 기본 브랜치 `main`
 - 시작할 때 Git 상태·현재 버전·요청 범위를 다시 확인한다. 아래 배포 결과는 이전 작업에서 확인한 사실이며 실시간 원격 조회 결과가 아니다.
@@ -27,6 +27,7 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 | 영역 | 주요 소스 |
 | --- | --- |
 | 진입·트레이·창 관리 | `Program.cs`, `TrayApp.cs`, `TrayApp.History.cs`, `TrayApp.PrintScreen.cs` |
+| 설치본 제거·데이터 선택 | `Editor/LunaPopup.Uninstall.cs`, `Editor/UninstallFlow.cs`, `Services/UninstallPlan.cs`, `Services/Installer.cs` |
 | 알림·확인창 | `Editor/LunaPopup.cs`, `Recording/PanelWindow.cs`, `TrayApp.cs` |
 | 캡처·파일명 | `Capture/RegionOverlay.cs`, `Capture/CaptureFileName.cs`, `Editor/SettingsWindow.cs` |
 | 편집 이벤트·렌더링·도구 | `Editor/EditorWindow.cs`, `Editor/Toolbar.cs` |
@@ -68,6 +69,14 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 - 파일명은 앱 이름 우선 / 날짜·시간 우선 / Luna 고정 3가지다. 타임스탬프는 `yyyyMMdd_HHmmss_fff`, 전체 화면·앱 판별 실패는 Luna 대체. 금지 문자 치환과 앱 이름 길이 제한을 적용한다.
 
 ## 최근 변경 사항
+
+### 1.3.3 — 앱 제거와 데이터 관리
+
+- 설치본 설정과 Windows 설치된 앱의 --uninstall이 UninstallFlow를 공유한다. 설정·기록은 기본 유지, 로그는 기본 삭제다. Tab·방향키로 이동하고 Space로 선택한다. 기록 삭제는 재확인하며 편집 종료 후 대상이 바뀌면 다시 묻는다. 제거 취소, 편집 종료 취소, 업데이트 진행 중에는 지우지 않는다.
+- UninstallPlan이 설치 파일, 검증된 업데이트 준비 폴더의 알려진 파일, 설정·기록·로그의 예상 용량을 계산한다. 기록은 메타데이터와 일치하는 원본·미리보기·JSON만 포함한다. 내보낸 경로와 확인할 수 없는 파일은 보존한다. 폴더 전체 삭제와 강제 프로세스 종료는 사용하지 않는다.
+- 설치 실행 파일은 Windows PowerShell 도우미가 준비됐을 때만 고유한 임시 이름으로 바꾼다. 종료 후 그 파일과 비어 있는 설치 폴더만 정리한다. PowerShell 실행이 제한된 환경에서는 제거가 중단된다. 종료 후 파일 잠금이 지속되면 임시 파일이 남을 수 있다.
+- 격리된 history 검사에 UninstallSelfTest를 추가했다. 선택 8조합, 모든 폴더 중첩, 저장 파일 경로 충돌, 손상·잠금·변경 파일, 업데이트 준비 파일과 개인 파일 구분을 검증했다. 별도 테스트 앱에서 100~200% 배율 모의 입력, 기본값, 취소·기록 재확인·편집 종료 거절, 실행 파일 종료 후 정리와 재설치본 보존을 확인했다. 실제 사용자 설치 제거와 레지스트리 변경은 시험하지 않았다.
+- 로컬 Native AOT 배포본에서 history·update·feedback·gif·recording 통과. 배포 폴더와 ZIP의 7개 파일 일치 확인. 1.2.2·1.2.21 호환 및 격리된 업데이트 취소·복구·교체 통과.
 
 ### 1.3.2 — 알림과 확인창 통일
 

@@ -182,6 +182,9 @@ internal static class UpdateService
         return (Process.Start(psi) ?? throw new IOException("업데이트 도우미 실행 실패"), Path.Combine(update.Directory, "ready"));
     }
 
+    internal static bool IsCacheFile(string name) => name is "LunaCapture.exe" or UpdateInstaller.HelperName or "UpdateHelper.exe"
+        or "Pretendard-LICENSE.txt" or "LunaSans-NOTICE.txt" or "CHANGELOG.json" or "ready" or "version" or "cancel" or "healthy";
+
     // Run once at startup. Never recurse or remove unknown files, active stages, links or the installed backup.
     internal static void CleanCache(string root)
     {
@@ -189,8 +192,6 @@ internal static class UpdateService
         {
             if (!Directory.Exists(root)) return;
             if (Mutex.TryOpenExisting("LunaCapture.UpdateInstaller", out var active)) { active.Dispose(); return; }
-            string[] known = ["LunaCapture.exe", UpdateInstaller.HelperName, "UpdateHelper.exe",
-                "Pretendard-LICENSE.txt", "LunaSans-NOTICE.txt", "CHANGELOG.json", "ready", "version", "cancel", "healthy"];
             foreach (string dir in Directory.EnumerateDirectories(root))
             {
                 try
@@ -198,7 +199,7 @@ internal static class UpdateService
                     if (!UpdateInstaller.IsStageDirectory(dir, root) || Directory.GetLastWriteTimeUtc(dir) > DateTime.UtcNow.AddDays(-7))
                         continue;
                     string[] files = Directory.GetFileSystemEntries(dir);
-                    if (files.Any(f => !known.Contains(Path.GetFileName(f)) ||
+                    if (files.Any(f => !IsCacheFile(Path.GetFileName(f)) ||
                         (File.GetAttributes(f) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)) continue;
                     foreach (string file in files) File.Delete(file);
                     Directory.Delete(dir, false);

@@ -5,7 +5,7 @@ using LunaCapture.Recording;
 namespace LunaCapture.Editor;
 
 /// <summary>사용자 결정을 기다리는 대화상자와 포커스를 가져오지 않는 짧은 알림.</summary>
-internal sealed unsafe class LunaPopup : PanelWindow
+internal sealed unsafe partial class LunaPopup : PanelWindow
 {
     readonly string _title, _action;
     readonly string? _cancel;
@@ -97,6 +97,7 @@ internal sealed unsafe class LunaPopup : PanelWindow
         var work = mi.rcWork;
         if (!anchored) center = new POINT { X = work.Left + work.Width / 2, Y = work.Top + work.Height / 2 };
         CreatePanel(center.X, center.Y, _toast, _title);
+        if (_removal != null) S = Math.Min(S, Math.Min(work.Width / 500f, work.Height / 460f));
         int gap = Px(14), width = Math.Min(Px(_toast ? 390 : 460), work.Width - gap * 2);
         using var surface = new GdiSurface(1, 1);
         using var g = new Gfx(surface.Dc);
@@ -107,7 +108,7 @@ internal sealed unsafe class LunaPopup : PanelWindow
         if (_cancel != null) _cancelWidth = ButtonWidth(_cancel);
         _lineHeight = Math.Max(Px(_toast ? 21 : 24), (int)Math.Ceiling(g.LineHeight(font)));
         Wrap(g, font, text, width - 2 * Padding - Px(10));
-        int chrome = BodyTop + Px(!_toast ? 86 : _link == null ? 16 : 46);
+        int chrome = BodyTop + (_removal == null ? 0 : Px(204)) + Px(!_toast ? 86 : _link == null ? 16 : 46);
         _visible = Math.Clamp((work.Height - 2 * gap - chrome) / _lineHeight, 1, _lines.Count);
         int height = chrome + _visible * _lineHeight;
         int right = work.Right - gap - width, bottom = work.Bottom - gap - height;
@@ -193,6 +194,7 @@ internal sealed unsafe class LunaPopup : PanelWindow
             return;
         }
 
+        if (_removal != null) RenderRemoval(g, _removal);
         using var button = ButtonFont();
         int right = Width - pad, bottom = Height - Px(20);
         var action = new RECT(right - _actionWidth, bottom - Px(36), right, bottom);
@@ -204,6 +206,7 @@ internal sealed unsafe class LunaPopup : PanelWindow
         int end = action.Left - Px(10);
         var cancel = new RECT(end - _cancelWidth, action.Top, end, bottom);
         Button(g, "cancel", cancel, _cancel, button, Destroy);
+        if (_focusedOption >= 0) return;
         RECT focus = _focusAction ? action : cancel;
         int offset = Px(3);
         g.RoundRect(AccentHover, S, focus.Left - offset, focus.Top - offset,
@@ -226,6 +229,7 @@ internal sealed unsafe class LunaPopup : PanelWindow
                 Scroll(-Math.Sign(Win.HiWord(wParam)) * 3);
                 return 0;
             case Win.WM_KEYDOWN when !_toast:
+                if (_removal != null && RemovalKey((int)wParam)) return 0;
                 switch ((int)wParam)
                 {
                     case Win.VK_ESCAPE: Destroy(); break;

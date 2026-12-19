@@ -95,7 +95,7 @@ internal static unsafe partial class Installer
     {
         if (InstalledVersion is { } installed && installed >= CurrentVersion)
             throw new InvalidOperationException("이미 같은 버전 이상이 설치돼 있어요.");
-        CloseForUpdate();
+        CloseIdleInstance("설치");
         Directory.CreateDirectory(InstallDir);
         string next = InstalledExe + ".next";
         File.Copy(CurrentExe, next, overwrite: true);
@@ -121,54 +121,75 @@ internal static unsafe partial class Installer
     public static void LaunchInstalled() =>
         Process.Start(new ProcessStartInfo(InstalledExe) { UseShellExecute = true, WorkingDirectory = InstallDir });
 
-    /// <summary>
-    /// 제거: 자동 실행·바로가기·"설치된 앱" 등록을 지우고, 앱이 끝난 뒤 설치 폴더를 지운다.
-    /// 찍어 둔 캡처 파일과 설정은 남긴다.
-    /// </summary>
-    public static void Uninstall()
+    // 실행 중인 파일은 종료 후에만 삭제할 수 있다. 고유한 이름으로 바꿔 재설치본과 분리한다.
+    public static void RetireExecutable()
     {
-        StartupRegistration.Set(false);
-        try { File.Delete(ShortcutPath); } catch { }
-        try { Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, throwOnMissingSubKey: false); } catch { }
-
-        // 실행 중인 exe는 스스로 지울 수 없으므로, 잠시 뒤 지우는 작업을 맡기고 종료한다.
-        string dir = InstallDir;
-        var psi = new ProcessStartInfo("cmd.exe", $"/c ping 127.0.0.1 -n 3 > nul & rd /s /q \"{dir}\"")
-        {
-            CreateNoWindow = true,
-            UseShellExecute = false,
-            WindowStyle = ProcessWindowStyle.Hidden,
-        };
-        Process.Start(psi);
-        Log.Info("제거 완료");
+        if (!IsRunningInstalled) throw new InvalidOperationException("설치된 앱에서 제거해 주세요.");
+        RetireExecutable(InstalledExe, Environment.ProcessId);
     }
 
-    /// <summary>실행 중인 LunaCapture(트레이)에 종료를 요청하고 끝날 때까지 잠시 기다린다.</summary>
-    public static void CloseRunningInstance()
+    internal static void RetireExecutable(string exe, int pid)
     {
-        nint wnd = FindWindowW("LunaCaptureWnd", "LunaCapture");
-        if (wnd == 0) return;
-        uint pid;
-        User32.GetWindowThreadProcessId(wnd, &pid);
-        User32.PostMessageW(wnd, Win.WM_CLOSE, 0, 0);
-        try
+        string dir = Path.GetDirectoryName(exe)!;
+        if (!UninstallPlan.PlainDirectory(dir) || Path.GetFileName(exe) != "LunaCapture.exe" ||
+            (File.GetAttributes(exe) & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("설치된 실행 파일을 확인할 수 없어요.");
+        string id = Guid.NewGuid().ToString("N");
+        string retired = Path.Combine(dir, $"LunaCapture-{id}.tmp");
+        using var ready = new EventWaitHandle(false, EventResetMode.ManualReset, "LunaCapture.Removal." + id);
+        var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"))
         {
-            using var p = Process.GetProcessById((int)pid);
-            if (p.Id != Environment.ProcessId && !p.WaitForExit(5000)) p.Kill();
-        }
-        catch { }
+            UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden,
+            WorkingDirectory = Environment.SystemDirectory
+        };
+        psi.Environment["LUNA_REMOVAL_ID"] = id;
+        psi.Environment["LUNA_REMOVAL_PID"] = pid.ToString();
+        psi.Environment["LUNA_REMOVAL_DIR"] = dir;
+        // 경로를 명령문에 넣지 않는다. 부모가 종료된 뒤 단일 임시 파일과 비어 있는 폴더만 정리한다.
+        psi.ArgumentList.Add("-NoProfile");
+        psi.ArgumentList.Add("-NonInteractive");
+        psi.ArgumentList.Add("-Command");
+        psi.ArgumentList.Add("""
+            $ErrorActionPreference = 'Stop'
+            $id = [guid]::ParseExact($env:LUNA_REMOVAL_ID, 'N').ToString('N')
+            $dir = [IO.Path]::GetFullPath($env:LUNA_REMOVAL_DIR)
+            $file = [IO.Path]::Combine($dir, "LunaCapture-$id.tmp")
+            $parent = [Diagnostics.Process]::GetProcessById([int]$env:LUNA_REMOVAL_PID)
+            $ready = [Threading.EventWaitHandle]::OpenExisting("LunaCapture.Removal.$id")
+            [void]$ready.Set()
+            $parent.WaitForExit()
+            for ($n = 0; $n -lt 10; $n++) {
+                if ([IO.File]::GetAttributes($dir) -band [IO.FileAttributes]::ReparsePoint) { exit }
+                if (![IO.File]::Exists($file)) { exit }
+                try { Remove-Item -LiteralPath $file -ErrorAction Stop; break }
+                catch { Start-Sleep -Milliseconds 300 }
+            }
+            try { [IO.Directory]::Delete($dir, $false) } catch { }
+            """);
+        using var helper = Process.Start(psi) ?? throw new IOException("제거 도우미를 실행할 수 없어요.");
+        if (!ready.WaitOne(5000) || helper.HasExited) throw new IOException("제거 도우미를 시작할 수 없어요.");
+        File.Move(exe, retired);
+    }
+
+    public static int Unregister()
+    {
+        int failed = 0;
+        try { StartupRegistration.Set(false); } catch { failed++; }
+        try { File.Delete(ShortcutPath); } catch { failed++; }
+        try { Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, throwOnMissingSubKey: false); } catch { failed++; }
+        return failed;
     }
 
     public const uint SafeUpdateClose = Win.WM_APP + 73;
 
-    static void CloseForUpdate()
+    internal static void CloseIdleInstance(string action)
     {
         nint window = FindWindowW("LunaCaptureWnd", "LunaCapture");
         if (window == 0) return;
         uint pid;
         User32.GetWindowThreadProcessId(window, &pid);
         if (SendMessageTimeoutW(window, SafeUpdateClose, 0, 0, 2, 1000, out nuint allowed) == 0 || allowed != 1)
-            throw new InvalidOperationException("기존 앱에서 편집·녹화를 마무리하고 트레이에서 종료한 뒤 다시 설치해 주세요. 작업 중인 앱은 강제로 종료하지 않습니다.");
+            throw new InvalidOperationException($"열린 작업을 마무리하고 트레이에서 앱을 종료한 뒤 다시 {action}해 주세요.");
         try
         {
             using var process = Process.GetProcessById((int)pid);

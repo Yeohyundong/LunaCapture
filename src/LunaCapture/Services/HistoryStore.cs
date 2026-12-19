@@ -25,6 +25,8 @@ internal sealed class HistoryStamp
 {
     public string Id { get; set; } = "";
     public DateTime Created { get; set; }
+    public string? Kind { get; set; }
+    public string? FilePath { get; set; }
 }
 
 [JsonSerializable(typeof(HistoryStamp))]
@@ -180,7 +182,7 @@ internal static partial class HistoryStore
     }
 
     // 기록 ID는 이 앱이 만드는 시각 및 중복 방지 번호만 허용한다.
-    static bool ValidId(string id) => id.Length >= 19 && id[8] == '_' && id[15] == '_' &&
+    internal static bool ValidId(string id) => id.Length >= 19 && id[8] == '_' && id[15] == '_' &&
         id.All(c => char.IsAsciiDigit(c) || c == '_');
 
     static HistoryEntry? Read(string id)

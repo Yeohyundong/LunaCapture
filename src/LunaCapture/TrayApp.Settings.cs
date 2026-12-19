@@ -47,13 +47,16 @@ internal sealed unsafe partial class TrayApp
                 _editor?.ReloadHistory();
                 break;
             case SettingAction.Uninstall:
-                if (Installer.IsRunningInstalled && LunaPopup.Confirm(_editor?.Handle ?? Handle,
-                    "LunaCapture를 제거할까요?\n\n찍어 둔 캡처 파일과 설정은 지워지지 않아요.", "LunaCapture 제거", "제거", danger: true))
+                if (!Installer.IsRunningInstalled) break;
+                _toast?.Destroy();
+                nint editor = _editor?.Handle ?? 0;
+                if (IsUpdateBusy || IsRecording || _recSetup != null || _recBar != null ||
+                    _updateCheck != null || _updateHelper != null || _applyingUpdate || NativeWindow.HasOtherWindows(Handle, editor))
                 {
-                    if (_editor != null && !_editor.Close(allowDiscard: true)) return;
-                    Installer.Uninstall();
-                    Destroy();
+                    LunaPopup.Alert(editor, "편집 이외에 열린 작업이나 업데이트를 마친 뒤 다시 시도해 주세요.", "LunaCapture 제거");
+                    break;
                 }
+                if (UninstallFlow.Run(editor, () => _editor == null || _editor.Close())) Destroy();
                 break;
         }
     }
