@@ -20,7 +20,7 @@ internal sealed unsafe partial class EditorWindow
     [
         ("복사", "선택 영역만 클립보드에 복사 (Ctrl+C)"),
         ("저장", "선택 영역만 파일로 저장 (Ctrl+S)"),
-        ("오려내기", "오려내서 옮기기 (Ctrl+X) · 투명 이미지에서는 빈 자리가 투명해져요"),
+        ("오려내기", "선택한 영역 오려내기 (Ctrl+X)"),
         ("자르기", "선택 영역만 남기고 나머지는 잘라내기"),
         ("강조", "선택 영역만 밝게, 나머지는 어둡게"),
         ("그림 삽입", "선택 영역에 맞춰 그림 삽입 (Ctrl+I)"),
@@ -141,7 +141,7 @@ internal sealed unsafe partial class EditorWindow
     {
         SetTool(Tool.Select);
         _marquee = new RectF(0, 0, _base.Width, _base.Height);
-        ShowStatus("전체를 선택했어요 · 영역 모서리를 끌어 크기를 바꿀 수 있어요");
+        ShowStatus("전체를 선택했어요. 모서리를 끌어 범위를 바꿀 수 있어요.");
     }
 
     void ShowRegionMenu(int x, int y)
@@ -229,7 +229,7 @@ internal sealed unsafe partial class EditorWindow
         _marquee = null;
         _selected = img;
         RebuildCommitted();
-        ShowStatus("오려냈어요 · 끌어서 옮기고, 모서리로 크기를 바꿀 수 있어요");
+        ShowStatus("오려냈어요. 원하는 위치로 끌어 옮기세요.");
     }
 
     /// <summary>자르기: 영역만 남긴다. 그려 둔 주석도 같이 옮겨져서 계속 고칠 수 있다.</summary>
@@ -244,7 +244,7 @@ internal sealed unsafe partial class EditorWindow
         _marquee = null;
         ClearSelection();
         SetBase(cropped);
-        ShowStatus($"{r.Width}×{r.Height}로 잘랐어요 · Ctrl+Z로 되돌릴 수 있어요");
+        ShowStatus($"{r.Width}×{r.Height}로 잘랐어요. Ctrl+Z로 되돌릴 수 있어요.");
     }
 
     void SpotlightRegion()
@@ -256,7 +256,7 @@ internal sealed unsafe partial class EditorWindow
         _marquee = null;
         _selected = s;
         RebuildCommitted();
-        ShowStatus("강조했어요 · 여러 곳을 강조할 수 있어요 · 테두리를 잡아 옮겨요");
+        ShowStatus("다른 곳도 강조하려면 영역을 더 그리세요.");
     }
 
     void Paste()

@@ -185,6 +185,6 @@ internal sealed unsafe partial class EditorWindow
             Stickers.Draw(g, preview, X(32), Y(footer + 25), 40 * s);
             g.Text(Stickers.Name(preview), label, 0xFFFFFFFF, X(62), Y(footer + 17));
         }
-        g.CenterText("Noto Emoji · 정보", small, _emojiHover == EmojiLicense ? accent : muted, X(236), Y(footer), 102 * s, 50 * s);
+        g.CenterText("Noto Emoji 정보", small, _emojiHover == EmojiLicense ? accent : muted, X(236), Y(footer), 102 * s, 50 * s);
     }
 }

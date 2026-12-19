@@ -7,9 +7,9 @@ namespace LunaCapture.Editor;
 internal sealed unsafe partial class EditorWindow
 {
     internal static string FileOpenedStatus => AppSettings.Current.AutoSaveImage
-        ? "새 편집을 시작했어요 · 변경하면 편집본을 따로 저장해요" : "이미지 파일을 열었어요 · PNG 자동 저장 꺼짐";
+        ? "편집한 이미지는 새 파일로 저장해요." : "파일을 열었어요. 자동 저장이 꺼져 있어요.";
     internal static string HistoryOpenedStatus => AppSettings.Current.AutoSaveImage
-        ? "기록에서 열었어요 · 편집하면 PNG로 저장해요" : "기록에서 열었어요 · PNG 자동 저장 꺼짐";
+        ? "기록에서 열었어요. 수정하면 PNG 파일로 저장해요." : "기록에서 열었어요. 자동 저장이 꺼져 있어요.";
     readonly Func<nint, EditorDocument?>? _pickDocument;
     bool _pickingImages;
     RECT CanvasRect => new(0, 0, _base.Width, _base.Height);
@@ -99,7 +99,7 @@ internal sealed unsafe partial class EditorWindow
         _marquee = null;
         SetObjectSelection(additions);
         RebuildCommitted();
-        ShowStatus($"이미지 {additions.Count}개 추가 · 끌어서 이동 · 모서리로 크기 조절");
+        ShowStatus($"그림 {additions.Count}개를 넣었어요. 모서리를 끌어 크기를 바꿔 보세요.");
     }
 
     void FitSelectedImage(bool original)

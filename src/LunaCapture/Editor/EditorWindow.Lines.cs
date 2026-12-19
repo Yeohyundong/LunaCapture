@@ -93,7 +93,7 @@ internal sealed unsafe partial class EditorWindow
                 icon.Draw(null!, g);
             }
         }
-        string hint = $"{Routes[(int)style.Route]}    ·    시작 {Ends[(int)style.Start]}    ·    끝 {Ends[(int)style.End]}";
+        string hint = $"{Routes[(int)style.Route]} (시작 {Ends[(int)style.Start]}, 끝 {Ends[(int)style.End]})";
         g.Text(hint, small, 0xFFD0C9FF, rect.Left + (rect.Width - g.MeasureWidth(hint, small)) / 2, rect.Top + 130*k);
     }
 

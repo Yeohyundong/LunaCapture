@@ -10,7 +10,7 @@ internal sealed unsafe partial class EditorWindow
     TailDir _drawingTail = TailDir.None;
     BubbleAnnotation? LegacyBubble => _selected as BubbleAnnotation ?? Editing as BubbleAnnotation;
     TailDir CurrentTail => LegacyBubble?.Dir ?? (ShapeTarget is { } r ? r.Tail?.Side ?? TailDir.None : _drawingTail);
-    const string TailHint = "더블클릭 글자 · 흰색 시작·끝 · 노란색 폭 · 휠 확대";
+    const string TailHint = "흰 점을 끌어 꼬리를 옮기고 노란 점으로 폭을 바꾸세요.";
     uint? _shapeStroke, _shapeFill;
     POINT _shapeDown;
     RectAnnotation? ShapeTarget => _selected as RectAnnotation ?? Editing as RectAnnotation;
@@ -250,7 +250,7 @@ internal sealed unsafe partial class EditorWindow
             }
         }
         using var hint = new GdiFont(UiFonts.Medium, 12*k, false);
-        g.Text("더블클릭으로 글자 입력 · 휠로 확대 · 노란 점으로 폭 조절", hint, 0xFFCECED8,
+        g.Text("노란 점을 끌면 꼬리 폭이 바뀌어요.", hint, 0xFFCECED8,
             rect.Left + 11*k, rect.Top + (TailTop + 60)*k);
         if (LegacyBubble != null) return;
         for (int i = 0; i < 3; i++)

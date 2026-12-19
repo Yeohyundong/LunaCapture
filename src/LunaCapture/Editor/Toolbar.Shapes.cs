@@ -29,7 +29,7 @@ internal sealed partial class Toolbar
                 x += w + gap;
             }
             Add(ItemKind.ShapeColor, 0, S(compact ? 82 : 96), name + " 색상 선택");
-            Add(ItemKind.ShapeOpacity, 0, end - x - 4 * (preset + gap), name + " 불투명도 · 드래그로 조절");
+            Add(ItemKind.ShapeOpacity, 0, end - x - 4 * (preset + gap), name + " 불투명도를 드래그해서 바꿔요.");
             foreach (int n in new[] { 0, 30, 60, 100 })
                 Add(ItemKind.ShapePreset, n, preset, n == 0 ? name + " 없음" : $"{name} 불투명도 {n}%");
         }

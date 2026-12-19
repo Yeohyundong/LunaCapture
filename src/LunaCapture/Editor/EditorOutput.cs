@@ -18,15 +18,18 @@ internal sealed class EditorOutput
         (owner, message) => LunaPopup.Alert(owner, message, "편집본 저장 실패", warning: true);
 
     string? _saved;
-    uint _wholeCopy;
+    uint _copySequence;
+    bool _wholeCopy;
+    bool CopyStillAvailable => _copySequence != 0 && Sequence() == _copySequence;
     public bool Copied { get; private set; }
     public bool Partial { get; private set; }
-    public bool HasWholeResult => File.Exists(_saved) || _wholeCopy != 0 && Sequence() == _wholeCopy;
+    public bool HasWholeResult => File.Exists(_saved) || _wholeCopy && CopyStillAvailable;
 
     public void Reset()
     {
         Copied = Partial = false;
-        _wholeCopy = 0;
+        _copySequence = 0;
+        _wholeCopy = false;
         _saved = null;
     }
 
@@ -35,7 +38,8 @@ internal sealed class EditorOutput
         if (!SetClipboard(owner, image, objects)) return false;
         Copied = true;
         Partial |= !complete;
-        _wholeCopy = complete ? Sequence() : 0;
+        _copySequence = Sequence();
+        _wholeCopy = complete;
         return true;
     }
 
@@ -51,14 +55,30 @@ internal sealed class EditorOutput
         }
     }
 
-    public string CompletionTip()
+    public string CompletionTip(bool needsOutput, bool newInput, bool editing)
     {
         var settings = AppSettings.Current;
-        var actions = new List<string>();
-        if (settings.AutoSaveImage) actions.Add("PNG 저장");
-        if (settings.KeepHistory) actions.Add("기록 보관");
-        if (Copied) actions.Add("직접 복사 유지");
-        else if (settings.AutoCopyImage) actions.Add("전체 복사");
-        return "완료 (Enter) · " + (actions.Count == 0 ? "자동 출력 꺼짐" : "편집 시 " + string.Join(" · ", actions));
+        string title = editing ? "편집 창 닫기" : "편집 창 닫기 (Enter)";
+        bool keepCopy = Copied && !newInput;
+        bool autoCopy = settings.AutoCopyImage && !keepCopy;
+        string clipboard = keepCopy && CopyStillAvailable ? "\n창을 닫아도 복사한 내용을 붙여넣을 수 있어요." : "";
+        if (!needsOutput) return title + clipboard;
+
+        string save = (settings.AutoSaveImage, settings.KeepHistory) switch
+        {
+            (true, true) => "\n전체 이미지를 파일로 저장하고 캡처 기록에도 남겨요.",
+            (true, false) => "\n전체 이미지를 파일로 저장해요.",
+            (false, true) => "\n전체 이미지를 캡처 기록에 저장해요.",
+            _ => ""
+        };
+        if (save.Length == 0 && !autoCopy)
+        {
+            if (!newInput && HasWholeResult) return title + clipboard;
+            return title + "\n저장하지 않고 닫을지 먼저 물어봐요." + clipboard;
+        }
+        if (autoCopy) clipboard = save.Length == 0
+            ? "\n전체 이미지를 복사해요. 파일은 저장하지 않아요."
+            : "\n전체 이미지를 클립보드에 복사해요.";
+        return title + save + clipboard;
     }
 }

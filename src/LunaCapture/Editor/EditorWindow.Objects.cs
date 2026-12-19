@@ -48,7 +48,7 @@ internal sealed unsafe partial class EditorWindow
         _stripOpen = false;
         _marquee = null;
         SetObjectSelection(_items);
-        ShowStatus(_items.Count == 0 ? "선택할 객체 없음" : $"{_items.Count}개 객체 선택 · 모서리로 크기 조절 · Ctrl+C 복사");
+        ShowStatus(_items.Count == 0 ? "선택할 객체 없음" : $"객체 {_items.Count}개를 선택했어요. Ctrl+C로 복사할 수 있어요.");
     }
 
     void OnObjectToolDown(int x, int y, PointF p)
@@ -107,7 +107,7 @@ internal sealed unsafe partial class EditorWindow
         var selected = _items.Where(x => ObjectTransfer.Contains(rectangle, x.Bounds(g))).ToArray();
         SetObjectSelection(_objectSelectionBeforeDrag.Concat(selected));
         _objectSelectionBeforeDrag.Clear();
-        ShowStatus($"{SelectedObjects().Count}개 객체 선택 · 모서리로 크기 조절 · Shift+클릭 추가·해제");
+        ShowStatus($"객체 {SelectedObjects().Count}개를 선택했어요. Shift를 누르고 클릭하면 선택을 바꿀 수 있어요.");
     }
 
     void MoveObjects(float dx, float dy)
@@ -199,7 +199,7 @@ internal sealed unsafe partial class EditorWindow
     void FinishObjectResize()
     {
         _objectResizeSource = null;
-        ShowStatus($"객체 크기 {MathF.Round(_objectResizeFactor * 100)}% · Ctrl+Z 되돌리기");
+        ShowStatus($"크기를 {MathF.Round(_objectResizeFactor * 100)}%로 바꿨어요. Ctrl+Z로 되돌릴 수 있어요.");
         Invalidate();
     }
 
@@ -227,9 +227,9 @@ internal sealed unsafe partial class EditorWindow
             byte[] data = ObjectTransfer.Encode(items);
             var preview = Composer.Compose(new PixelImage(_base.Width, _base.Height), items);
             bool copied = _output.Copy(Handle, preview, data, complete: false);
-            ShowOutputStatus(copied ? $"{items.Count}개 객체 복사 · 새 캡처에도 유지 · Ctrl+V 붙여넣기" : "객체 복사 실패");
+            ShowOutputStatus(copied ? $"객체 {items.Count}개를 복사했어요. Ctrl+V로 붙여넣을 수 있어요." : "선택한 객체를 복사하지 못했어요. 다시 시도해 주세요.");
         }
-        catch (Exception ex) { Log.Error(ex); ShowOutputStatus("객체 복사 실패"); }
+        catch (Exception ex) { Log.Error(ex); ShowOutputStatus("선택한 객체를 복사하지 못했어요. 다시 시도해 주세요."); }
     }
 
     bool TryPasteObjects()
@@ -245,7 +245,7 @@ internal sealed unsafe partial class EditorWindow
                 var area = RegionRect();
                 if (!ImagePlacement.FitGroup(items, ObjectTransfer.Bounds(items, g), area ?? CanvasRect, area != null))
                 {
-                    ShowStatus("그림 묶음이 들어갈 공간이 부족해요 · 영역을 넓히거나 그림을 나눠서 붙여넣어 주세요");
+                    ShowStatus("공간이 부족해요. 영역을 넓히거나 그림을 나눠서 붙여넣어 주세요.");
                     return true;
                 }
             }
@@ -269,7 +269,7 @@ internal sealed unsafe partial class EditorWindow
             _stripOpen = false;
             SetObjectSelection(items);
             RebuildCommitted();
-            ShowStatus($"{items.Count}개 객체 붙여넣기 · 드래그로 함께 이동 · 클릭으로 개별 선택");
+            ShowStatus($"객체 {items.Count}개를 붙여넣었어요. 드래그하면 함께 움직여요.");
         }
         catch (Exception ex) { Log.Error(ex); ShowStatus("객체 붙여넣기 실패"); }
         return true;
@@ -291,7 +291,7 @@ internal sealed unsafe partial class EditorWindow
         _overlapPick = _selected;
         _lastClickItem = null;
         _lastClickTick = 0;
-        ShowStatus($"겹친 객체 {index + 1}/{hits.Count} · Alt+클릭 다음 객체 · Ctrl+↑ 앞으로 · Ctrl+↓ 뒤로");
+        ShowStatus($"Alt를 누르고 클릭하면 겹친 객체를 차례로 선택해요. ({index + 1}/{hits.Count})");
         return true;
     }
 
@@ -302,7 +302,7 @@ internal sealed unsafe partial class EditorWindow
         {
             if (_selected is RectAnnotation or BubbleAnnotation)
             {
-                User32.AppendMenuW(menu, Win.MF_STRING, 5, "도형 · 꼬리 설정\tR");
+                User32.AppendMenuW(menu, Win.MF_STRING, 5, "도형과 꼬리 설정\tR");
                 User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
             }
             if (HasObjectSelection)

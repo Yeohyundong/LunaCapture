@@ -73,10 +73,18 @@ internal sealed unsafe partial class EditorWindow
                 s.HistoryMax = (mask & 4) != 0 ? 100 : 0;
                 var photo = new PhotoOutput($"자동-{mask}.png");
                 var editor = Start(photo);
+                string before = editor.CompletionTip();
+                Check(!before.Contains('·') && before.Contains("복사해요") == s.AutoCopyImage &&
+                    before.Contains("기록") == s.KeepHistory && before.Contains("먼저 물어봐요") == s.ManualOnly,
+                    $"편집 후 완료 안내 {mask}");
                 editor.OnKeyDown('C', true, false);
                 Check(copies.Count == 1 && copies[0].Width == 32 && copies[0].Height == 32 &&
                     copies[0].Bgra.Contains((byte)0) && !io.HasWholeResult, $"영역 합성 {mask}");
                 bool persistent = s.AutoSaveImage || s.KeepHistory;
+                string tip = editor.CompletionTip();
+                Check(!tip.Contains('·') && tip.Contains("붙여넣을 수 있어요") && !tip.Contains("복사해요") &&
+                    tip.Contains("파일") == s.AutoSaveImage && tip.Contains("기록") == s.KeepHistory &&
+                    tip.Contains("먼저 물어봐요") == !persistent, $"직접 복사 후 완료 안내 {mask}");
                 Check(editor.Close(true) == persistent && confirms == (persistent ? 0 : 1), $"완료 확인 {mask}");
                 Check(copies.Count == 1 && File.Exists(photo.SavedPath) == s.AutoSaveImage &&
                     (photo.HistoryId != null) == s.KeepHistory, $"직접 복사 유지 {mask}");
@@ -96,10 +104,16 @@ internal sealed unsafe partial class EditorWindow
             e.SetObjectSelection(e._items);
             e.OnToolbarClick(new ToolbarItem { Kind = ItemKind.Copy });
             Check(objects != null && ObjectTransfer.Decode(objects).Count == 1 && !e.Close(), "객체 복사와 전체 구분");
+            sequence++;
+            Check(!e.CompletionTip().Contains("붙여넣을 수 있어요"), "다른 복사 후 객체 붙여넣기 안내 생략");
             e.OnKeyDown('C', true, true);
             Check(objects == null && copies.Last().Bgra.SequenceEqual(expected.Bgra) && e.HasObjectSelection, "객체 선택 중 전체 복사");
             e.Commit(Box());
-            Check(e.Close() && copies.Count == 3, "추가 편집 후 자동 복사 재개");
+            Check(e.CompletionTip().Contains("복사해요") && e.Close() && copies.Count == 3, "추가 편집 후 자동 복사 재개");
+
+            e = Start(new());
+            e.SwitchTo(Doc(new()));
+            Check(e.CompletionTip() == "편집 창 닫기 (Enter)", "수정하지 않은 문서에서 자동 복사 안내 생략");
 
             e = Start(new());
             failCopy = true;
@@ -126,7 +140,7 @@ internal sealed unsafe partial class EditorWindow
             Check(e._doc == second && !io.HasWholeResult && !io.Copied && !e.Close(), "문서마다 내보내기 상태 분리");
             e.OnKeyDown('C', true, false);
             sequence++;
-            Check(!e.Close(), "다른 복사로 사라진 유일한 전체 결과");
+            Check(!e.CompletionTip().Contains("붙여넣을 수 있어요") && !e.Close(), "다른 복사로 사라진 유일한 전체 결과");
             discard = true;
             Check(e.Close(), "명시적 버리기");
 

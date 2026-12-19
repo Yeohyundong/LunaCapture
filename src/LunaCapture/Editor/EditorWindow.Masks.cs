@@ -156,7 +156,7 @@ internal sealed unsafe partial class EditorWindow
             g.CenterText(text, label, enabled ? 0xFFF0F0F5 : 0xFF9D9DAA, x, y, option.W * _scale, 28 * _scale);
             if (i == 5) DrawMaskHighlightCheck(g, x + (option.W - 24) * _scale, y + 7 * _scale, enabled, chosen);
         }
-        string help = options.Outside ? "남길 영역을 드래그 · Space로 결과 전환" : "가릴 영역을 드래그";
+        string help = options.Outside ? "남길 영역을 그린 뒤 Space로 확인하세요." : "가릴 영역을 드래그";
         g.Text(help, hint, 0xFFE4E0FF, r.Left + 10 * _scale, r.Top + 180 * _scale);
     }
 

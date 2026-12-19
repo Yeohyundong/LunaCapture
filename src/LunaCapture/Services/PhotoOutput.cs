@@ -22,13 +22,16 @@ internal sealed class PhotoOutput(string? fileName = null, string? openedFileNam
         {
             get
             {
-                var parts = new List<string>();
-                if (Path != null) parts.Add("PNG 저장");
-                if (Copied) parts.Add("클립보드 복사");
-                if (Recorded) parts.Add("기록 보관");
-                if (Error != null) parts.Add(Error);
-                return parts.Count == 0 ? "자동 저장·복사·기록 꺼짐 · Ctrl+S로 저장하거나 Ctrl+C로 복사하세요"
-                    : string.Join(" · ", parts);
+                string saved = (Path != null, Recorded) switch
+                {
+                    (true, true) => "파일과 캡처 기록에 저장했어요.",
+                    (true, false) => "파일로 저장했어요.",
+                    (false, true) => "캡처 기록에 저장했어요.",
+                    _ => ""
+                };
+                if (Copied) saved += (saved.Length > 0 ? " " : "") + "이미지를 복사했어요.";
+                if (Error != null) return saved.Length > 0 ? saved + " " + Error : Error;
+                return saved.Length > 0 ? saved : "자동 저장이 꺼져 있어요. Ctrl+S로 저장하거나 Ctrl+C로 복사하세요.";
             }
         }
     }
@@ -39,13 +42,13 @@ internal sealed class PhotoOutput(string? fileName = null, string? openedFileNam
         var settings = AppSettings.Current;
         bool copied = false, recorded = false;
         string? path = null, error = null;
-        void Failed(string reason) => error = error == null ? reason : error + " · " + reason;
+        void Failed(string reason) => error = error == null ? reason : error + " " + reason;
 
         if (settings.AutoCopyImage && !skipCopy)
         {
             try { copied = copy(image); }
             catch (Exception ex) { Log.Error(ex); }
-            if (!copied) Failed("클립보드 복사 실패");
+            if (!copied) Failed("이미지를 복사하지 못했어요.");
         }
         if (settings.AutoSaveImage)
         {
@@ -64,7 +67,7 @@ internal sealed class PhotoOutput(string? fileName = null, string? openedFileNam
                 }
                 SavedPath = path;
             }
-            catch (Exception ex) { Log.Error(ex); Failed("PNG 저장 실패"); }
+            catch (Exception ex) { Log.Error(ex); Failed("파일을 저장하지 못했어요."); }
         }
         if (settings.KeepHistory)
         {
@@ -76,7 +79,7 @@ internal sealed class PhotoOutput(string? fileName = null, string? openedFileNam
                 HistoryId = HistoryStore.AddImage(original, path, image, items);
                 recorded = HistoryId != null;
             }
-            if (!recorded) Failed("기록 보관 실패");
+            if (!recorded) Failed("캡처 기록에 저장하지 못했어요.");
         }
         return new(path, copied, recorded, error);
     }

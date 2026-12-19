@@ -180,7 +180,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
             catch (Exception ex) { Log.Error(ex); }
         }
 
-        string info = !ready && !result.HasOutput ? "이전 편집을 유지했어요." : $"{image.Width}×{image.Height}  ·  {result.Status}";
+        string info = !ready && !result.HasOutput ? "이전 편집을 유지했어요." : $"{result.Status} ({image.Width}×{image.Height})";
         if (!ready && !result.HasOutput && result.Error != null) info += "\n" + result.Error;
         if (!ready && Settings.AutoCopyImage) info += "\n기존 클립보드를 유지했어요.";
         if (result.Path != null) info += $"\n{Path.GetFileName(result.Path)}";

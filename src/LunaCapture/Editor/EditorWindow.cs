@@ -169,9 +169,23 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
     readonly EditorOutput _output;
 
+    bool HasEdits => _undo.Count != 0 || (_redo.Count != 0 && _doc.OpenedFileName == null);
+
+    string CompletionTip()
+    {
+        bool newInput = Editing is { } text && (text.IsMeaningful || text.Composing.Length > 0);
+        if (_numberEditing is { } number)
+        {
+            if (!int.TryParse(_numberDraft, out int n) || n < 1) return "번호를 확인한 뒤 다시 시도해 주세요.";
+            newInput = n != number.Number;
+        }
+        bool needsOutput = newInput || HasEdits || (_doc.PendingCapture && !_output.HasWholeResult);
+        return _output.CompletionTip(needsOutput, newInput, Editing != null || _numberEditing != null);
+    }
+
     bool ConfirmDiscard() => _output.HasWholeResult || _output.Confirm(Handle,
         _output.Partial
-            ? "일부만 내보냈어요. 전체 편집본은 남지 않아요.\n\n전체 이미지는 Ctrl+Shift+C로 복사하거나 Ctrl+Shift+S로 저장할 수 있어요. 이 작업을 버릴까요?"
+            ? "이미지의 일부만 저장하거나 복사했어요. 지금 닫으면 전체 편집본은 남지 않아요.\n\n전체 이미지는 Ctrl+Shift+C로 복사하거나 Ctrl+Shift+S로 저장할 수 있어요. 이 작업을 버릴까요?"
             : "저장하거나 복사하지 않은 이미지가 있어요. 이 작업을 버릴까요?",
         "이미지 확인", "버리기");
 
@@ -179,7 +193,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     bool SaveIfChanged(bool allowDiscard = false)
     {
         // 직접 연 파일은 모든 편집을 되돌린 경우에도 별도 사본을 만들지 않는다.
-        if (_undo.Count == 0 && (_redo.Count == 0 || _doc.OpenedFileName != null))
+        if (!HasEdits)
         {
             if (!_doc.PendingCapture || _output.HasWholeResult) return true;
             if (AppSettings.Current.ManualOnly) return ConfirmDiscard();
@@ -191,11 +205,11 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         catch (Exception ex)
         {
             Log.Error(ex);
-            string error = "편집 결과를 모두 반영하지 못했어요.\n" + ex.Message;
+            string error = "편집한 이미지를 저장하거나 복사하는 중에 문제가 생겼어요.\n" + ex.Message;
             if (allowDiscard)
                 return _output.Confirm(Handle, error + "\n\n저장하지 않고 닫을까요?",
                     "편집본 저장 실패", "저장 없이 닫기");
-            _output.Error(Handle, error + "\n현재 작업을 유지합니다.");
+            _output.Error(Handle, error + "\n계속 편집할 수 있어요.");
             return false;
         }
         _undo.Clear();
@@ -210,7 +224,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     }
 
     string DocumentTitle() => _doc.OpenedFileName is { } name
-        ? $"LunaCapture 편집 — {name} · {_base.Width}×{_base.Height} · 원본 유지"
+        ? $"LunaCapture 편집 — {name} ({_base.Width}×{_base.Height}, 원본 유지)"
         : $"LunaCapture 편집 — {_base.Width}×{_base.Height}";
 
     void SetWindowTitle(string title)
@@ -246,7 +260,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             {
                 _panel.Load();
                 HistoryDeleted?.Invoke();
-                ShowStatus("캡처 기록 삭제 · 저장된 파일은 유지");
+                ShowStatus("기록만 삭제했어요. 저장한 파일은 그대로 남아 있어요.");
                 Invalidate();
             }
             return;
@@ -693,7 +707,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         {
             _mode = DragMode.None;
             if (_marquee is { } m && (m.Width < 2 || m.Height < 2)) _marquee = null;
-            if (_marquee != null) ShowStatus("Ctrl+C 복사 · Ctrl+X 오려내기 · Ctrl+S 저장 · 화살표로 옮기기 · Esc 취소");
+            if (_marquee != null) ShowStatus("선택한 영역을 Ctrl+C로 복사하거나 Ctrl+S로 저장할 수 있어요.");
             Invalidate();
             return;
         }
@@ -986,8 +1000,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     void SetTool(Tool tool)
     {
         ShowPorts(null, null);
-        if (tool == Tool.Rect) ShowStatus("B 꼬리 추가·제거 · V 이동 · Alt+클릭 겹친 객체 선택");
-        if (tool == Tool.Arrow) ShowStatus("도형의 보라색 점에서 드래그 · 선 더블클릭으로 모양 변경");
+        if (tool == Tool.Rect) ShowStatus("B로 말풍선 꼬리를 붙이고 V로 도형을 옮길 수 있어요.");
+        if (tool == Tool.Arrow) ShowStatus("보라색 점에서 다른 도형까지 끌어 연결하세요.");
         if (_tool != tool) _showMaskResult = true;
         if (StripMode != 0 && tool == StripTool)
         {
@@ -1180,7 +1194,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             Option("A−", 64, 160, 40, false);
             Option($"{CurrentTextSize:0.#}", 106, 160, 52, false);
             Option("A+", 160, 160, 42, false);
-            g.Text("클릭: 번호만 · 드래그: 박스 생성", hint, 0xFFE4E0FF, r.Left + 10 * _scale, r.Top + 202 * _scale);
+            g.Text("드래그하면 박스도 그려요.", hint, 0xFFE4E0FF, r.Left + 10 * _scale, r.Top + 202 * _scale);
             g.Text("그리는 방향에 따라 위치가 반전돼요", hint, 0xFFB9B9C5, r.Left + 10 * _scale, r.Top + 220 * _scale);
         }
         for (int i = 0; i < StripCount; i++)
@@ -1461,17 +1475,17 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             return true;
         }
 
-        if (_selected != item) ShowStatus("Ctrl+↑ 앞으로 · Ctrl+↓ 뒤로 · Shift와 함께 맨 앞/뒤 · Del 삭제 · 오른쪽 클릭 메뉴");
+        if (_selected != item) ShowStatus("Ctrl+↑로 앞으로, Ctrl+↓로 뒤로 보낼 수 있어요.");
         bool moveBadge = _tool != Tool.Objects && item is NumberAnnotation badge && badge.HitBadge(p, 2 / _zoom);
         if (!clickOnly) BeginDrag(moveBadge ? DragMode.BadgeMove : DragMode.Move, p);
         _selected = item;
         if (item is ArrowAnnotation arrow) ShowStatus(arrow.Route == LineRoute.Elbow
-            ? "노란 마름모로 꺾이는 위치 조절 · 양끝을 끌어 연결 · 선을 끌어 분리"
-            : "더블클릭으로 선 모양 변경 · 양끝을 끌어 연결 · 선을 끌어 분리");
+            ? "노란 마름모를 끌면 선이 꺾이는 위치가 바뀌어요."
+            : "선을 더블클릭하면 모양을 바꿀 수 있어요.");
         if (item is BubbleAnnotation)
-            ShowStatus("꼬리 손잡이: 시작점·끝점·폭 드래그 · 몸통 드래그: 전체 이동 · 더블클릭: 글 수정");
-        if (moveBadge) ShowStatus("번호 드래그: 번호만 이동 · 박스 테두리 드래그: 함께 이동 · 더블클릭: 번호 수정");
-        if (item is RectAnnotation rect) ShowStatus(rect.Tail != null ? TailHint : "상단에서 채우기·테두리 조절 · B 꼬리 추가");
+            ShowStatus("말풍선을 끌어 옮기거나 더블클릭해서 글을 고치세요.");
+        if (moveBadge) ShowStatus("테두리를 끌면 번호와 박스가 함께 움직여요.");
+        if (item is RectAnnotation rect) ShowStatus(rect.Tail != null ? TailHint : "위에서 도형 안쪽과 테두리 색을 따로 바꿀 수 있어요.");
         Invalidate();
         return true;
     }
@@ -1885,9 +1899,9 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     void CopyImage(PixelImage image, bool region)
     {
         bool complete = image.Width == _base.Width && image.Height == _base.Height;
-        string target = region ? "선택 영역" : "전체 이미지";
+        string target = region ? "선택한 영역을" : "전체 이미지를";
         bool ok = _output.Copy(Handle, image, null, complete);
-        ShowOutputStatus(ok ? $"{target} 복사 완료 · {image.Width}×{image.Height}" : "클립보드 복사 실패 · 다시 시도해 주세요");
+        ShowOutputStatus(ok ? $"{target} 복사했어요. ({image.Width}×{image.Height})" : "복사하지 못했어요. 다시 시도해 주세요.");
     }
 
     void OpenSaveFolder()
@@ -1926,7 +1940,9 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 return;
             }
             _output.Save(image, path, complete);
-            ShowOutputStatus($"{(region ? "선택 영역" : "전체 이미지")} 저장 완료 · {Path.GetFileName(path)}");
+            string saved = region ? "선택한 영역을 저장했어요." : "전체 이미지를 저장했어요.";
+            string file = Path.GetFileName(path);
+            ShowOutputStatus(file.Length <= 36 ? $"{saved} ({file})" : saved);
         }
         catch (Exception ex)
         {
@@ -2004,7 +2020,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         {
             _closing = false;
             Log.Error(ex);
-            _output.Error(Handle, "편집 내용을 확정하지 못했어요. 현재 작업을 유지합니다.");
+            _output.Error(Handle, "편집 내용을 확정하지 못했어요. 계속 편집할 수 있어요.");
             return false;
         }
         Destroy();
@@ -2118,7 +2134,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             _toolbar.CopyTarget = CopyTarget;
             _toolbar.SaveRegion = RegionRect() != null;
             if ((uint)_toolbar.HoverIndex < _toolbar.Items.Count && _toolbar.Items[_toolbar.HoverIndex].Kind == ItemKind.Done)
-                _toolbar.DoneTip = _output.CompletionTip();
+                _toolbar.DoneTip = CompletionTip();
             _toolbar.Draw(g, _clientW);
             if (HasStrip) DrawStrip(g);
             _toolbar.DrawFileTip(g, _clientW);
