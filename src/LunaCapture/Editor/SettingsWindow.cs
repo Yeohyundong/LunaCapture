@@ -12,8 +12,8 @@ internal sealed class SettingsWindow : ValuePanel
     const int Margin = 24, ContentWidth = PanelWidth - 2 * Margin;
     const int ListTop = 120, RowHeight = 68, TextLeft = 40, IconTextLeft = 76;
     const uint Surface = 0xFF2A2B35, Subtle = 0xFF393A47, Lilac = 0xFFC3B8FF;
-    static readonly string[] Tabs = ["캡처·녹화", "저장·기록", "폴더·파일명", "시스템"];
-    static readonly string[] Names = ["앱 이름 먼저", "날짜·시간 먼저", "Luna 고정"];
+    static readonly string[] Tabs = ["캡처와 녹화", "저장과 기록", "폴더와 파일명", "시스템"];
+    static readonly string[] Names = ["앱 이름 먼저", "날짜와 시간 먼저", "Luna 고정"];
     static readonly string[] Limits = HistoryStore.MaxOptions.Select(n => $"{n}개").ToArray();
     static AppSettings Settings => AppSettings.Current;
     readonly Action<SettingAction> _action;
@@ -124,17 +124,19 @@ internal sealed class SettingsWindow : ValuePanel
         float tabCenter = Px(Margin + (_page + 0.5f) * ContentWidth / Tabs.Length);
         float underline = g.MeasureWidth(Tabs[_page], body) + Px(24);
         g.FillRoundRect(Accent, tabCenter - underline / 2, Px(101), underline, Px(3), Px(1.5f));
-        g.FillRoundRect(Surface, Px(Margin), Px(ListTop), Px(ContentWidth), Px(4 * RowHeight), Px(14));
-        for (int i = 1; i < 4; i++)
-            g.FillRect(Subtle, Px(TextLeft), Px(ListTop + i * RowHeight), Px(PanelWidth - 2 * TextLeft), Px(1));
+        int rows = _page == 0 ? 5 : 4;
+        int height = 4 * RowHeight / rows;
+        g.FillRoundRect(Surface, Px(Margin), Px(ListTop), Px(ContentWidth), Px(rows * height), Px(14));
+        for (int i = 1; i < rows; i++)
+            g.FillRect(Subtle, Px(TextLeft), Px(ListTop + i * height), Px(PanelWidth - 2 * TextLeft), Px(1));
 
         void Row(int row, string id, string title, string? detailText, Action click, bool? on = null,
             IconKind icon = IconKind.None)
         {
-            int y = ListTop + row * RowHeight;
-            int cy = y + RowHeight / 2;
-            AddItem(id, Box(Margin, y + 2, ContentWidth, RowHeight - 4), click);
-            if (IsHover(id)) g.FillRoundRect(ItemHover, Px(Margin + 4), Px(y + 4), Px(ContentWidth - 8), Px(RowHeight - 8), Px(10));
+            int y = ListTop + row * height;
+            int cy = y + height / 2;
+            AddItem(id, Box(Margin, y + 2, ContentWidth, height - 4), click);
+            if (IsHover(id)) g.FillRoundRect(ItemHover, Px(Margin + 4), Px(y + 4), Px(ContentWidth - 8), Px(height - 8), Px(10));
             int x = TextLeft;
             if (icon != IconKind.None)
             {
@@ -159,13 +161,15 @@ internal sealed class SettingsWindow : ValuePanel
         if (_page == 0)
         {
             Row(0, "editor", "캡처 후 편집 창 열기", Settings.ManualOnly
-                ? "저장·복사·기록이 모두 꺼져 있어 항상 열려요." : "이미지에 바로 글자나 도형을 추가해요.",
+                ? "저장, 복사, 기록이 모두 꺼져 있어 항상 열려요." : "이미지에 바로 글자나 도형을 추가해요.",
                 ToggleEditor, Settings.ShouldOpenEditor, IconKind.Camera);
-            Row(1, "trim", "GIF 녹화 후 자르기 창 열기", "남길 구간과 화면 영역을 선택해요.",
+            Row(1, "adjust", "캡처 전에 항상 영역 조정", "드래그한 뒤 위치와 크기를 맞추고 Enter로 확정해요.",
+                () => Save(Settings.AdjustCaptureArea, v => Settings.AdjustCaptureArea = v, !Settings.AdjustCaptureArea), Settings.AdjustCaptureArea, IconKind.Sliders);
+            Row(2, "trim", "GIF 녹화 후 자르기 창 열기", "남길 구간과 화면 영역을 선택해요.",
                 () => Save(Settings.OpenGifTrim, v => Settings.OpenGifTrim = v, !Settings.OpenGifTrim), Settings.OpenGifTrim, IconKind.Crop);
-            Row(2, "cursor", "녹화할 때 커서 표시", "GIF와 동영상에 마우스 포인터를 함께 담아요.",
+            Row(3, "cursor", "녹화할 때 커서 표시", "GIF와 동영상에 마우스 포인터를 함께 담아요.",
                 () => Save(Settings.ShowCursor, v => Settings.ShowCursor = v, !Settings.ShowCursor), Settings.ShowCursor, IconKind.Cursor);
-            Row(3, "keys", "캡처 단축키 설정하기", null, () => Open(SettingAction.Hotkeys), icon: IconKind.Keyboard);
+            Row(4, "keys", "캡처 단축키 설정하기", null, () => Open(SettingAction.Hotkeys), icon: IconKind.Keyboard);
         }
         else if (_page == 1)
         {
@@ -176,7 +180,7 @@ internal sealed class SettingsWindow : ValuePanel
                 ? "캡처 직후와 편집 완료 시 이미지를 복사해요." : "이미지는 Ctrl+C로 직접 복사할 수 있어요.",
                 () => Save(Settings.AutoCopyImage, v => Settings.AutoCopyImage = v, !Settings.AutoCopyImage), Settings.AutoCopyImage);
             Row(2, "history", "캡처 기록 보관", Settings.KeepHistory
-                ? (HistoryStore.RetentionDays > 0 ? $"최근 {HistoryStore.RetentionDays}일 보관 · 기록 창에서 자동 정리 기간 변경"
+                ? (HistoryStore.RetentionDays > 0 ? $"최근 {HistoryStore.RetentionDays}간 보관해요. 기록 창에서 기간을 바꿀 수 있어요."
                     : "이미지 원본과 편집 정보, 녹화 목록을 PC에 보관해요.")
                 : "기존 기록은 유지돼요. 다시 켜면 볼 수 있어요.",
                 ToggleHistory, Settings.KeepHistory);
@@ -191,7 +195,7 @@ internal sealed class SettingsWindow : ValuePanel
         }
         else if (_page == 2)
         {
-            Row(0, "image", "이미지·GIF 저장 폴더", Settings.ImageFolderOrDefault, () => Folder(false), icon: IconKind.Folder);
+            Row(0, "image", "이미지와 GIF 저장 폴더", Settings.ImageFolderOrDefault, () => Folder(false), icon: IconKind.Folder);
             Row(1, "video", "동영상 저장 폴더", Settings.VideoFolderOrDefault, () => Folder(true), icon: IconKind.Folder);
             int y = ListTop + 2 * RowHeight;
             Label("저장 파일 이름", body, TextMain, TextLeft, y + RowHeight / 2);
@@ -248,18 +252,18 @@ internal sealed class SettingsWindow : ValuePanel
         }
 
         float left = Px(IconTextLeft), top = Px(centerY - 11), bottom = Px(centerY + 12);
-        float width = g.MeasureWidth("캡처", font) + g.MeasureWidth("기록", font)
-            + g.MeasureWidth(capture, font) + g.MeasureWidth(history, font) + 2 * (Px(6) + Px(12)) + Px(20);
+        string repeat = CaptureHotkey.NormalizeRepeat(Settings.RepeatShortcut, Settings.CaptureShortcut, Settings.HistoryShortcut).ToString();
+        float WidthOf(string label, string chord) => g.MeasureWidth(label, font) + g.MeasureWidth(chord, font) + Px(18);
+        float width = WidthOf("캡처", capture) + WidthOf("기록", history) + WidthOf("직전 영역", repeat) + Px(30);
+        g.Text(title, body, TextMain, left, top - g.LineHeight(body) / 2);
         if (left + width > Px(484))
         {
-            // 수식 키가 여러 개인 경우에도 앞부분이 말줄임표로 가려지지 않게 한다.
-            Key(left, top, "캡처 단축키", capture);
-            Key(left, bottom, "기록 단축키", history);
+            g.Text("화면 캡처, 기록 열기, 직전 영역 다시 캡처", font, TextSub, left, bottom - g.LineHeight(font) / 2);
             return;
         }
-        g.Text(title, body, TextMain, left, top - g.LineHeight(body) / 2);
         float end = Key(left, bottom, "캡처", capture);
-        Key(end + Px(20), bottom, "기록", history);
+        end = Key(end + Px(15), bottom, "기록", history);
+        Key(end + Px(15), bottom, "직전 영역", repeat);
     }
 
     void Choices(Gfx g, string id, int y, string[] values, int selected, GdiFont font, Action<int> select)
@@ -314,7 +318,7 @@ internal sealed class SettingsWindow : ValuePanel
         string? path;
         try
         {
-            path = FolderPicker.Pick(Handle, video ? "동영상 저장 폴더" : "이미지·GIF 저장 폴더",
+            path = FolderPicker.Pick(Handle, video ? "동영상 저장 폴더" : "이미지와 GIF 저장 폴더",
                 video ? Settings.VideoFolderOrDefault : Settings.ImageFolderOrDefault);
         }
         catch (Exception ex)
@@ -332,7 +336,7 @@ internal sealed class SettingsWindow : ValuePanel
     {
         if (Settings.ManualOnly)
         {
-            LunaPopup.Alert(Handle, "편집 창을 끄려면 저장·기록에서 자동 저장, 자동 복사, 기록 보관 중 하나를 먼저 켜 주세요.", "캡처 후 편집 창 열기");
+            LunaPopup.Alert(Handle, "편집 창을 끄려면 저장과 기록에서 자동 저장, 자동 복사, 기록 보관 중 하나를 먼저 켜 주세요.", "캡처 후 편집 창 열기");
             return;
         }
         Save(Settings.OpenEditor, v => Settings.OpenEditor = v, !Settings.OpenEditor);

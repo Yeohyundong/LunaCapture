@@ -46,8 +46,13 @@ internal sealed unsafe class GdiSurface : IDisposable
     {
         var s = new GdiSurface(width, height);
         nint screenDc = User32.GetDC(0);
-        Gdi32.BitBlt(s.Dc, 0, 0, width, height, screenDc, x, y, Win.SRCCOPY | Win.CAPTUREBLT);
+        int copied = Gdi32.BitBlt(s.Dc, 0, 0, width, height, screenDc, x, y, Win.SRCCOPY | Win.CAPTUREBLT);
         User32.ReleaseDC(0, screenDc);
+        if (copied == 0)
+        {
+            s.Dispose();
+            throw new InvalidOperationException("화면을 읽지 못했어요. 잠시 후 다시 시도해 주세요.");
+        }
         Gdi32.GdiFlush();
         return s;
     }

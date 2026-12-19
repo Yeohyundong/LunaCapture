@@ -1,5 +1,6 @@
 ﻿using LunaCapture.Graphics;
 using LunaCapture.Interop;
+using LunaCapture.Services;
 
 namespace LunaCapture.Capture;
 
@@ -7,7 +8,7 @@ internal enum CaptureMode { Image, Record }
 
 /// <summary>오버레이 결과: 고른 모드, 화면 좌표 영역, (이미지 모드면) 잘라낸 이미지.</summary>
 internal sealed record AudioApp(nint Window, uint ProcessId, string Name);
-internal sealed record OverlayResult(CaptureMode Mode, RECT ScreenRect, PixelImage? Image, string? AppName, AudioApp[] AudioApps);
+internal sealed record OverlayResult(CaptureMode Mode, RECT ScreenRect, PixelImage? Image, string? AppName, AudioApp[] AudioApps, CaptureArea? Area = null, int DelaySeconds = 0);
 
 /// <summary>
 /// 화면을 정지시킨 뒤 어둡게 덮고, 드래그(영역) 또는 클릭(창)으로 캡처 범위를 고르게 하는 전체화면 오버레이.
@@ -39,10 +40,11 @@ internal sealed unsafe partial class RegionOverlay : NativeWindow
     RECT? _selection;
     bool _finished;
 
-    RegionOverlay(CaptureMode mode, Action<OverlayResult?> onDone)
+    RegionOverlay(CaptureMode mode, Action<OverlayResult?> onDone, CaptureArea? previous)
     {
         _mode = mode;
         _onDone = onDone;
+        _previous = previous is { Available: true } ? previous : null;
         _originX = User32.GetSystemMetrics(Win.SM_XVIRTUALSCREEN);
         _originY = User32.GetSystemMetrics(Win.SM_YVIRTUALSCREEN);
         int w = User32.GetSystemMetrics(Win.SM_CXVIRTUALSCREEN);
@@ -62,46 +64,61 @@ internal sealed unsafe partial class RegionOverlay : NativeWindow
 
         CreateHandle(Win.WS_EX_TOPMOST | Win.WS_EX_TOOLWINDOW, Win.WS_POPUP, _originX, _originY, w, h, "LunaCapture Overlay");
         _scale = User32.GetDpiForWindow(Handle) / 96f;
-        _font = Gdi32.CreateFontW(-(int)(14 * _scale), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, UiFonts.BoldFamily);
-        _modeFont = new GdiFont(UiFonts.Family, 14 * _scale, bold: true);
-        _hintFont = new GdiFont(UiFonts.Family, 13 * _scale, bold: false);
-        _loupeFont = new GdiFont(UiFonts.Family, 12 * _scale, bold: false);
-
         POINT pt;
         User32.GetCursorPos(&pt);
         _cursor = ToLocal(pt);
         _selection = HitWindow(_cursor)?.Bounds;
         _homeMonitor = MonitorAt(_cursor);
+        _scale = Math.Min(_scale, _homeMonitor.Width / 590f);
+        _font = Gdi32.CreateFontW(-(int)(14 * _scale), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, UiFonts.BoldFamily);
+        _modeFont = new GdiFont(UiFonts.Family, 14 * _scale, bold: true);
+        _hintFont = new GdiFont(UiFonts.Family, 13 * _scale, bold: false);
+        _loupeFont = new GdiFont(UiFonts.Family, 12 * _scale, bold: false);
+
         LayoutModeButtons();
 
         User32.ShowWindow(Handle, Win.SW_SHOW);
         User32.ForceForeground(Handle); // PrtSc를 키보드 훅으로 받았어도 Tab·Esc가 이 창으로 오게
     }
 
-    public static void Start(CaptureMode mode, Action<OverlayResult?> onDone) => _ = new RegionOverlay(mode, onDone);
+    public static void Start(CaptureMode mode, Action<OverlayResult?> onDone, CaptureArea? previous) => _ = new RegionOverlay(mode, onDone, previous);
 
     bool IsRecordingMode => _mode == CaptureMode.Record;
 
     void SetMode(CaptureMode mode)
     {
         _mode = mode;
+        LayoutModeButtons();
         Invalidate();
     }
 
     /// <summary>모드 버튼들을 기준 모니터 위쪽 가운데에 배치.</summary>
     void LayoutModeButtons()
     {
-        int bw = (int)(84 * _scale), bh = (int)(34 * _scale), gap = (int)(4 * _scale);
-        int menuWidth = (int)(112 * _scale);
-        int total = (bw + gap) * ModeCount + menuWidth;
-        if (_preset != null) total += gap + bw;
-        int x = (_homeMonitor.Left + _homeMonitor.Right - total) / 2;
+        int gap = (int)(4 * _scale), height = (int)(34 * _scale);
+        bool timer = !IsRecordingMode && !_creatingRegion;
+        bool recall = _previous != null && !_creatingRegion;
+        int mode = (int)(70 * _scale), menu = (int)(104 * _scale);
+        int previous = recall ? (int)(94 * _scale) + gap : 0;
+        int delay = timer ? (int)(108 * _scale) + gap : 0;
+        int confirm = Adjusting ? (int)(84 * _scale) + gap : 0;
+        int total = (mode + gap) * ModeCount + menu + previous + delay + confirm;
+        int x = _homeMonitor.Left + (_homeMonitor.Width - total) / 2;
         int y = _homeMonitor.Top + (int)(28 * _scale);
-        for (int i = 0; i < ModeCount; i++)
-            _modeRects[i] = new RECT(x + i * (bw + gap), y, x + i * (bw + gap) + bw, y + bh);
-        int menuX = _modeRects[^1].Right + gap;
-        _regionButton = new RECT(menuX, y, menuX + menuWidth, y + bh);
-        _confirmButton = new RECT(_regionButton.Right + gap, y, x + total, y + bh);
+        if (Adjusting && _selection is { } r && r.Top < y + (int)(82 * _scale) &&
+            r.Bottom < _homeMonitor.Bottom - (int)(115 * _scale))
+            y = _homeMonitor.Bottom - (int)(98 * _scale);
+        RECT Next(int pixels)
+        {
+            var box = new RECT(x, y, x + pixels, y + height);
+            x += pixels + gap;
+            return _lastButton = box;
+        }
+        for (int i = 0; i < ModeCount; i++) _modeRects[i] = Next(mode);
+        _regionButton = Next(menu);
+        _previousButton = recall ? Next(previous - gap) : default;
+        _delayButton = timer ? Next(delay - gap) : default;
+        _confirmButton = Adjusting ? Next(confirm - gap) : default;
     }
 
     int HitModeButton(POINT p)
@@ -135,10 +152,10 @@ internal sealed unsafe partial class RegionOverlay : NativeWindow
                 {
                     if (!_dragging && (Math.Abs(_cursor.X - _start.X) > DragThreshold || Math.Abs(_cursor.Y - _start.Y) > DragThreshold))
                         _dragging = true;
-                    if (_preset != null) MovePreset(_cursor);
-                    else if (_dragging) _selection = Normalize(_start, _cursor);
+                    if (Adjusting) AdjustSelection(_cursor);
+                    else if (_dragging) DragSelection(_cursor);
                 }
-                else if (_preset == null)
+                else if (!Adjusting)
                 {
                     _selection = _creatingRegion ? null : HitWindow(_cursor)?.Bounds;
                 }
@@ -151,16 +168,20 @@ internal sealed unsafe partial class RegionOverlay : NativeWindow
                 int modeHit = HitModeButton(p);
                 if (modeHit >= 0) { SetMode((CaptureMode)modeHit); return 0; }
                 if (Contains(_regionButton, p)) { OpenRegionMenu(); return 0; }
-                if (_preset != null)
+                if (Contains(_previousButton, p)) { RecallArea(); return 0; }
+                if (Contains(_delayButton, p)) { OpenDelayMenu(); return 0; }
+                if (Adjusting)
                 {
                     if (Contains(_confirmButton, p)) { Finish(_selection, area: true); return 0; }
-                    if (_selection is not { } selected || !Contains(selected, p)) return 0;
+                    if (_selection is not { } selected) return 0;
+                    _edge = CaptureArea.HandleAt(selected, p, GripRadius);
+                    if (_edge == default && !Contains(selected, p)) return 0;
                     _moveOrigin = selected;
                 }
                 _mouseDown = true;
                 _dragging = false;
-                _start = p;
-                User32.SetCapture(Handle);
+                _start = _end = p;
+                if (Handle != 0) User32.SetCapture(Handle);
                 return 0;
             }
 
@@ -168,22 +189,25 @@ internal sealed unsafe partial class RegionOverlay : NativeWindow
             {
                 if (!_mouseDown) return 0;
                 _mouseDown = false;
-                User32.ReleaseCapture();
+                if (Handle != 0) User32.ReleaseCapture();
                 // 드래그했으면 그 영역, 클릭만 했으면 커서 아래 창.
                 var end = new POINT { X = Win.LoWord(lParam), Y = Win.HiWord(lParam) };
-                if (_preset != null)
+                if (Adjusting)
                 {
-                    MovePreset(end);
+                    AdjustSelection(end);
+                    LayoutModeButtons();
                     _dragging = false;
                     Invalidate();
                 }
-                else if (_dragging)
+                else if (_dragging || Math.Abs(end.X - _start.X) > DragThreshold || Math.Abs(end.Y - _start.Y) > DragThreshold)
                 {
-                    var bounds = Clip(Normalize(_start, end), _frozen!.Width, _frozen.Height);
+                    DragSelection(end);
+                    var bounds = _selection!.Value;
                     _dragging = false;
                     if (bounds.Width > 1 && bounds.Height > 1)
                     {
                         if (_creatingRegion) EditRegion(bounds);
+                        else if ((wParam & 4) != 0 || AppSettings.Current.AdjustCaptureArea) PreviewArea(bounds);
                         else Finish(bounds, area: true);
                     }
                     else Invalidate();
@@ -197,11 +221,13 @@ internal sealed unsafe partial class RegionOverlay : NativeWindow
                 if (_mouseDown)
                 {
                     _mouseDown = _dragging = false;
-                    if (_preset == null) _selection = null;
+                    if (Adjusting) _selection = _moveOrigin;
+                    else _selection = null;
                     Invalidate();
                 }
                 return 0;
 
+            case Win.WM_DISPLAYCHANGE: // 화면 배치가 바뀌면 이전 영역을 그대로 적용하지 않는다.
             case Win.WM_RBUTTONUP:
             case Win.WM_CLOSE:
                 Finish(null);
@@ -209,6 +235,7 @@ internal sealed unsafe partial class RegionOverlay : NativeWindow
 
             case Win.WM_KEYDOWN:
                 if (HandleRegionKey((int)wParam)) return 0;
+                if (_mouseDown && (int)wParam != Win.VK_ESCAPE) return 0;
                 switch ((int)wParam)
                 {
                     case Win.VK_ESCAPE: Finish(null); break;
@@ -232,6 +259,7 @@ internal sealed unsafe partial class RegionOverlay : NativeWindow
     {
         if (_finished) return;
         _finished = true;
+        if (_mouseDown && Handle != 0) { _mouseDown = false; User32.ReleaseCapture(); }
 
         RECT? clipped = null;
         if (rect is { } r && _frozen != null)
@@ -255,7 +283,8 @@ internal sealed unsafe partial class RegionOverlay : NativeWindow
                 if (!fullDesktop && !fullMonitor) window = HitWindow(center)?.Handle ?? 0;
             }
             result = new OverlayResult(_mode, screen, _mode == CaptureMode.Image ? _frozen!.Crop(c) : null,
-                CaptureFileName.AppName(window), IsRecordingMode ? AudioApps(c, selectedWindow, window) : []);
+                CaptureFileName.AppName(window), IsRecordingMode ? AudioApps(c, selectedWindow, window) : [],
+                area && !IsRecordingMode ? new CaptureArea(screen, Desktop) : null);
         }
         Destroy();
         _onDone(result);
@@ -288,6 +317,7 @@ internal sealed unsafe partial class RegionOverlay : NativeWindow
     /// <summary>지점이 속한 모니터 전체 (오버레이 좌표). 녹화의 "Enter"는 이 모니터만 — 여러 모니터를 한 영상으로 묶는 건 의미가 없어서.</summary>
     RECT MonitorAt(POINT local)
     {
+        if (Handle == 0) return _homeMonitor;
         var mi = new MONITORINFO { cbSize = (uint)sizeof(MONITORINFO) };
         User32.GetMonitorInfoW(User32.MonitorFromPoint(new POINT { X = local.X + _originX, Y = local.Y + _originY },
             Win.MONITOR_DEFAULTTONEAREST), &mi);
@@ -315,7 +345,7 @@ internal sealed unsafe partial class RegionOverlay : NativeWindow
             User32.FrameRect(dc, &outer, frameBrush);
         }
 
-        if (!_dragging && _preset == null)
+        if (!_dragging && !Adjusting)
         {
             // 정밀하게 맞출 수 있도록 커서 위치에 가이드 라인.
             var hLine = new RECT(0, _cursor.Y, w, _cursor.Y + 1);
@@ -330,10 +360,11 @@ internal sealed unsafe partial class RegionOverlay : NativeWindow
 
         if (_selection is { } sel)
         {
+            if (Adjusting) DrawGrips(dc, sel);
             DrawLabel(dc, $"{sel.Width} × {sel.Height}", sel.Left, sel.Top - (int)(30 * _scale), sel.Top + 4);
         }
         DrawModeButtons(dc);
-        if (_preset == null && !_editingRegion) DrawLoupe(dc);
+        if (!Adjusting && !_editingRegion && !OverButtons(_cursor)) DrawLoupe(dc);
 
         var pr = ps.rcPaint;
         Gdi32.BitBlt(hdc, pr.Left, pr.Top, pr.Width, pr.Height, dc, pr.Left, pr.Top, Win.SRCCOPY);
@@ -346,7 +377,7 @@ internal sealed unsafe partial class RegionOverlay : NativeWindow
         using var g = new Gfx(dc);
         float pad = 4 * _scale;
         var first = _modeRects[0];
-        var last = _preset == null ? _regionButton : _confirmButton;
+        var last = _lastButton;
         g.FillRoundRect(0xF01E1E24, first.Left - pad, first.Top - pad, last.Right - first.Left + pad * 2, first.Height + pad * 2, 10 * _scale);
 
         for (int i = 0; i < ModeCount; i++)
@@ -359,9 +390,9 @@ internal sealed unsafe partial class RegionOverlay : NativeWindow
         }
 
         DrawRegionButtons(g);
-        string hint = RegionHint() ?? (IsRecordingMode
-            ? "드래그: 영역  ·  클릭: 창  ·  Enter: 이 모니터  ·  Tab: 사진/녹화  ·  Esc: 취소"
-            : "드래그: 영역  ·  클릭: 창  ·  Enter: 전체 화면  ·  Tab: 사진/녹화  ·  Esc: 취소");
+        string hint = CaptureHint();
+        if (g.MeasureWidth(hint, _hintFont!) + 20 * _scale > _homeMonitor.Width)
+            hint = _mouseDown ? "Space로 이동하고 Shift를 누른 채 놓으면 크기를 조정해요." : "드래그로 영역을 선택하고 Esc로 취소해요.";
         float hw = g.MeasureWidth(hint, _hintFont!), hh = g.LineHeight(_hintFont!);
         float hx = (first.Left + last.Right - hw) / 2, hy = last.Bottom + 14 * _scale;
         g.FillRoundRect(0xD01E1E24, hx - 10 * _scale, hy - 5 * _scale, hw + 20 * _scale, hh + 10 * _scale, 8 * _scale);
@@ -452,7 +483,7 @@ internal sealed unsafe partial class RegionOverlay : NativeWindow
         User32.DrawTextW(dc, text, text.Length, &box, Win.DT_SINGLELINE | Win.DT_CENTER | Win.DT_VCENTER | Win.DT_NOCLIP);
     }
 
-    void Invalidate() => User32.InvalidateRect(Handle, null, 0);
+    void Invalidate() { if (Handle != 0) User32.InvalidateRect(Handle, null, 0); }
 
     (nint Handle, RECT Bounds, RECT ScreenBounds)? HitWindow(POINT p)
     {
@@ -464,9 +495,6 @@ internal sealed unsafe partial class RegionOverlay : NativeWindow
     }
 
     POINT ToLocal(POINT screen) => new() { X = screen.X - _originX, Y = screen.Y - _originY };
-
-    static RECT Normalize(POINT a, POINT b) =>
-        new(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Max(a.X, b.X), Math.Max(a.Y, b.Y));
 
     static RECT Clip(RECT r, int w, int h) =>
         new(Math.Max(0, r.Left), Math.Max(0, r.Top), Math.Min(w, r.Right), Math.Min(h, r.Bottom));

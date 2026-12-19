@@ -27,7 +27,7 @@ internal static unsafe partial class PrintScreenHook
     static nint s_hook, s_target;
     static nint s_inputWindow;
     static uint s_message;
-    static CaptureHotkey? s_capture, s_history;
+    static CaptureHotkey? s_capture, s_history, s_repeat;
     static readonly bool[] Consumed = new bool[256];
 
     static bool EnsureInstalled()
@@ -38,13 +38,14 @@ internal static unsafe partial class PrintScreenHook
         return s_hook != 0;
     }
 
-    public static bool Configure(nint target, uint message, CaptureHotkey? capture, CaptureHotkey? history)
+    public static bool Configure(nint target, uint message, CaptureHotkey? capture, CaptureHotkey? history, CaptureHotkey? repeat)
     {
-        if ((capture.HasValue || history.HasValue) && !EnsureInstalled()) return false;
+        if ((capture.HasValue || history.HasValue || repeat.HasValue) && !EnsureInstalled()) return false;
         s_target = target;
         s_message = message;
         s_capture = capture;
         s_history = history;
+        s_repeat = repeat;
         ReleaseIfIdle();
         return true;
     }
@@ -64,7 +65,7 @@ internal static unsafe partial class PrintScreenHook
 
     static void ReleaseIfIdle()
     {
-        if (s_inputWindow == 0 && !s_capture.HasValue && !s_history.HasValue && !Consumed.Contains(true)) Uninstall();
+        if (s_inputWindow == 0 && !s_capture.HasValue && !s_history.HasValue && !s_repeat.HasValue && !Consumed.Contains(true)) Uninstall();
     }
 
     public static void Uninstall()
@@ -73,7 +74,7 @@ internal static unsafe partial class PrintScreenHook
         UnhookWindowsHookEx(s_hook);
         s_hook = 0;
         s_inputWindow = 0;
-        s_capture = s_history = null;
+        s_capture = s_history = s_repeat = null;
         Array.Clear(Consumed);
     }
 
@@ -105,10 +106,10 @@ internal static unsafe partial class PrintScreenHook
                 User32.PostMessageW(s_inputWindow, InputMessage, (nint)key, (nint)Modifiers());
                 return 1;
             }
-            if ((s_capture?.Key == key || s_history?.Key == key) && (down || key == CaptureHotkey.PrintScreen))
+            if ((s_capture?.Key == key || s_history?.Key == key || s_repeat?.Key == key) && (down || key == CaptureHotkey.PrintScreen))
             {
                 var hotkey = new CaptureHotkey(key, Modifiers());
-                int command = s_capture == hotkey ? 1 : s_history == hotkey ? 2 : 0;
+                int command = s_capture == hotkey ? 1 : s_history == hotkey ? 2 : s_repeat == hotkey ? 3 : 0;
                 if (command != 0)
                 {
                     Consumed[key] = down;

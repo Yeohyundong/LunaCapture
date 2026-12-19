@@ -14,7 +14,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
     const uint TrayCallback = Win.WM_APP + 1;
     const int HotkeyCapture = 1;
 
-    const uint CmdRegion = 100, CmdRecord = 103,
+    const uint CmdRegion = 100, CmdRepeat = 101, CmdRecord = 103,
         CmdOpenImageFolder = 110, CmdOpenVideoFolder = 111,
         CmdSettings = 120, CmdHistory = 150, CmdOpenEditor = 151, CmdOpenFile = 152, CmdExit = 199;
 
@@ -34,6 +34,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
         CreateHandle(Win.WS_EX_TOOLWINDOW, Win.WS_POPUP, 0, 0, 0, 0, "LunaCapture");
         _icon = AppIcon.Load(User32.GetSystemMetrics(49 /* SM_CXSMICON */));
         (_captureShortcut, _historyShortcut) = CaptureHotkey.Normalize(Settings.CaptureShortcut, Settings.HistoryShortcut);
+        _repeatShortcut = CaptureHotkey.NormalizeRepeat(Settings.RepeatShortcut, _captureShortcut, _historyShortcut);
         AddTrayIcon();
 
         RegisterCaptureKey();
@@ -61,6 +62,10 @@ internal sealed unsafe partial class TrayApp : NativeWindow
                 if (!LunaPopup.ModalOpen) DispatchHotkey(wParam, lParam);
                 return 0;
 
+            case Win.WM_DISPLAYCHANGE:
+                _lastArea = null;
+                _countdown?.Cancel();
+                return 0;
             case Win.WM_TIMER:
                 if (UninstallFlow.Active) return 0;
                 if (wParam == (nint)HistoryTimer) { RunHistoryCleanup(); return 0; }
@@ -84,6 +89,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
 
             case Win.WM_DESTROY:
                 _toast?.Destroy();
+                _countdown?.Destroy();
                 _settingsWindow?.Destroy();
                 _hotkeySettings?.Destroy();
                 _prompt?.Destroy();
@@ -92,6 +98,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
                 if (!_applyingUpdate) CancelUpdateHelper();
                 User32.UnregisterHotKey(Handle, HotkeyCapture);
                 User32.UnregisterHotKey(Handle, HotkeyHistory);
+                User32.UnregisterHotKey(Handle, HotkeyRepeat);
                 User32.KillTimer(Handle, RetryKeyTimer);
                 PrintScreenHook.Uninstall();
                 ShutdownRecording();
@@ -112,11 +119,11 @@ internal sealed unsafe partial class TrayApp : NativeWindow
 
     void StartCapture(CaptureMode mode)
     {
-        if (_busy || _finishingCapture || _recSetup != null || IsRecording) return;
+        if (CaptureBlocked) return;
         _busy = true;
         try
         {
-            RegionOverlay.Start(mode, OnOverlayDone);
+            RegionOverlay.Start(mode, OnOverlayDone, _lastArea);
         }
         catch (Exception ex)
         {
@@ -128,9 +135,16 @@ internal sealed unsafe partial class TrayApp : NativeWindow
 
     void OnOverlayDone(OverlayResult? result)
     {
+        if (result is { DelaySeconds: > 0 })
+        {
+            _busy = false;
+            StartDelay(result.DelaySeconds, result.Area);
+            return;
+        }
         switch (result?.Mode)
         {
             case CaptureMode.Image:
+                if (result.Area.HasValue) _lastArea = result.Area;
                 OnRegionCaptured(result.Image, result.AppName);
                 break;
             case CaptureMode.Record:
@@ -253,13 +267,18 @@ internal sealed unsafe partial class TrayApp : NativeWindow
         else
         {
             User32.AppendMenuW(menu, Win.MF_STRING, CmdRegion, $"사진 캡처\t{_captureShortcut}");
-            User32.AppendMenuW(menu, Win.MF_STRING, CmdRecord, $"녹화 (GIF · 동영상)\t{_captureShortcut} → Tab");
+            string repeat = _hasRepeatKey ? $"직전 영역 다시 캡처\t{_repeatShortcut}" : "직전 영역 다시 캡처";
+            User32.AppendMenuW(menu, _lastArea is { Available: true } ? Win.MF_STRING : 1u, CmdRepeat, repeat);
+            nint delay = CaptureCountdown.CreateMenu();
+            if (delay != 0 && User32.AppendMenuW(menu, 0x10 /* MF_POPUP */, (nuint)delay, "지연 캡처") == 0)
+                User32.DestroyMenu(delay);
+            User32.AppendMenuW(menu, Win.MF_STRING, CmdRecord, $"녹화 (GIF, 동영상)\t{_captureShortcut} → Tab");
         }
         User32.AppendMenuW(menu, Win.MF_STRING, CmdHistory, $"캡처 기록\t{_historyShortcut}");
         User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenEditor, "편집 창 열기");
         User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenFile, "이미지 파일 열기…");
         User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
-        User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenImageFolder, "이미지·GIF 폴더 열기");
+        User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenImageFolder, "이미지와 GIF 폴더 열기");
         User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenVideoFolder, "동영상 폴더 열기");
 
         User32.AppendMenuW(menu, Win.MF_STRING, CmdCheckUpdate, UpdateMenuText);
@@ -285,6 +304,8 @@ internal sealed unsafe partial class TrayApp : NativeWindow
             case CmdFeedback: OpenFeedback(); break;
             case CmdSettings: OpenSettings(fromEditor: false); break;
             case CmdRegion: StartCapture(CaptureMode.Image); break;
+            case CmdRepeat: RepeatCapture(); break;
+            case 3 or 5 or 10: StartDelay((int)cmd); break;
             case CmdRecord: if (IsRecording) _recBar?.Stop(); else StartCapture(CaptureMode.Record); break;
             case CmdOpenImageFolder: OpenFolder(SaveFolder); break;
             case CmdOpenVideoFolder: OpenFolder(VideoFolder); break;

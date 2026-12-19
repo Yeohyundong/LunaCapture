@@ -77,7 +77,7 @@ internal sealed partial class TrayApp
         if (_history != null) { _history.BringToFront(); return; }
         if (Settings.HistoryMax <= 0)
         {
-            Notify("캡처 기록이 꺼져 있어요", "트레이 메뉴 › 설정 › 저장·기록 › 캡처 기록 보관에서 켤 수 있어요.", Win.NIIF_INFO);
+            Notify("캡처 기록이 꺼져 있어요", "트레이 메뉴 › 설정 › 저장과 기록 › 캡처 기록 보관에서 켤 수 있어요.", Win.NIIF_INFO);
             return;
         }
         try

@@ -93,6 +93,7 @@ internal unsafe struct NOTIFYICONDATAW
 internal static class Win
 {
     // Window messages
+    public const uint WM_DISPLAYCHANGE = 0x007E;
     public const uint WM_NULL = 0x0000, WM_CREATE = 0x0001, WM_DESTROY = 0x0002, WM_PAINT = 0x000F,
         WM_CLOSE = 0x0010, WM_ERASEBKGND = 0x0014, WM_SETCURSOR = 0x0020, WM_CONTEXTMENU = 0x007B,
         WM_NCDESTROY = 0x0082, WM_KEYDOWN = 0x0100, WM_COMMAND = 0x0111, WM_MOUSEMOVE = 0x0200,
@@ -267,6 +268,9 @@ internal static unsafe partial class User32
     [LibraryImport(Dll)] public static partial nuint SetTimer(nint hwnd, nuint id, uint ms, nint proc);
     [LibraryImport(Dll)] public static partial int KillTimer(nint hwnd, nuint id);
     [LibraryImport(Dll)] public static partial short GetKeyState(int vk);
+    [LibraryImport(Dll)] public static partial nint WindowFromPoint(POINT pt);
+    [LibraryImport(Dll)] public static partial nint MonitorFromRect(RECT* rect, uint flags);
+    [LibraryImport(Dll)] public static partial short GetAsyncKeyState(int key);
     [LibraryImport(Dll)] public static partial nint MonitorFromPoint(POINT pt, uint flags);
     [LibraryImport(Dll)] public static partial int GetMonitorInfoW(nint monitor, MONITORINFO* info);
     [LibraryImport(Dll)] public static partial int AdjustWindowRectExForDpi(RECT* rect, uint style, int menu, uint exStyle, uint dpi);
@@ -385,6 +389,7 @@ internal static unsafe partial class Imm32
 
 internal static unsafe partial class Dwmapi
 {
+    [LibraryImport("dwmapi.dll")] public static partial int DwmFlush();
     public const uint DWMWA_EXTENDED_FRAME_BOUNDS = 9, DWMWA_CLOAKED = 14;
 
     public const uint DWMWA_USE_IMMERSIVE_DARK_MODE = 20;

@@ -22,10 +22,16 @@ internal sealed unsafe partial class RegionOverlay
         POINT p;
         User32.GetCursorPos(&p);
         p = ToLocal(p);
-        if (HitModeButton(p) >= 0 || Contains(_regionButton, p) || (_preset != null && Contains(_confirmButton, p)))
-            return User32.LoadCursorW(0, Win.IDC_HAND);
-        if (_preset == null) return _crossCursor;
-        return User32.LoadCursorW(0, _selection is { } r && Contains(r, p) ? 32646 /* IDC_SIZEALL */ : Win.IDC_ARROW);
+        if (OverButtons(p)) return User32.LoadCursorW(0, Win.IDC_HAND);
+        if (!Adjusting || _selection is not { } r) return _crossCursor;
+        int cursor = CaptureArea.HandleAt(r, p, GripRadius) switch
+        {
+            (0, 0) => Contains(r, p) ? 32646 : Win.IDC_ARROW,
+            (0, _) => 32645,
+            (_, 0) => 32644,
+            (int x, int y) => x == y ? 32642 : 32643
+        };
+        return User32.LoadCursorW(0, cursor);
     }
 
     void DrawRegionButtons(Gfx g)
@@ -34,18 +40,18 @@ internal sealed unsafe partial class RegionOverlay
         g.FillRoundRect(_creatingRegion || _preset != null ? 0xFF504779 : 0xFF36363F,
             menu.Left, menu.Top, menu.Width, menu.Height, 7 * _scale);
         g.CenterText("저장 영역  ▾", _modeFont!, 0xFFF4F3FF, menu.Left, menu.Top, menu.Width, menu.Height);
-        if (_preset == null) return;
+        void Extra(RECT r, string label)
+        {
+            if (r.Width <= 0) return;
+            g.FillRoundRect(Contains(r, _cursor) ? 0xFF504779 : 0xFF36363F, r.Left, r.Top, r.Width, r.Height, 7 * _scale);
+            g.CenterText(label, _modeFont!, 0xFFF4F3FF, r.Left, r.Top, r.Width, r.Height);
+        }
+        Extra(_previousButton, "직전 영역");
+        Extra(_delayButton, "지연 캡처  ▾");
+        if (!Adjusting) return;
         var ok = _confirmButton;
         g.FillRoundRect(IsRecordingMode ? 0xFFE5484D : 0xFF8B7CF6, ok.Left, ok.Top, ok.Width, ok.Height, 7 * _scale);
         g.CenterText(IsRecordingMode ? "녹화 설정" : "캡처", _modeFont!, 0xFFFFFFFF, ok.Left, ok.Top, ok.Width, ok.Height);
-    }
-
-    string? RegionHint()
-    {
-        if (_creatingRegion) return "저장할 영역을 드래그하세요  ·  Esc로 돌아가기";
-        if (_preset == null) return null;
-        string name = _preset.Name.Length > 16 ? _preset.Name[..15] + "…" : _preset.Name;
-        return $"{name}  ·  {_placementNotice}드래그 / 방향키로 이동  ·  S 수정  ·  Enter 확인  ·  Esc 해제";
     }
 
     void OpenRegionMenu()
@@ -56,10 +62,10 @@ internal sealed unsafe partial class RegionOverlay
         int command;
         try
         {
-            User32.AppendMenuW(menu, Win.MF_STRING, 1, _preset == null ? "＋ 새 영역 저장…\tS" : "＋ 새 영역 저장…");
-            if (_preset != null)
+            User32.AppendMenuW(menu, Win.MF_STRING, 1, !Adjusting ? "＋ 새 영역 저장…\tS" : "＋ 새 영역 저장…");
+            if (Adjusting)
             {
-                User32.AppendMenuW(menu, Win.MF_STRING, 2, "현재 영역 수정…\tS");
+                User32.AppendMenuW(menu, Win.MF_STRING, 2, _preset != null ? "현재 영역 수정…\tS" : "선택한 영역 저장…\tS");
                 User32.AppendMenuW(menu, Win.MF_STRING, 3, "선택 해제\tEsc");
             }
             if (regions.Count > 0) User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
@@ -75,6 +81,7 @@ internal sealed unsafe partial class RegionOverlay
         }
         finally { User32.DestroyMenu(menu); }
 
+        if (_finished) return;
         if (command == 1) ResetRegion(creating: true);
         else if (command == 2 && _selection is { } current) EditRegion(current);
         else if (command == 3) ResetRegion();
@@ -83,9 +90,14 @@ internal sealed unsafe partial class RegionOverlay
 
     bool HandleRegionKey(int key)
     {
+        if (!_mouseDown && !_creatingRegion)
+        {
+            if (key == 'R' && _previous != null) { RecallArea(); return true; }
+            if (key == 'D' && !IsRecordingMode) { OpenDelayMenu(); return true; }
+        }
         if (key == 'S')
         {
-            if (_preset != null)
+            if (Adjusting)
             {
                 if (!_mouseDown && _selection is { } box) EditRegion(box);
             }
@@ -93,35 +105,35 @@ internal sealed unsafe partial class RegionOverlay
             else ResetRegion(creating: true);
             return true;
         }
-        if (_preset == null && !_creatingRegion) return false;
+        if (_adjusting && key == Win.VK_ESCAPE) { Finish(null); return true; }
+        if (!Adjusting && !_creatingRegion) return false;
         if (key == Win.VK_ESCAPE) { ResetRegion(); return true; }
         if (_mouseDown || _creatingRegion) return key == Win.VK_RETURN;
         if (key == Win.VK_RETURN) { Finish(_selection, area: true); return true; }
         if (key < 0x25 || key > 0x28) return false;
-        int step = Win.IsKeyDown(Win.VK_SHIFT) ? 10 : 1;
+        int step = Handle != 0 && Win.IsKeyDown(Win.VK_SHIFT) ? 10 : 1;
         MoveRegion(_selection!.Value, key == 0x25 ? -step : key == 0x27 ? step : 0,
             key == 0x26 ? -step : key == 0x28 ? step : 0);
+        LayoutModeButtons();
         Invalidate();
         return true;
     }
 
     void ResetRegion(bool creating = false)
     {
-        if (_mouseDown) User32.ReleaseCapture();
+        if (_mouseDown && Handle != 0) User32.ReleaseCapture();
         _creatingRegion = creating;
+        _adjusting = false;
+        _placementNotice = null;
         _preset = null;
         _selection = creating ? null : HitWindow(_cursor)?.Bounds;
         LayoutModeButtons();
         Invalidate();
     }
 
-    void MovePreset(POINT pointer) => MoveRegion(_moveOrigin, pointer.X - _start.X, pointer.Y - _start.Y);
-
     void MoveRegion(RECT source, int dx, int dy)
     {
-        int x = Math.Clamp(source.Left + dx, 0, _frozen!.Width - source.Width);
-        int y = Math.Clamp(source.Top + dy, 0, _frozen.Height - source.Height);
-        _selection = new RECT(x, y, x + source.Width, y + source.Height);
+        _selection = CaptureArea.Move(source, dx, dy, _frozen!.Width, _frozen.Height);
         _placementNotice = null;
     }
 
@@ -148,16 +160,17 @@ internal sealed unsafe partial class RegionOverlay
             }
             return;
         }
-        _placementNotice = region.App != null && anchor == null ? "앱 창 없음 · " : null;
+        _placementNotice = region.App != null && anchor == null ? "앱 창을 찾지 못했어요. " : null;
         RECT local = LocalRect(placed);
         var center = new POINT { X = local.Left + local.Width / 2, Y = local.Top + local.Height / 2 };
         if (!Contains(MonitorAt(center), center))
         {
             local = new RECT(_homeMonitor.Left, _homeMonitor.Top, _homeMonitor.Left + placed.Width, _homeMonitor.Top + placed.Height);
             MoveRegion(local, 0, 0);
-            _placementNotice = "화면 위치 변경 · ";
+            _placementNotice = "화면 위치가 바뀌었어요. ";
         }
         else _selection = local;
+        _adjusting = false;
         _preset = region;
         _creatingRegion = false;
         LayoutModeButtons();
@@ -178,14 +191,15 @@ internal sealed unsafe partial class RegionOverlay
             window?.ScreenBounds ?? default, (changed, saved) =>
             {
                 _editingRegion = false;
-                if (!changed && _preset != null) { _selection = before; Invalidate(); }
+                if (!changed && Adjusting) { _selection = before; Invalidate(); }
                 else if (saved == null) ResetRegion();
                 else
                 {
+                    _adjusting = false;
                     _preset = saved;
                     _selection = LocalRect(new RECT(saved.X, saved.Y, saved.X + saved.Width, saved.Y + saved.Height));
                     _creatingRegion = false;
-                    _placementNotice = "저장됨 · ";
+                    _placementNotice = "저장했어요. ";
                     LayoutModeButtons();
                     Invalidate();
                 }

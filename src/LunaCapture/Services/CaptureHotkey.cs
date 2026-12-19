@@ -6,9 +6,17 @@ internal readonly record struct CaptureHotkey(uint Key, uint Modifiers)
 {
     public const uint Alt = 1, Control = 2, Shift = 4, Windows = 8, PrintScreen = 0x2C;
     public static CaptureHotkey DefaultCapture => new(PrintScreen, 0);
+    public static CaptureHotkey DefaultRepeat => new(PrintScreen, Control);
+    public static CaptureHotkey NormalizeRepeat(CaptureHotkey repeat, CaptureHotkey capture, CaptureHotkey history)
+    {
+        if (repeat.IsValid && repeat != capture && repeat != history) return repeat;
+        foreach (var key in new[] { DefaultRepeat, new CaptureHotkey(PrintScreen, Control | Shift), new CaptureHotkey(PrintScreen, Control | Alt) })
+            if (key != capture && key != history) return key;
+        throw new InvalidOperationException();
+    }
     public static CaptureHotkey DefaultHistory => new(PrintScreen, Shift);
     [JsonIgnore] public bool IsWindowsSnip => Key == 'S' && Modifiers == (Windows | Shift);
-    [JsonIgnore] public bool CanPreferPrintScreen => Key == PrintScreen && Modifiers is 0 or Shift;
+    [JsonIgnore] public bool CanPreferPrintScreen => Key == PrintScreen && Modifiers is 0 or Shift or Control;
 
     [JsonIgnore]
     public bool IsValid

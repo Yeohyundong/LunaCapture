@@ -195,6 +195,8 @@ internal static unsafe class Program
             LunaCapture.Editor.EmojiSelfTest.Run();
             LunaCapture.Editor.EditorWindow.TestOutputs(bubbleTestDirectory);
             log.AppendLine("편집창 복사·저장·완료 8조합, 전환 취소, 잠금·쓰기 실패 및 기록 복구 통과");
+            LunaCapture.Capture.RegionOverlay.TestCapture();
+            log.AppendLine("영역 조정, 직전 영역, 지연 캡처, 기존 즉시 캡처 및 녹화 전환 통과");
             LunaCapture.Editor.Toolbar.TestLayout();
             log.AppendLine("툴바 100~200% 배율 · 창 너비별 모든 버튼 클릭 영역 통과");
             log.AppendLine("이모지 300개 · 기본 스티커 · 최근 목록 · 라이선스 통과");
@@ -424,6 +426,8 @@ internal static unsafe class Program
                     throw new Exception("캡처 단축키 검사 실패");
                 LunaCapture.Services.AppSettings.Current.CaptureShortcut = captureShortcut;
                 LunaCapture.Services.AppSettings.Current.HistoryShortcut = historyShortcut;
+                LunaCapture.Services.AppSettings.Current.AdjustCaptureArea = true;
+                LunaCapture.Services.AppSettings.Current.RepeatShortcut = new LunaCapture.Services.CaptureHotkey(0x78, 0);
                 var game = LunaCapture.Capture.SavedRegion.Create("게임 화면", new RECT(-1500, 210, -220, 930),
                     "Unity", new RECT(-1600, 10, 0, 960));
                 var fixedArea = LunaCapture.Capture.SavedRegion.Create("고정", new RECT(100, 30, 500, 330), null, default);
@@ -431,6 +435,9 @@ internal static unsafe class Program
                 LunaCapture.Services.AppSettings.Current.RememberSticker(0x1F929);
                 LunaCapture.Services.AppSettings.Save();
                 LunaCapture.Services.AppSettings.Load();
+                if (!LunaCapture.Services.AppSettings.Current.AdjustCaptureArea ||
+                    LunaCapture.Services.AppSettings.Current.RepeatShortcut.ToString() != "F9")
+                    throw new Exception("영역 조정과 재캡처 단축키 복원 실패");
                 if (LunaCapture.Services.AppSettings.Current.ImageFolderOrDefault != photos ||
                     LunaCapture.Services.AppSettings.Current.VideoFolderOrDefault != videos)
                     throw new Exception("이미지와 동영상 저장 폴더 복원 실패");

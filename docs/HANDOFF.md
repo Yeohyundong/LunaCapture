@@ -1,7 +1,7 @@
 # LunaCapture 인수인계
 
 - 문서 갱신일: 2026-12-20 (한국 시간)
-- 코드 기준 버전: **1.4.1** (`src/LunaCapture/LunaCapture.csproj`)
+- 코드 기준 버전: **1.4.2** (`src/LunaCapture/LunaCapture.csproj`)
 - 1.2.15 공개 릴리스는 1.2.10 이후의 변경 사항을 모은다. 1.2.11~1.2.14의 작업 이력은 아래에 유지하고, 사용자용 CHANGELOG는 1.2.15 한 항목으로 통합했다.
 - 저장소: <https://github.com/Yeohyundong/LunaCapture> / 기본 브랜치 `main`
 - 시작할 때 Git 상태·현재 버전·요청 범위를 다시 확인한다. 아래 배포 결과는 이전 작업에서 확인한 사실이며 실시간 원격 조회 결과가 아니다.
@@ -30,6 +30,8 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 | 설치본 제거·데이터 선택 | `Editor/LunaPopup.Uninstall.cs`, `Editor/UninstallFlow.cs`, `Services/UninstallPlan.cs`, `Services/Installer.cs` |
 | 알림·확인창 | `Editor/LunaPopup.cs`, `Recording/PanelWindow.cs`, `TrayApp.cs` |
 | 캡처·파일명 | `Capture/RegionOverlay.cs`, `Capture/CaptureFileName.cs`, `Editor/SettingsWindow.cs` |
+| 캡처 영역 조정과 재사용 | Capture/CaptureArea.cs, Capture/RegionOverlay.Adjust.cs, Capture/RegionOverlay.Saved.cs, Capture/RegionOverlay.SelfTest.cs |
+| 직전 영역 단축키와 지연 캡처 | TrayApp.Capture.cs, TrayApp.PrintScreen.cs, Capture/CaptureCountdown.cs, Services/CaptureHotkey.cs, Editor/HotkeySettingsWindow.cs |
 | 편집 이벤트·렌더링·도구 | `Editor/EditorWindow.cs`, `Editor/Toolbar.cs` |
 | 도형 툴바·불투명도 미리보기·순서 버튼 | `Editor/Toolbar.Shapes.cs`, `Editor/EditorWindow.ShapeControls.cs` |
 | 도형 모양·색상·전체 크기 | `Editor/EditorWindow.Shapes.cs`, `Editor/Annotations.cs`, `Editor/ColorPaletteSections.cs` |
@@ -56,7 +58,7 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 
 ## 현재 기능과 보존할 UX
 
-- PrtSc 캡처, 캡처 화면 Tab 녹화 모드, Shift+PrtSc 기록 창. 편집 도구 모음에 저장 폴더 열기가 있다.
+- PrtSc 캡처, 캡처 화면 Tab 녹화 모드, Shift+PrtSc 기록 창, Ctrl+PrtSc 직전 영역 다시 캡처. 편집 도구 모음에 저장 폴더 열기가 있다.
 - 선(A)은 직선·L자형·곡선과 양끝 장식을 고른다. 도형의 상하좌우 접점에서 끌어 연결한다. 선 더블클릭으로 옵션 변경, 양끝 손잡이로 재연결, 몸통 이동으로 분리한다. L자형 선의 노란 마름모를 끌면 양 끝은 고정되고 꺾이는 위치만 바뀐다.
 - 편집 창의 파일 열기(Ctrl+O)나 트레이의 이미지 파일 열기로 새 문서를 연다. 기존 작업은 저장·기록 설정을 적용한 뒤 같은 창에서 전환한다.
 - 투명 PNG를 열면 체크무늬로 미리 보며 자동 저장·선택 저장·기록 복원에 알파가 유지된다. 투명 이미지의 오려내기는 빈 자리를 투명하게 지운다.
@@ -71,6 +73,14 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 - 파일명은 앱 이름 우선 / 날짜·시간 우선 / Luna 고정 3가지다. 타임스탬프는 `yyyyMMdd_HHmmss_fff`, 전체 화면·앱 판별 실패는 Luna 대체. 금지 문자 치환과 앱 이름 길이 제한을 적용한다.
 
 ## 최근 변경 사항
+
+### 1.4.2 — 빠르고 정확한 캡처
+
+- 일반 드래그는 바로 확정한다. 드래그 중 Space로 영역 전체를 옮긴다. Shift를 누른 채 마우스를 놓거나 설정의 ‘캡처 전에 항상 영역 조정’을 켜면 선택을 유지한다. 테두리와 모서리를 끌어 크기를 바꾸고 안쪽 드래그나 방향키로 이동한다. 방향키는 1픽셀, Shift와 함께 누르면 10픽셀 단위다. Enter로 확정하고 Esc로 취소한다.
+- 사진에서 마지막으로 확정한 영역은 가상 화면의 픽셀 좌표로 메모리에만 둔다. 창 클릭, 전체 화면, 녹화, 취소는 이 값을 바꾸지 않는다. 화면 구성 변경으로 무효가 되거나 앱을 종료하면 지운다. Ctrl+PrtSc 또는 트레이 메뉴는 현재 화면의 같은 위치를 바로 캡처한다. 직전 영역 버튼과 R은 조정 상태로 불러온다. 이름을 지정해 둔 저장 영역은 S로 명시적으로 저장할 때만 바뀐다.
+- 설정 → 캡처와 녹화에서 단축키 세 개를 변경할 수 있다. 기존 사용자의 단축키가 기본 재캡처 키와 겹치면 기존 키부터 유지한다. 다른 프로그램이 쓰는 키를 등록할 수 없는 경우 트레이 메뉴를 쓸 수 있다.
+- 사진 모드의 지연 캡처 메뉴(D)와 트레이에서 3초, 5초, 10초를 지원한다. 선택을 확정하기 전 타이머를 시작하면 만료 시 새 화면을 고정한다. 조정 중 시작하면 그 좌표만 새로 찍는다. 카운트다운은 포커스를 가져오지 않으며 Esc 또는 클릭으로 취소한다. 대기 중에는 새 캡처와 자동 업데이트 적용을 막는다.
+- [1.4.2 검수 결과](QA-1.4.2.md)에 시험 범위와 남은 제약을 기록했다. 후속 기획 순서는 편집 도구를 찾기 쉬운 툴바 개편, 이후 객체 복제와 정밀 이동, 정렬, 스냅이다. 1.4.1에 안내 문구 수정이 먼저 배포되어 원래 일정의 버전 번호는 한 단계씩 밀렸다.
 
 ### 1.4.1 — 편집 창에서 결과를 미리 알려 주는 안내
 
