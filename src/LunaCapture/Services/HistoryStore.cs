@@ -58,7 +58,7 @@ internal static partial class HistoryStore
         // 같은 순간에 이전 편집본과 새 캡처를 함께 기록해도 덮어쓰지 않는다.
         string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss_fff");
         string id = stamp;
-        for (int i = 1; File.Exists(Json(id)); i++) id = $"{stamp}_{i:D3}";
+        for (int i = 1; File.Exists(Json(id)) || File.Exists(Orig(id)) || File.Exists(Thumb(id)); i++) id = $"{stamp}_{i:D3}";
         return id;
     }
 
@@ -70,13 +70,11 @@ internal static partial class HistoryStore
         {
             Directory.CreateDirectory(Dir);
             string id = NewId();
-            PngEncoder.Save(original, Orig(id));
-            PngEncoder.Save(Composer.Thumbnail(composite ?? original, ThumbSide), Thumb(id));
             Write(new HistoryEntry
             {
                 Id = id, Kind = "image", FilePath = savedPath, Width = original.Width, Height = original.Height,
                 Created = DateTime.Now, Items = items?.Select(AnnotationJson.ToDto).ToList() ?? []
-            });
+            }, composite ?? original, original, create: true);
             TrimToMax();
             return id;
         }
@@ -93,15 +91,13 @@ internal static partial class HistoryStore
             if (e == null) return false;
             if (newOriginal != null)
             {
-                PngEncoder.Save(newOriginal, Orig(id));
                 e.Width = newOriginal.Width;
                 e.Height = newOriginal.Height;
             }
             e.Items = items.Select(AnnotationJson.ToDto).ToList();
             // 기록만 갱신했다면 예전 PNG와 연결을 끊어 복사할 때 최신 주석을 합성한다.
             e.FilePath = savedPath;
-            PngEncoder.Save(Composer.Thumbnail(composite, ThumbSide), Thumb(id));
-            Write(e);
+            Write(e, composite, newOriginal, create: false);
             return true;
         }
         catch (Exception ex) { Log.Error(ex); return false; }
@@ -115,8 +111,7 @@ internal static partial class HistoryStore
         {
             Directory.CreateDirectory(Dir);
             string id = NewId();
-            if (thumbSource != null) PngEncoder.Save(Composer.Thumbnail(thumbSource, ThumbSide), Thumb(id));
-            Write(new HistoryEntry { Id = id, Kind = kind, FilePath = filePath, Width = width, Height = height, Created = DateTime.Now });
+            Write(new HistoryEntry { Id = id, Kind = kind, FilePath = filePath, Width = width, Height = height, Created = DateTime.Now }, thumbSource, null, create: true);
             TrimToMax();
         }
         catch (Exception ex) { Log.Error(ex); }
@@ -196,6 +191,12 @@ internal static partial class HistoryStore
         catch { return null; }
     }
 
-    static void Write(HistoryEntry e) =>
-        File.WriteAllText(Json(e.Id), JsonSerializer.Serialize(e, HistoryJson.Default.HistoryEntry));
+    static void Write(HistoryEntry e, PixelImage? composite, PixelImage? original, bool create)
+    {
+        using var batch = new FileWriteBatch();
+        if (original != null) batch.Stage(Orig(e.Id), stream => PngEncoder.Write(original, stream));
+        if (composite != null) batch.Stage(Thumb(e.Id), stream => PngEncoder.Write(Composer.Thumbnail(composite, ThumbSide), stream));
+        batch.Stage(Json(e.Id), stream => JsonSerializer.Serialize(stream, e, HistoryJson.Default.HistoryEntry));
+        batch.Commit(overwrite: !create);
+    }
 }

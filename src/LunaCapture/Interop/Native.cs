@@ -213,6 +213,7 @@ internal static unsafe partial class User32
     [LibraryImport(Dll)] public static partial nint SetClipboardData(uint format, nint mem);
     [LibraryImport(Dll)] public static partial int CloseClipboard();
     [LibraryImport(Dll)] public static partial int IsClipboardFormatAvailable(uint format);
+    [LibraryImport(Dll)] public static partial uint GetClipboardSequenceNumber();
     [LibraryImport(Dll)] public static partial nint GetClipboardData(uint format);
     [LibraryImport(Dll)] public static partial int SetProcessDpiAwarenessContext(nint ctx);
     [LibraryImport(Dll, StringMarshalling = StringMarshalling.Utf16)]

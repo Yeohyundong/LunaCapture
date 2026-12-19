@@ -218,14 +218,6 @@ internal sealed unsafe partial class EditorWindow
         Invalidate();
     }
 
-    void CopySelectionOrImage()
-    {
-        if (Editing != null) CopyToClipboard();
-        else if (HasObjectSelection || _tool == Tool.Objects) CopyObjects();
-        else if (_marquee != null) CopyRegion();
-        else CopyToClipboard();
-    }
-
     void CopyObjects()
     {
         var items = SelectedObjects();
@@ -234,10 +226,10 @@ internal sealed unsafe partial class EditorWindow
         {
             byte[] data = ObjectTransfer.Encode(items);
             var preview = Composer.Compose(new PixelImage(_base.Width, _base.Height), items);
-            bool copied = ClipboardService.SetObjectImage(Handle, preview, data);
-            ShowStatus(copied ? $"{items.Count}개 객체 복사 · 새 캡처에도 유지 · Ctrl+V 붙여넣기" : "객체 복사 실패");
+            bool copied = _output.Copy(Handle, preview, data, complete: false);
+            ShowOutputStatus(copied ? $"{items.Count}개 객체 복사 · 새 캡처에도 유지 · Ctrl+V 붙여넣기" : "객체 복사 실패");
         }
-        catch (Exception ex) { Log.Error(ex); ShowStatus("객체 복사 실패"); }
+        catch (Exception ex) { Log.Error(ex); ShowOutputStatus("객체 복사 실패"); }
     }
 
     bool TryPasteObjects()

@@ -16,6 +16,8 @@ internal sealed class PhotoOutput(string? fileName = null, string? openedFileNam
     internal readonly record struct Result(string? Path, bool Copied, bool Recorded, string? Error)
     {
         public bool HasOutput => Path != null || Copied || Recorded;
+        public bool RequiresAttention => !HasOutput || (Path == null &&
+            (AppSettings.Current.AutoSaveImage || AppSettings.Current.KeepHistory && !Recorded));
         public string Status
         {
             get
@@ -32,14 +34,14 @@ internal sealed class PhotoOutput(string? fileName = null, string? openedFileNam
     }
 
     public Result Write(PixelImage image, PixelImage original, List<Annotation> items,
-        Func<PixelImage, bool> copy, bool originalChanged = false)
+        Func<PixelImage, bool> copy, bool originalChanged = false, bool skipCopy = false)
     {
         var settings = AppSettings.Current;
         bool copied = false, recorded = false;
         string? path = null, error = null;
         void Failed(string reason) => error = error == null ? reason : error + " · " + reason;
 
-        if (settings.AutoCopyImage)
+        if (settings.AutoCopyImage && !skipCopy)
         {
             try { copied = copy(image); }
             catch (Exception ex) { Log.Error(ex); }
@@ -51,13 +53,14 @@ internal sealed class PhotoOutput(string? fileName = null, string? openedFileNam
             {
                 if (openedFileName != null && SavedPath == null)
                     path = EditableImageFile.SaveCopy(image, settings.ImageFolderOrDefault, openedFileName);
+                else if (SavedPath == null)
+                    path = EditableImageFile.SaveNew(image, settings.ImageFolderOrDefault,
+                        fileName ?? CaptureFileName.Create(null, DateTime.Now, "png"));
                 else
                 {
-                    string target = SavedPath ?? Path.Combine(settings.ImageFolderOrDefault,
-                        fileName ?? CaptureFileName.Create(null, DateTime.Now, "png"));
-                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                    PngEncoder.Save(image, target);
-                    path = target;
+                    Directory.CreateDirectory(Path.GetDirectoryName(SavedPath)!);
+                    PngEncoder.Save(image, SavedPath);
+                    path = SavedPath;
                 }
                 SavedPath = path;
             }

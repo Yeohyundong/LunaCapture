@@ -62,8 +62,9 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
     /// <param name="openEntry">캡처 기록 패널에서 항목을 눌렀을 때 그 캡처를 문서로 만들어 준다 (null이면 패널 없음)</param>
     public EditorWindow(EditorDocument doc, string status, Action onClosed, Func<HistoryEntry, EditorDocument?>? openEntry = null, Action? showSettings = null,
-        Func<nint, EditorDocument?>? pickDocument = null)
+        Func<nint, EditorDocument?>? pickDocument = null, EditorOutput? output = null)
     {
+        _output = output ?? new EditorOutput();
         _doc = doc;
         _base = doc.Original;
         _hasTransparency = _base.HasTransparency();
@@ -114,6 +115,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         }
         else PlaceWindow(work);
 
+        if (output != null) return; // 격리 검사에서는 시스템 입력과 창 활성화를 사용하지 않는다.
         int show = restore && settings.EditorMaximized ? Win.SW_MAXIMIZE : Win.SW_SHOW;
         User32.ShowWindow(Handle, show);
         // 숨김 상태로 시작하면 Windows가 첫 ShowWindow의 표시 모드를 덮어쓸 수 있다.
@@ -161,32 +163,39 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         _drawingTail = TailDir.None;
         if (_panel != null) { _panel.CurrentId = doc.HistoryId; _panel.RevealCurrent(); }
         SetBase(_base);
-        _exported = false;
+        _output.Reset();
         ShowStatus(doc.OpenedFileName != null ? FileOpenedStatus : HistoryOpenedStatus);
     }
 
-    bool _exported;
+    readonly EditorOutput _output;
 
-    bool ConfirmDiscard() => _exported || LunaPopup.Confirm(Handle,
-        "저장하거나 복사하지 않은 이미지가 있어요. 이 작업을 버릴까요?",
-        "이미지 확인", "버리기", "계속 편집", danger: true);
+    bool ConfirmDiscard() => _output.HasWholeResult || _output.Confirm(Handle,
+        _output.Partial
+            ? "일부만 내보냈어요. 전체 편집본은 남지 않아요.\n\n전체 이미지는 Ctrl+Shift+C로 복사하거나 Ctrl+Shift+S로 저장할 수 있어요. 이 작업을 버릴까요?"
+            : "저장하거나 복사하지 않은 이미지가 있어요. 이 작업을 버릴까요?",
+        "이미지 확인", "버리기");
 
     /// <summary>바꾼 게 있으면 문서의 저장 동작(파일·클립보드·기록 갱신)을 부른다.</summary>
     bool SaveIfChanged(bool allowDiscard = false)
     {
         // 직접 연 파일은 모든 편집을 되돌린 경우에도 별도 사본을 만들지 않는다.
         if (_undo.Count == 0 && (_redo.Count == 0 || _doc.OpenedFileName != null))
-            return !_doc.PendingCapture || ConfirmDiscard();
-        if (AppSettings.Current.ManualOnly) return ConfirmDiscard();
-        try { _doc.Save(Composite(), _base, Snapshot()); }
+        {
+            if (!_doc.PendingCapture || _output.HasWholeResult) return true;
+            if (AppSettings.Current.ManualOnly) return ConfirmDiscard();
+        }
+        var settings = AppSettings.Current;
+        if (!settings.AutoSaveImage && !settings.KeepHistory && (!settings.AutoCopyImage || _output.Copied))
+            return ConfirmDiscard();
+        try { _doc.Save(Composite(), _base, Snapshot(), _output.Copied); }
         catch (Exception ex)
         {
             Log.Error(ex);
             string error = "편집 결과를 모두 반영하지 못했어요.\n" + ex.Message;
             if (allowDiscard)
-                return LunaPopup.Confirm(Handle, error + "\n\n저장하지 않고 닫을까요?",
-                    "편집본 저장 실패", "저장 없이 닫기", "계속 편집", danger: true);
-            LunaPopup.Alert(Handle, error + "\n현재 작업을 유지합니다.", "편집본 저장 실패", warning: true);
+                return _output.Confirm(Handle, error + "\n\n저장하지 않고 닫을까요?",
+                    "편집본 저장 실패", "저장 없이 닫기");
+            _output.Error(Handle, error + "\n현재 작업을 유지합니다.");
             return false;
         }
         _undo.Clear();
@@ -401,7 +410,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
             case Win.WM_KEYDOWN:
                 if ((int)wParam == MaskViewKey && ShowMaskViewControl && ((long)lParam & (1L << 30)) != 0) return 0;
-                OnKeyDown((int)wParam);
+                OnKeyDown((int)wParam, Win.IsKeyDown(Win.VK_CONTROL), Win.IsKeyDown(Win.VK_SHIFT));
                 return 0;
 
             case Win.WM_CHAR:
@@ -800,8 +809,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             case ItemKind.Zoom: ZoomStep(item.Value); break;
             case ItemKind.Undo: Undo(); break;
             case ItemKind.Redo: Redo(); break;
-            case ItemKind.Copy: CopySelectionOrImage(); break;
-            case ItemKind.SaveAs: if (_marquee != null) SaveRegion(); else SaveAs(); break;
+            case ItemKind.Copy: RunOutput('C', whole: false); break;
+            case ItemKind.SaveAs: RunOutput('S', whole: false); break;
             case ItemKind.OpenFolder: OpenSaveFolder(); break;
             case ItemKind.Settings: ShowSettings(); break;
             case ItemKind.Done: Close(allowDiscard: true); break;
@@ -815,7 +824,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         Invalidate();
     }
 
-    void OnKeyDown(int vk)
+    void OnKeyDown(int vk, bool ctrl, bool shift)
     {
         if (_panOrigin != null) { if (vk == Win.VK_ESCAPE) StopPan(); return; }
         if (_opacityDrag != null)
@@ -854,6 +863,11 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             Invalidate();
             return;
         }
+        if (ctrl && shift && vk is 'C' or 'S')
+        {
+            if (FinishNumberEdit(true)) RunOutput(vk, whole: true);
+            return;
+        }
         if (_numberEditing != null)
         {
             if (vk == Win.VK_RETURN) FinishNumberEdit(true);
@@ -862,9 +876,6 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             else if (vk == Win.VK_DELETE) { _numberDraft = ""; _numberReplace = false; Invalidate(); }
             return;
         }
-        bool ctrl = Win.IsKeyDown(Win.VK_CONTROL);
-        bool shift = Win.IsKeyDown(Win.VK_SHIFT);
-
         // Ctrl 단축키는 글자를 입력하는 중(텍스트·말풍선)에도 동작한다.
         // Ctrl+Z: 입력 중인 것을 지우고(Undo가 처리), 한 번 더 누르면 그 전 주석을 되돌린다.
         if (ctrl)
@@ -876,8 +887,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 case 0xBD: case 0x6D: ZoomStep(-1); break;
                 case 'Z': if (shift) Redo(); else Undo(); break;
                 case 'Y': Redo(); break;
-                case 'C': CopySelectionOrImage(); break;
-                case 'S': if (_marquee != null) SaveRegion(); else SaveAs(); break;
+                case 'C':
+                case 'S': RunOutput(vk, whole: false); break;
                 case 'X': if (_marquee != null) CutRegion(); break;
                 case 'O': OpenImageFile(); break;
                 case 'I': if (Editing == null) PickImages(); break;
@@ -1297,14 +1308,14 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     /// <summary>바꾸기 직전에 부른다: 지금 상태를 되돌리기 목록에 넣는다.</summary>
     void PushUndo()
     {
-        _exported = false;
+        _output.Reset();
         _undo.Push((_base, Snapshot()));
         _redo.Clear();
     }
 
     void RestoreFrom((PixelImage Base, List<Annotation> Items) state)
     {
-        _exported = false;
+        _output.Reset();
         var shapeId = (_selected as RectAnnotation)?.ShapeId;
         _items.Clear();
         _items.AddRange(state.Items);
@@ -1853,11 +1864,30 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
     // ───────────────────────── 출력 ─────────────────────────
 
-    void CopyToClipboard()
+    OutputTarget CopyTarget => Editing != null ? OutputTarget.Whole :
+        HasObjectSelection ? OutputTarget.Objects : RegionRect() != null ? OutputTarget.Region : OutputTarget.Whole;
+
+    void RunOutput(int key, bool whole)
     {
-        bool ok = ClipboardService.SetImage(Handle, Composite());
-        if (ok) _exported = true;
-        ShowStatus(ok ? "클립보드에 복사했어요" : "클립보드 복사에 실패했어요");
+        if (key == 'C')
+        {
+            switch (whole ? OutputTarget.Whole : CopyTarget)
+            {
+                case OutputTarget.Objects: CopyObjects(); break;
+                case OutputTarget.Region: CopyRegion(); break;
+                default: CopyImage(Composite(), false); break;
+            }
+        }
+        else if (!whole && RegionRect() != null) SaveRegion();
+        else SaveImageAs(Composite(), false);
+    }
+
+    void CopyImage(PixelImage image, bool region)
+    {
+        bool complete = image.Width == _base.Width && image.Height == _base.Height;
+        string target = region ? "선택 영역" : "전체 이미지";
+        bool ok = _output.Copy(Handle, image, null, complete);
+        ShowOutputStatus(ok ? $"{target} 복사 완료 · {image.Width}×{image.Height}" : "클립보드 복사 실패 · 다시 시도해 주세요");
     }
 
     void OpenSaveFolder()
@@ -1876,28 +1906,44 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         }
     }
 
-    void SaveAs() => SaveImageAs(Composite());
-
-    void SaveImageAs(PixelImage image)
+    void SaveImageAs(PixelImage image, bool region)
     {
-        string? path = FileDialog.SavePng(Handle, _doc.SuggestedFileName ??
-            LunaCapture.Capture.CaptureFileName.Create(null, DateTime.Now, "png"));
+        string name = _doc.SuggestedFileName ?? Capture.CaptureFileName.Create(null, DateTime.Now, "png");
+        if (region) name = Path.GetFileNameWithoutExtension(name) + "_영역.png";
+        if (_pickingImages || _closing) return;
+        string? path;
+        _pickingImages = true;
+        try { path = _output.PickFile(Handle, name); }
+        finally { _pickingImages = false; }
         if (path == null) return;
         try
         {
-            PngEncoder.Save(image, path);
-            _exported = true;
-            ShowStatus("저장했어요: " + Path.GetFileName(path));
+            bool complete = image.Width == _base.Width && image.Height == _base.Height;
+            if (!complete && _doc.AutomaticPath is { } auto &&
+                string.Equals(Path.GetFullPath(path), Path.GetFullPath(auto), StringComparison.OrdinalIgnoreCase))
+            {
+                _output.Error(Handle, "전체 이미지의 자동 저장 파일이에요. 선택 영역은 다른 이름으로 저장해 주세요.");
+                return;
+            }
+            _output.Save(image, path, complete);
+            ShowOutputStatus($"{(region ? "선택 영역" : "전체 이미지")} 저장 완료 · {Path.GetFileName(path)}");
         }
         catch (Exception ex)
         {
             Log.Error(ex);
-            ShowStatus("저장 실패: " + ex.Message);
+            _output.Error(Handle, "PNG를 저장하지 못했어요. 다른 위치나 이름으로 다시 시도해 주세요.\n" + ex.Message);
         }
+    }
+
+    void ShowOutputStatus(string text)
+    {
+        ShowStatus(text);
+        _toolbar.OutputStatus = true;
     }
 
     void ShowStatus(string text)
     {
+        _toolbar.OutputStatus = false;
         _toolbar.Status = text;
         _toolbar.HoverIndex = -1;
         User32.SetTimer(Handle, StatusTimer, 3000, 0);
@@ -1940,17 +1986,27 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
     internal bool Close(bool allowDiscard = false)
     {
-        if (_closing) return false;
-        if (!FinishNumberEdit(true)) FinishNumberEdit(false);
+        if (_closing || _pickingImages) return false;
+        if (!FinishNumberEdit(true)) return false;
         _closing = true;
         EndOpacity(false);
         EndHistoryScroll();
         EndMaskStrength(apply: false);
         _options?.Destroy();
-        SaveWindowPlacement();
+        if (User32.IsWindowVisible(Handle) != 0) SaveWindowPlacement();
         if (_dragging) OnMouseUp();
-        try { CommitText(); } catch (Exception ex) { Log.Error(ex); }
-        if (!SaveIfChanged(allowDiscard)) { _closing = false; return false; }
+        try
+        {
+            CommitText();
+            if (!SaveIfChanged(allowDiscard)) { _closing = false; return false; }
+        }
+        catch (Exception ex)
+        {
+            _closing = false;
+            Log.Error(ex);
+            _output.Error(Handle, "편집 내용을 확정하지 못했어요. 현재 작업을 유지합니다.");
+            return false;
+        }
         Destroy();
         _onClosed();
         return true;
@@ -2059,6 +2115,10 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             _toolbar.CanUndo = _undo.Count > 0 || Editing != null;
             _toolbar.CanRedo = _redo.Count > 0;
             _toolbar.PanelVisible = PanelShown;
+            _toolbar.CopyTarget = CopyTarget;
+            _toolbar.SaveRegion = RegionRect() != null;
+            if ((uint)_toolbar.HoverIndex < _toolbar.Items.Count && _toolbar.Items[_toolbar.HoverIndex].Kind == ItemKind.Done)
+                _toolbar.DoneTip = _output.CompletionTip();
             _toolbar.Draw(g, _clientW);
             if (HasStrip) DrawStrip(g);
             _toolbar.DrawFileTip(g, _clientW);

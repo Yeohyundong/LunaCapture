@@ -14,6 +14,7 @@ internal sealed class EditorDocument
     public string? OpenedFileName { get; init; }
     public bool PendingCapture { get; init; }
     public string? SuggestedFileName { get; init; }
-    /// <summary>바뀐 결과 저장: (완성 이미지, 원본 — 자르기를 했으면 잘린 원본, 최종 주석 목록)</summary>
-    public required Action<PixelImage, PixelImage, List<Annotation>> Save { get; init; }
+    public string? AutomaticPath { get; init; }
+    /// <summary>완성 이미지, 현재 원본, 주석 목록, 직접 복사한 클립보드 보존 여부.</summary>
+    public required Action<PixelImage, PixelImage, List<Annotation>, bool> Save { get; init; }
 }

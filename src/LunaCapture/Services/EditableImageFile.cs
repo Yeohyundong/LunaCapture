@@ -16,26 +16,20 @@ internal static class EditableImageFile
     }
 
     // 같은 이름의 작업물이나 원본이 저장 폴더에 있어도 덮어쓰지 않는다.
-    public static string SaveCopy(PixelImage image, string folder, string sourceName)
+    public static string SaveCopy(PixelImage image, string folder, string sourceName) =>
+        SaveNew(image, folder, CopyName(sourceName));
+
+    public static string SaveNew(PixelImage image, string folder, string name)
     {
         Directory.CreateDirectory(folder);
-        string name = CopyName(sourceName);
         for (int i = 1; ; i++)
         {
             string path = Path.Combine(folder, i == 1 ? name : $"{Path.GetFileNameWithoutExtension(name)} ({i}).png");
-            FileStream file;
-            try { file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None); }
-            catch (IOException) when (File.Exists(path)) { continue; }
-            try
-            {
-                using (file) PngEncoder.Write(image, file);
-                return path;
-            }
-            catch
-            {
-                try { File.Delete(path); } catch (IOException) { }
-                throw;
-            }
+            if (File.Exists(path)) continue;
+            using var batch = new FileWriteBatch();
+            batch.Stage(path, stream => PngEncoder.Write(image, stream));
+            try { batch.Commit(overwrite: false); return path; }
+            catch (IOException) when (File.Exists(path)) { }
         }
     }
 }

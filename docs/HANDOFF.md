@@ -1,7 +1,7 @@
 # LunaCapture 인수인계
 
 - 문서 갱신일: 2026-12-19 (한국 시간)
-- 코드 기준 버전: **1.3.3** (`src/LunaCapture/LunaCapture.csproj`)
+- 코드 기준 버전: **1.4.0** (`src/LunaCapture/LunaCapture.csproj`)
 - 1.2.15 공개 릴리스는 1.2.10 이후의 변경 사항을 모은다. 1.2.11~1.2.14의 작업 이력은 아래에 유지하고, 사용자용 CHANGELOG는 1.2.15 한 항목으로 통합했다.
 - 저장소: <https://github.com/Yeohyundong/LunaCapture> / 기본 브랜치 `main`
 - 시작할 때 Git 상태·현재 버전·요청 범위를 다시 확인한다. 아래 배포 결과는 이전 작업에서 확인한 사실이며 실시간 원격 조회 결과가 아니다.
@@ -33,6 +33,8 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 | 편집 이벤트·렌더링·도구 | `Editor/EditorWindow.cs`, `Editor/Toolbar.cs` |
 | 도형 툴바·불투명도 미리보기·순서 버튼 | `Editor/Toolbar.Shapes.cs`, `Editor/EditorWindow.ShapeControls.cs` |
 | 도형 모양·색상·전체 크기 | `Editor/EditorWindow.Shapes.cs`, `Editor/Annotations.cs`, `Editor/ColorPaletteSections.cs` |
+| 편집본 복사·저장·완료 | `Editor/EditorOutput.cs`, `Editor/EditorWindow.OutputSelfTest.cs`, `Services/PhotoOutput.cs` |
+| PNG와 기록의 파일 교체 | `Graphics/FileWriteBatch.cs`, `Graphics/PngEncoder.cs`, `Services/HistoryStore.cs` |
 | 파일 열기·편집본 저장 | `TrayApp.History.cs`, `TrayApp.cs`, `Editor/EditorDocument.cs`, `Editor/EditorWindow.Images.cs`, `Services/EditableImageFile.cs` |
 | 투명 이미지·PNG 저장 | `Graphics/PixelImage.cs`, `Graphics/GdiSurface.cs`, `Graphics/PngEncoder.cs`, `Interop/GdiPlus.cs`, `Editor/Composer.cs`, `Editor/TransparencySelfTest.cs` |
 | 이미지 추가·배치·파일 드롭 | `Editor/EditorWindow.Images.cs`, `Editor/ImagePlacement.cs`, `Editor/ImageInsertionSelfTest.cs`, `Services/FileDialog.cs`, `Services/ClipboardService.cs` |
@@ -69,6 +71,14 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 - 파일명은 앱 이름 우선 / 날짜·시간 우선 / Luna 고정 3가지다. 타임스탬프는 `yyyyMMdd_HHmmss_fff`, 전체 화면·앱 판별 실패는 Luna 대체. 금지 문자 치환과 앱 이름 길이 제한을 적용한다.
 
 ## 최근 변경 사항
+
+### 1.4.0 — 복사·저장·완료와 작업 보호
+
+- 편집 창의 Ctrl+C는 선택 객체·선택 영역·전체 이미지 순으로, Ctrl+S는 선택 영역·전체 이미지 순으로 적용한다. Ctrl+Shift+C/S는 선택을 유지하고 전체 이미지를 출력한다. 버튼 이름과 도움말에서 범위를 확인할 수 있다.
+- 직접 복사 성공 후 추가 편집 전까지 완료·닫기·전환에서 자동 복사를 생략한다. 편집, Undo/Redo, 문서 전환은 직접 출력 상태를 초기화한다. 자동 저장과 기록은 전체 편집본을 대상으로 한다.
+- 현재 전체 결과가 남지 않을 때는 버리기 전에 확인한다. 전체 수동 저장 경로와 전체 복사 시점의 클립보드 변경 번호를 확인한다. 부분 출력, 저장 취소, 실패는 전체 출력으로 인정하지 않는다. 기존 자동 저장 PNG에 선택 영역을 덮어쓸 수 없다.
+- PNG를 같은 폴더의 임시 파일에 먼저 쓴다. 새 캡처 이름이 겹치면 번호를 붙인다. 기록은 메타데이터를 마지막에 교체하고 중간 오류 시 앞선 교체를 되돌린다. PNG와 기록은 각각 성공할 수 있다. 강제 종료 후 자동 복원은 지원하지 않는다.
+- [1.4.0 검수 결과와 한계](QA-1.4.0.md)에 재현 절차와 확인 범위를 기록했다. 배포본 자체 검사 5종, 배포 파일 대조, 구버전 호환과 업데이트 취소·복구·교체를 통과했다. 편집 출력 검사는 history 자체 검사에 포함했다.
 
 ### 1.3.3 — 앱 제거와 데이터 관리
 

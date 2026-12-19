@@ -162,7 +162,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
         bool open = Settings.ShouldOpenEditor;
         bool ready = !open || _editor == null || _editor.Close();
         var output = new PhotoOutput(CaptureFileName.Create(appName, DateTime.Now, "png"));
-        var result = output.Write(image, image, [], AutoCopy);
+        var result = output.Write(image, image, [], AutoCopy, skipCopy: !ready);
         if (result.Recorded)
         {
             _history?.Reload();
@@ -170,17 +170,19 @@ internal sealed unsafe partial class TrayApp : NativeWindow
         }
 
         // 사용할 수 있는 결과가 없다면 편집 창에서 직접 저장할 기회를 준다.
-        if (ready && (open || !result.HasOutput))
+        if (ready && (open || result.RequiresAttention))
         {
             try
             {
-                var doc = MakeDocument(image, [], output, pendingCapture: !result.HasOutput);
+                var doc = MakeDocument(image, [], output, pendingCapture: result.RequiresAttention && result.Path == null && !result.Recorded);
                 if (OpenEditor(doc, result.Status)) return;
             }
             catch (Exception ex) { Log.Error(ex); }
         }
 
-        string info = $"{image.Width}×{image.Height}  ·  {result.Status}";
+        string info = !ready && !result.HasOutput ? "이전 편집을 유지했어요." : $"{image.Width}×{image.Height}  ·  {result.Status}";
+        if (!ready && !result.HasOutput && result.Error != null) info += "\n" + result.Error;
+        if (!ready && Settings.AutoCopyImage) info += "\n기존 클립보드를 유지했어요.";
         if (result.Path != null) info += $"\n{Path.GetFileName(result.Path)}";
         else if (!result.HasOutput) info += "\n캡처를 보관하지 못했어요. 기존 편집을 마친 뒤 다시 캡처해 주세요.";
         Notify(result.HasOutput ? "캡처 완료" : "캡처를 보관하지 못했어요", info,
@@ -202,13 +204,14 @@ internal sealed unsafe partial class TrayApp : NativeWindow
             OpenedFileName = openedFileName,
             SuggestedFileName = output.SuggestedName,
             PendingCapture = pendingCapture,
-            Save = (edited, newOriginal, finalItems) =>
+            AutomaticPath = output.SavedPath,
+            Save = (edited, newOriginal, finalItems, skipCopy) =>
             {
                 var result = output.Write(edited, newOriginal, finalItems, AutoCopy,
-                    originalChanged: !ReferenceEquals(newOriginal, original));
+                    originalChanged: !ReferenceEquals(newOriginal, original), skipCopy: skipCopy);
                 if (result.Recorded) _history?.Reload();
                 if (result.Error == null) return;
-                if (!result.HasOutput || (Settings.AutoSaveImage && result.Path == null))
+                if (result.RequiresAttention)
                     throw new IOException(result.Status);
                 Notify("편집 결과 확인", result.Status, Win.NIIF_WARNING);
             },

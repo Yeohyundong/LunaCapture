@@ -193,6 +193,8 @@ internal static unsafe class Program
             LunaCapture.Services.PhotoOutputSelfTest.Run(bubbleTestDirectory);
             log.AppendLine("자동 저장·클립보드 복사·기록 8조합 · 편집 완료 · 파일 열기 · 이전 설정 및 보관 중단 검사 통과");
             LunaCapture.Editor.EmojiSelfTest.Run();
+            LunaCapture.Editor.EditorWindow.TestOutputs(bubbleTestDirectory);
+            log.AppendLine("편집창 복사·저장·완료 8조합, 전환 취소, 잠금·쓰기 실패 및 기록 복구 통과");
             LunaCapture.Editor.Toolbar.TestLayout();
             log.AppendLine("툴바 100~200% 배율 · 창 너비별 모든 버튼 클릭 영역 통과");
             log.AppendLine("이모지 300개 · 기본 스티커 · 최근 목록 · 라이선스 통과");
@@ -507,7 +509,7 @@ internal static unsafe class Program
                 return o == null ? null : new LunaCapture.Editor.EditorDocument
                 {
                     Original = o, Items = LunaCapture.Services.HistoryStore.LoadItems(e), HistoryId = e.Id,
-                    Save = (img, orig, its) => LunaCapture.Services.HistoryStore.UpdateImage(e.Id, img, its, null, orig),
+                    Save = (img, orig, its, _) => LunaCapture.Services.HistoryStore.UpdateImage(e.Id, img, its, null, orig),
                 };
             }
             var first = Open(LunaCapture.Services.HistoryStore.LoadAll()[0])!;

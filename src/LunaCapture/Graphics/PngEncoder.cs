@@ -13,8 +13,9 @@ internal static class PngEncoder
 
     public static void Save(PixelImage img, string path)
     {
-        using var fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16);
-        Write(img, fs);
+        using var batch = new FileWriteBatch();
+        batch.Stage(path, stream => Write(img, stream));
+        batch.Commit();
     }
 
     /// <param name="keepAlpha">아이콘처럼 RGBA가 필수면 true. 기본값은 픽셀에 따라 자동 선택.</param>
