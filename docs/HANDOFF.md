@@ -1,7 +1,7 @@
 # LunaCapture 인수인계
 
 - 문서 갱신일: 2026-12-19 (한국 시간)
-- 코드 기준 버전: **1.3.1** (`src/LunaCapture/LunaCapture.csproj`)
+- 코드 기준 버전: **1.3.2** (`src/LunaCapture/LunaCapture.csproj`)
 - 1.2.15 공개 릴리스는 1.2.10 이후의 변경 사항을 모은다. 1.2.11~1.2.14의 작업 이력은 아래에 유지하고, 사용자용 CHANGELOG는 1.2.15 한 항목으로 통합했다.
 - 저장소: <https://github.com/Yeohyundong/LunaCapture> / 기본 브랜치 `main`
 - 시작할 때 Git 상태·현재 버전·요청 범위를 다시 확인한다. 아래 배포 결과는 이전 작업에서 확인한 사실이며 실시간 원격 조회 결과가 아니다.
@@ -27,6 +27,7 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 | 영역 | 주요 소스 |
 | --- | --- |
 | 진입·트레이·창 관리 | `Program.cs`, `TrayApp.cs`, `TrayApp.History.cs`, `TrayApp.PrintScreen.cs` |
+| 알림·확인창 | `Editor/LunaPopup.cs`, `Recording/PanelWindow.cs`, `TrayApp.cs` |
 | 캡처·파일명 | `Capture/RegionOverlay.cs`, `Capture/CaptureFileName.cs`, `Editor/SettingsWindow.cs` |
 | 편집 이벤트·렌더링·도구 | `Editor/EditorWindow.cs`, `Editor/Toolbar.cs` |
 | 도형 툴바·불투명도 미리보기·순서 버튼 | `Editor/Toolbar.Shapes.cs`, `Editor/EditorWindow.ShapeControls.cs` |
@@ -67,6 +68,13 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 - 파일명은 앱 이름 우선 / 날짜·시간 우선 / Luna 고정 3가지다. 타임스탬프는 `yyyyMMdd_HHmmss_fff`, 전체 화면·앱 판별 실패는 Luna 대체. 금지 문자 치환과 앱 이름 길이 제한을 적용한다.
 
 ## 최근 변경 사항
+
+### 1.3.2 — 알림과 확인창 통일
+
+- LunaPopup.Alert와 Confirm이 기본 메시지 창을 대체한다. 보이는 부모 창을 잠시 비활성화하고 대화상자가 닫히면 복구한다. 취소가 기본이며 Tab·좌우 방향키로 선택하고 Enter·Space로 실행한다. Esc·닫기는 취소한다. 긴 본문은 휠과 위아래 방향키, Page Up/Down으로 읽는다.
+- TrayApp.Notify는 포커스를 가져오지 않는 LunaPopup.Toast를 표시한다. 일반 알림은 5초, 경고는 8초 간격으로 마우스가 벗어났는지 확인해 닫는다. 새 알림은 이전 알림을 교체한다. 저장 위치나 업데이트 안내 등 해당 알림에 연결한 작업만 실행한다. Windows 알림 센터에는 남지 않는다. 파일·폴더 선택과 날짜 입력은 Windows 기본 기능을 유지한다.
+- 100·125·150·200% 배율을 모의 설정한 별도 검사 창에서 한글과 긴 경로 줄바꿈, 스크롤, 버튼 영역, 취소 기본값, 단축키, 알림 본문·닫기·타이머를 확인했다. 입력은 모의 처리했으며 실제 다중 모니터 간 이동과 포커스 복귀는 별도로 시험하지 않았다.
+- 로컬 Native AOT 배포본에서 history·update·feedback·gif·recording 통과. 배포 폴더와 ZIP 7개 파일 일치 확인. 1.2.2·1.2.21 호환 및 격리된 업데이트 취소·복구·교체 통과.
 
 ### 1.3.1 — 캡처 기록 관리
 

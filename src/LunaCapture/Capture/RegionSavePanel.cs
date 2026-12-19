@@ -90,7 +90,7 @@ internal sealed unsafe class RegionSavePanel : ValuePanel
 
     void Delete()
     {
-        if (User32.MessageBoxW(Handle, $"‘{_previous!.Name}’ 영역을 삭제할까요?", "저장 영역 삭제", 0x124) == 6)
+        if (LunaPopup.Confirm(Handle, $"‘{_previous!.Name}’ 영역을 삭제할까요?", "저장 영역 삭제", "삭제", danger: true))
             Commit(null);
     }
 

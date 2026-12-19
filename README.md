@@ -6,6 +6,10 @@ Windows x64용 화면 캡처·주석 편집·GIF/MP4 녹화 앱입니다.
 
 [최신 버전 다운로드](https://github.com/Yeohyundong/LunaCapture/releases/latest)
 
+## 알림과 확인창
+
+저장 완료 알림을 누르면 해당 파일이 있는 폴더가 열립니다. 오른쪽 위 ×를 누르면 알림만 닫힙니다. 삭제·버리기 확인창은 취소가 기본입니다. Tab이나 좌우 방향키로 버튼을 바꾸고 Enter로 선택합니다. Esc로 취소할 수 있습니다.
+
 ## 설치와 업데이트
 
 1. 최신 Release의 `LunaCapture-버전.zip`을 풀고 `LunaCapture.exe`를 실행합니다.

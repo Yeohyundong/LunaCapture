@@ -81,7 +81,7 @@ internal sealed unsafe partial class EditorWindow
         {
             string text = images.Count == 0 ? "이미지를 불러오지 못했어요." :
                 $"이미지 {images.Count}개를 넣었고 {paths.Length - images.Count}개는 건너뛰었어요.";
-            User32.MessageBoxW(Handle, text + "\nPNG, JPG, BMP, GIF 파일인지, 손상되거나 너무 큰 파일인지 확인해 주세요.", "그림 삽입", 0x30);
+            LunaPopup.Alert(Handle, text + "\nPNG, JPG, BMP, GIF 파일인지, 손상되거나 너무 큰 파일인지 확인해 주세요.", "그림 삽입", warning: true);
         }
     }
 

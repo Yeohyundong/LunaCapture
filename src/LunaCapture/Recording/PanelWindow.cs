@@ -30,10 +30,10 @@ internal abstract unsafe class PanelWindow : NativeWindow
     string? _pressedId;
     bool _tracking;
 
-    protected void CreatePanel(int x, int y, bool noActivate)
+    protected void CreatePanel(int x, int y, bool noActivate, string title = "LunaCapture Panel")
     {
         uint ex = Win.WS_EX_TOPMOST | Win.WS_EX_TOOLWINDOW | (noActivate ? Win.WS_EX_NOACTIVATE : 0);
-        CreateHandle(ex, Win.WS_POPUP, x, y, 10, 10, "LunaCapture Panel");
+        CreateHandle(ex, Win.WS_POPUP, x, y, 10, 10, title);
         ExcludeFromCapture(Handle);
         int round = 2; // DWMWCP_ROUND
         Dwmapi.DwmSetWindowAttribute(Handle, Win.DWMWA_WINDOW_CORNER_PREFERENCE, &round, sizeof(int));

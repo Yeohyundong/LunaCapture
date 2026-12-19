@@ -26,7 +26,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
     nint _icon;
     bool _busy;
     EditorWindow? _editor;
-    string? _lastSavedPath;
+    LunaPopup? _toast;
 
     public TrayApp(bool skipUpdate = false)
     {
@@ -58,7 +58,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
                 return 1;
             case Win.WM_HOTKEY:
             case MsgHookHotkey:
-                DispatchHotkey(wParam, lParam);
+                if (!LunaPopup.ModalOpen) DispatchHotkey(wParam, lParam);
                 return 0;
 
             case Win.WM_TIMER:
@@ -68,6 +68,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
                 return 0;
 
             case TrayCallback:
+                if (LunaPopup.ModalOpen) return 0;
                 switch ((uint)Win.LoWord(lParam))
                 {
                     case Win.NIN_SELECT:
@@ -77,14 +78,11 @@ internal sealed unsafe partial class TrayApp : NativeWindow
                     case Win.WM_CONTEXTMENU:
                         ShowMenu();
                         break;
-                    case Win.NIN_BALLOONUSERCLICK:
-                        if (_balloonClick != null) _balloonClick();
-                        else if (_lastSavedPath != null) OpenInExplorer(_lastSavedPath);
-                        break;
                 }
                 return 0;
 
             case Win.WM_DESTROY:
+                _toast?.Destroy();
                 _settingsWindow?.Destroy();
                 _hotkeySettings?.Destroy();
                 _prompt?.Destroy();
@@ -164,7 +162,6 @@ internal sealed unsafe partial class TrayApp : NativeWindow
         bool ready = !open || _editor == null || _editor.Close();
         var output = new PhotoOutput(CaptureFileName.Create(appName, DateTime.Now, "png"));
         var result = output.Write(image, image, [], AutoCopy);
-        _lastSavedPath = result.Path;
         if (result.Recorded)
         {
             _history?.Reload();
@@ -183,10 +180,11 @@ internal sealed unsafe partial class TrayApp : NativeWindow
         }
 
         string info = $"{image.Width}×{image.Height}  ·  {result.Status}";
-        if (result.Path != null) info += $"\n{Path.GetFileName(result.Path)} · 클릭하면 폴더를 엽니다.";
+        if (result.Path != null) info += $"\n{Path.GetFileName(result.Path)}";
         else if (!result.HasOutput) info += "\n캡처를 보관하지 못했어요. 기존 편집을 마친 뒤 다시 캡처해 주세요.";
         Notify(result.HasOutput ? "캡처 완료" : "캡처를 보관하지 못했어요", info,
-            result.Error == null && result.HasOutput ? Win.NIIF_INFO : Win.NIIF_WARNING);
+            result.Error == null && result.HasOutput ? Win.NIIF_INFO : Win.NIIF_WARNING,
+            result.Path is { } path ? () => OpenInExplorer(path) : null, "폴더 열기");
         MemoryTrimmer.Trim();
     }
 
@@ -207,7 +205,6 @@ internal sealed unsafe partial class TrayApp : NativeWindow
             {
                 var result = output.Write(edited, newOriginal, finalItems, AutoCopy,
                     originalChanged: !ReferenceEquals(newOriginal, original));
-                if (result.Path != null) _lastSavedPath = result.Path;
                 if (result.Recorded) _history?.Reload();
                 if (result.Error == null) return;
                 if (!result.HasOutput || (Settings.AutoSaveImage && result.Path == null))
@@ -323,18 +320,10 @@ internal sealed unsafe partial class TrayApp : NativeWindow
         Shell32.Shell_NotifyIconW(Win.NIM_DELETE, &nid);
     }
 
-    Action? _balloonClick;
-
-    /// <summary>트레이 알림. onClick을 주면 알림을 클릭했을 때 실행(없으면 마지막 저장 파일 위치를 연다).</summary>
-    void Notify(string title, string text, uint kind, Action? onClick = null)
+    void Notify(string title, string text, uint kind, Action? onClick = null, string? link = null)
     {
-        _balloonClick = onClick;
-        var nid = NewIconData();
-        nid.uFlags = Win.NIF_INFO;
-        nid.dwInfoFlags = kind;
-        Copy(title, nid.szInfoTitle, 64);
-        Copy(text, nid.szInfo, 256);
-        Shell32.Shell_NotifyIconW(Win.NIM_MODIFY, &nid);
+        _toast?.Destroy();
+        _toast = LunaPopup.Toast(title, text, kind == Win.NIIF_WARNING, onClick, link);
     }
 
     NOTIFYICONDATAW NewIconData() => new()

@@ -113,7 +113,6 @@ internal sealed partial class TrayApp
         try
         {
             var result = rec.Stop();
-            _lastSavedPath = result.Path;
             HistoryStore.AddRecording(_recKind == RecordKind.Gif ? "gif" : "mp4", result.Path, _recThumb, _recRect.Width, _recRect.Height);
             _recThumb = null;
             _history?.Reload();
@@ -123,7 +122,7 @@ internal sealed partial class TrayApp
             string title = result.HitLimit ? "목표 용량에 도달해 녹화를 멈췄어요" : $"{kindName} 저장 완료";
             string info = $"{FormatSize(result.Bytes)} · {result.DurationMs / 1000.0:0.0}초 · {result.Frames}프레임";
             if (copied) info += "\n클립보드에 파일 복사됨 (Ctrl+V로 붙여넣기)";
-            Notify(title, info, Win.NIIF_INFO);
+            Notify(title, info, Win.NIIF_INFO, () => OpenInExplorer(result.Path), "폴더 열기");
             Log.Info($"{kindName} {result.Path} {result.Bytes}B {result.DurationMs}ms frames={result.Frames} dropped={result.Dropped} limit={result.HitLimit}");
 
             if (_recKind == RecordKind.Gif && Settings.OpenGifTrim && result.Frames > 1)
@@ -144,8 +143,7 @@ internal sealed partial class TrayApp
         {
             _ = new Editor.GifTrimWindow(path, () =>
             {
-                _lastSavedPath = path;
-                Notify("잘라낸 GIF 저장 완료", FormatSize(new FileInfo(path).Length), Win.NIIF_INFO);
+                Notify("잘라낸 GIF 저장 완료", FormatSize(new FileInfo(path).Length), Win.NIIF_INFO, () => OpenInExplorer(path), "폴더 열기");
                 MemoryTrimmer.Trim();
             }, () =>
             {

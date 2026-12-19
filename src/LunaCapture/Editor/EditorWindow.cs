@@ -167,9 +167,9 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
     bool _exported;
 
-    bool ConfirmDiscard() => _exported || User32.MessageBoxW(Handle,
-        "저장하거나 복사하지 않은 이미지가 있어요. 이 작업을 버릴까요?\n\n아니요를 누르면 계속 편집할 수 있어요.",
-        "이미지 확인", 0x134 /* 기본 아니요 */) == 6;
+    bool ConfirmDiscard() => _exported || LunaPopup.Confirm(Handle,
+        "저장하거나 복사하지 않은 이미지가 있어요. 이 작업을 버릴까요?",
+        "이미지 확인", "버리기", "계속 편집", danger: true);
 
     /// <summary>바꾼 게 있으면 문서의 저장 동작(파일·클립보드·기록 갱신)을 부른다.</summary>
     bool SaveIfChanged(bool allowDiscard = false)
@@ -184,9 +184,9 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             Log.Error(ex);
             string error = "편집 결과를 모두 반영하지 못했어요.\n" + ex.Message;
             if (allowDiscard)
-                return User32.MessageBoxW(Handle, error + "\n\n저장하지 않고 닫을까요?\n아니요를 누르면 현재 작업을 유지합니다.",
-                    "편집본 저장 실패", 0x134 /* Yes/No, 기본 아니요 */) == 6;
-            User32.MessageBoxW(Handle, error + "\n현재 작업을 유지합니다.", "편집본 저장 실패", 0x30);
+                return LunaPopup.Confirm(Handle, error + "\n\n저장하지 않고 닫을까요?",
+                    "편집본 저장 실패", "저장 없이 닫기", "계속 편집", danger: true);
+            LunaPopup.Alert(Handle, error + "\n현재 작업을 유지합니다.", "편집본 저장 실패", warning: true);
             return false;
         }
         _undo.Clear();

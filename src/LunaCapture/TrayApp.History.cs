@@ -23,7 +23,7 @@ internal sealed partial class TrayApp
             var result = HistoryStore.Remove(expired);
             _history?.Reload();
             _editor?.ReloadHistory();
-            if (result.Failed > 0) Notify("기록 자동 정리", result.Status, Win.NIIF_WARNING, () => OpenHistory());
+            if (result.Failed > 0) Notify("기록 자동 정리", result.Status, Win.NIIF_WARNING, () => OpenHistory(), "기록 열기");
         }
         catch (Exception ex) { Log.Error(ex); }
     }
@@ -68,7 +68,7 @@ internal sealed partial class TrayApp
             }
         }
         catch (Exception ex) { Log.Error(ex); }
-        User32.MessageBoxW(owner, "이미지를 열지 못했어요. 파일이 손상되었거나 너무 큰지 확인해 주세요.\nPNG, JPG, BMP, GIF(첫 장)를 지원해요.", "파일 열기", 0x30);
+        LunaPopup.Alert(owner, "이미지를 열지 못했어요. 파일이 손상되었거나 너무 큰지 확인해 주세요.\nPNG, JPG, BMP, GIF(첫 장)를 지원해요.", "파일 열기", warning: true);
         return null;
     }
 

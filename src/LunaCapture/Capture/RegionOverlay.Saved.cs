@@ -1,4 +1,5 @@
 using LunaCapture.Graphics;
+using LunaCapture.Editor;
 using LunaCapture.Interop;
 using LunaCapture.Services;
 
@@ -140,7 +141,7 @@ internal sealed unsafe partial class RegionOverlay
         }
         if (region.Place(Desktop, anchor) is not { } placed)
         {
-            if (User32.MessageBoxW(Handle, "저장한 영역이 현재 화면보다 커요. 크기를 수정할까요?", "저장 영역", 0x24) == 6)
+            if (LunaPopup.Confirm(Handle, "저장한 영역이 현재 화면보다 커요. 크기를 수정할까요?", "저장 영역", "크기 수정"))
             {
                 var smaller = region with { Width = Math.Min(region.Width, Desktop.Width), Height = Math.Min(region.Height, Desktop.Height) };
                 EditRegion(LocalRect(smaller.Place(Desktop)!.Value), region);

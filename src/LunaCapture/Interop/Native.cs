@@ -142,11 +142,11 @@ internal static class Win
     public const uint SRCCOPY = 0x00CC0020, CAPTUREBLT = 0x40000000;
 
     // Tray
-    public const uint NIM_ADD = 0, NIM_MODIFY = 1, NIM_DELETE = 2, NIM_SETVERSION = 4;
-    public const uint NIF_MESSAGE = 0x01, NIF_ICON = 0x02, NIF_TIP = 0x04, NIF_INFO = 0x10, NIF_SHOWTIP = 0x80;
+    public const uint NIM_ADD = 0, NIM_DELETE = 2, NIM_SETVERSION = 4;
+    public const uint NIF_MESSAGE = 0x01, NIF_ICON = 0x02, NIF_TIP = 0x04, NIF_SHOWTIP = 0x80;
     public const uint NIIF_INFO = 0x01, NIIF_WARNING = 0x02;
     public const uint NOTIFYICON_VERSION_4 = 4;
-    public const uint NIN_SELECT = 0x0400, NIN_KEYSELECT = 0x0401, NIN_BALLOONUSERCLICK = 0x0405;
+    public const uint NIN_SELECT = 0x0400, NIN_KEYSELECT = 0x0401;
 
     // Menu
     public const uint MF_STRING = 0x0000, MF_SEPARATOR = 0x0800;
@@ -217,8 +217,9 @@ internal static unsafe partial class User32
     [LibraryImport(Dll)] public static partial int SetProcessDpiAwarenessContext(nint ctx);
     [LibraryImport(Dll, StringMarshalling = StringMarshalling.Utf16)]
     public static partial uint RegisterWindowMessageW(string name);
-    [LibraryImport(Dll, StringMarshalling = StringMarshalling.Utf16)]
-    public static partial int MessageBoxW(nint hwnd, string text, string caption, uint type);
+    [LibraryImport(Dll)] public static partial int IsWindowEnabled(nint hwnd);
+    [LibraryImport(Dll)] public static partial int EnableWindow(nint hwnd, int enable);
+    [LibraryImport(Dll)] public static partial nint SetWindowLongPtrW(nint hwnd, int index, nint value);
     [LibraryImport(Dll)] public static partial uint GetDpiForWindow(nint hwnd);
     [LibraryImport(Dll)] public static partial nint GetTopWindow(nint hwnd);
     [LibraryImport(Dll)] public static partial nint GetWindow(nint hwnd, uint cmd);

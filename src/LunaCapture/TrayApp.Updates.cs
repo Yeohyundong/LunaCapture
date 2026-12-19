@@ -114,7 +114,7 @@ internal sealed unsafe partial class TrayApp
                 ShowUpdateNotes(manual);
             else if (_manualCheck || result.Update != null)
                 Notify(result.Update == null ? "업데이트 확인" : "업데이트 준비 완료", result.Message, Win.NIIF_INFO,
-                    result.Update is { } available ? () => ShowUpdateNotes(available) : null);
+                    result.Update is { } available ? () => ShowUpdateNotes(available) : null, "변경 내역 보기");
             _manualCheck = false;
         }
         if (_updateHelper != null && _updateHelper.HasExited)
@@ -168,7 +168,7 @@ internal sealed unsafe partial class TrayApp
     internal void ReportRollback()
     {
         _updateError = "새 버전 교체 또는 시작에 실패해 이전 버전으로 돌아왔어요.";
-        Notify("업데이트 복구 완료", _updateError, Win.NIIF_WARNING, ShowUpdateFailure);
+        Notify("업데이트 복구 완료", _updateError, Win.NIIF_WARNING, ShowUpdateFailure, "자세히 보기");
     }
 
     void ReportUpdateFailure(string reason, bool manual)
@@ -183,8 +183,8 @@ internal sealed unsafe partial class TrayApp
         Log.Info($"업데이트 실패 ({_updateFailures}) {reason}");
         if (manual && !IsUpdateBusy && !IsRecording && !_menuOpen) ShowUpdateFailure();
         else if (manual || _updateFailures <= 3)
-            Notify("업데이트 실패", reason + (AutomaticChecks ? $" {delay.TotalMinutes:0}분 뒤 재시도해요." : "") +
-                " 클릭하면 복구 방법을 볼 수 있어요.", Win.NIIF_WARNING, ShowUpdateFailure);
+            Notify("업데이트 실패", reason + (AutomaticChecks ? $" {delay.TotalMinutes:0}분 뒤 재시도해요." : ""),
+                Win.NIIF_WARNING, ShowUpdateFailure, "복구 방법 보기");
     }
 
     void ShowUpdateFailure()

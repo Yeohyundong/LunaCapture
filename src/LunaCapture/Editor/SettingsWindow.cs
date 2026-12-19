@@ -305,7 +305,7 @@ internal sealed class SettingsWindow : ValuePanel
         write(next);
         if (AppSettings.TrySave()) return true;
         write(previous);
-        User32.MessageBoxW(Handle, "설정을 저장하지 못했어요. 폴더 권한과 남은 공간을 확인해 주세요.", "LunaCapture", 0x30);
+        LunaPopup.Alert(Handle, "설정을 저장하지 못했어요. 폴더 권한과 남은 공간을 확인해 주세요.", "LunaCapture", warning: true);
         return false;
     }
 
@@ -320,7 +320,7 @@ internal sealed class SettingsWindow : ValuePanel
         catch (Exception ex)
         {
             Log.Error(ex);
-            if (Handle != 0) User32.MessageBoxW(Handle, "폴더를 선택하지 못했어요. 기존 저장 위치를 유지합니다.", "LunaCapture", 0x30);
+            if (Handle != 0) LunaPopup.Alert(Handle, "폴더를 선택하지 못했어요. 기존 저장 위치를 유지합니다.", "LunaCapture", warning: true);
             return;
         }
         if (Handle == 0 || string.IsNullOrWhiteSpace(path)) return;
@@ -332,7 +332,7 @@ internal sealed class SettingsWindow : ValuePanel
     {
         if (Settings.ManualOnly)
         {
-            User32.MessageBoxW(Handle, "편집 창을 끄려면 저장·기록에서 자동 저장, 자동 복사, 기록 보관 중 하나를 먼저 켜 주세요.", "캡처 후 편집 창 열기", 0x40);
+            LunaPopup.Alert(Handle, "편집 창을 끄려면 저장·기록에서 자동 저장, 자동 복사, 기록 보관 중 하나를 먼저 켜 주세요.", "캡처 후 편집 창 열기");
             return;
         }
         Save(Settings.OpenEditor, v => Settings.OpenEditor = v, !Settings.OpenEditor);
@@ -341,8 +341,8 @@ internal sealed class SettingsWindow : ValuePanel
     void ToggleHistory()
     {
         int days = HistoryStore.RetentionDays;
-        if (!Settings.KeepHistory && days > 0 && User32.MessageBoxW(Handle,
-            $"기록 보관과 최근 {days}일 자동 정리를 다시 켤까요?\n다음 정리 때 기간이 지난 기록 원본과 편집 정보가 삭제돼요.\n별도로 저장한 파일은 유지돼요.", "기록 보관 재개", 0x134) != 6) return;
+        if (!Settings.KeepHistory && days > 0 && !LunaPopup.Confirm(Handle,
+            $"기록 보관과 최근 {days}일 자동 정리를 다시 켤까요?\n다음 정리 때 기간이 지난 기록 원본과 편집 정보가 삭제돼요.\n별도로 저장한 파일은 유지돼요.", "기록 보관 재개", "보관 재개")) return;
         var previous = (Settings.HistoryMax, Settings.PausedHistoryMax);
         int restore = HistoryStore.MaxOptions.Contains(Settings.PausedHistoryMax) ? Settings.PausedHistoryMax : 100;
         var next = Settings.KeepHistory ? (0, Settings.HistoryMax) : (restore, restore);
@@ -365,6 +365,6 @@ internal sealed class SettingsWindow : ValuePanel
     void ToggleStartup()
     {
         try { StartupRegistration.Set(!_startup); _startup = StartupRegistration.IsEnabled; }
-        catch (Exception ex) { Log.Error(ex); User32.MessageBoxW(Handle, "자동 실행 설정을 변경하지 못했어요.", "LunaCapture", 0x30); }
+        catch (Exception ex) { Log.Error(ex); LunaPopup.Alert(Handle, "자동 실행 설정을 변경하지 못했어요.", "LunaCapture", warning: true); }
     }
 }

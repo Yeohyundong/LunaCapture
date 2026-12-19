@@ -34,7 +34,7 @@ internal sealed unsafe class HistoryPeriodWindow : ValuePanel
         if (Fields.Contains(0))
         {
             Destroy();
-            User32.MessageBoxW(owner, "날짜 선택기를 열 수 없어요.", "기간 지정", 0x30);
+            LunaPopup.Alert(owner, "날짜 선택기를 열 수 없어요.", "기간 지정", warning: true);
             return;
         }
         Show();

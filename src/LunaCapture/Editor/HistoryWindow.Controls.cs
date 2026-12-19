@@ -163,7 +163,7 @@ internal sealed unsafe partial class HistoryWindow
         {
             if (days > 0 && !HistoryDeleteButton.Confirm(Handle,
                 $"오늘을 포함한 최근 {days}일만 보관할까요?\n필터와 관계없이 모든 종류에 적용돼요. 아래 기록은 지금 지워요.\n이후에는 기록에만 남은 이미지도 추가 확인 없이 정리돼요.\n편집 중인 기록은 편집이 끝난 뒤 다음 정리 때 지워요.",
-                HistoryStore.Summarize(expired))) return;
+                HistoryStore.Summarize(expired), "자동 정리 켜기")) return;
             if (Handle == 0 || !settings.KeepHistory) return;
             settings.HistoryRetentionDays = days;
             if (!AppSettings.TrySave())

@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using LunaCapture;
+using LunaCapture.Editor;
 using LunaCapture.Interop;
 
 internal static unsafe class Program
@@ -563,22 +564,23 @@ internal static unsafe class Program
             return;
         }
 
-        // "설치된 앱"에서 제거를 누르면 이 인자로 실행된다
-        if (args.Length == 1 && args[0] == "--uninstall")
-        {
-            const int IDYES = 6;
-            if (User32.MessageBoxW(0, "LunaCapture를 제거할까요?\n\n찍어 둔 캡처 파일과 설정은 지워지지 않아요.", "LunaCapture 제거", 0x4 | 0x20) == IDYES)
-            {
-                LunaCapture.Services.Installer.CloseRunningInstance();
-                LunaCapture.Services.Installer.Uninstall();
-                User32.MessageBoxW(0, "LunaCapture를 제거했어요.", "LunaCapture", 0x40);
-            }
-            return;
-        }
-
         User32.SetProcessDpiAwarenessContext(Win.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         GdiPlus.Startup();
         UiFonts.LoadEmbedded();
+
+        // "설치된 앱"에서 제거를 누르면 이 인자로 실행된다
+        if (args.Length == 1 && args[0] == "--uninstall")
+        {
+            if (LunaPopup.Confirm(0, "LunaCapture를 제거할까요?\n\n찍어 둔 캡처 파일과 설정은 지워지지 않아요.", "LunaCapture 제거", "제거", danger: true))
+            {
+                LunaCapture.Services.Installer.CloseRunningInstance();
+                LunaCapture.Services.Installer.Uninstall();
+                LunaPopup.Alert(0, "LunaCapture를 제거했어요.", "LunaCapture");
+            }
+            GdiPlus.Shutdown();
+            return;
+        }
+
         LunaCapture.Services.AppSettings.Load();
         NativeWindow.DefaultIcon = LunaCapture.Services.AppIcon.Load(User32.GetSystemMetrics(11 /* SM_CXICON */));
         NativeWindow.DefaultSmallIcon = LunaCapture.Services.AppIcon.Load(User32.GetSystemMetrics(49 /* SM_CXSMICON */));
@@ -605,7 +607,7 @@ internal static unsafe class Program
                 catch (Exception ex)
                 {
                     Log.Error(ex);
-                    User32.MessageBoxW(0, "설치하지 못했어요:\n" + ex.Message, "LunaCapture", 0x10);
+                    LunaPopup.Alert(0, "설치하지 못했어요:\n" + ex.Message, "LunaCapture", warning: true);
                 }
                 GdiPlus.Shutdown();
                 return;
@@ -622,7 +624,7 @@ internal static unsafe class Program
         const int ERROR_ALREADY_EXISTS = 183;
         if (mutex == 0 || Marshal.GetLastPInvokeError() == ERROR_ALREADY_EXISTS)
         {
-            User32.MessageBoxW(0, "LunaCapture가 이미 실행 중입니다.\n트레이 아이콘을 확인하세요.", "LunaCapture", 0x40);
+            LunaPopup.Alert(0, "LunaCapture가 이미 실행 중입니다.\n트레이 아이콘을 확인하세요.", "LunaCapture");
             GdiPlus.Shutdown();
             return;
         }
@@ -647,7 +649,7 @@ internal static unsafe class Program
         catch (Exception ex)
         {
             Log.Error(ex);
-            User32.MessageBoxW(0, "오류가 발생했습니다:\n" + ex.Message, "LunaCapture", 0x10);
+            LunaPopup.Alert(0, "오류가 발생했습니다:\n" + ex.Message, "LunaCapture", warning: true);
         }
 
         GdiPlus.Shutdown();
