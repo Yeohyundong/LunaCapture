@@ -12,6 +12,7 @@ internal sealed class EditorDocument
     public List<Annotation> Items { get; init; } = [];
     public string? HistoryId { get; init; }
     public string? OpenedFileName { get; init; }
+    public bool BlankCanvas { get; init; }
     public bool PendingCapture { get; init; }
     public string? SuggestedFileName { get; init; }
     public string? AutomaticPath { get; init; }

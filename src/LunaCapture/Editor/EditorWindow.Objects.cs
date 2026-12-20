@@ -331,6 +331,7 @@ internal sealed unsafe partial class EditorWindow
                 User32.AppendMenuW(menu, Win.MF_STRING, 9, "이미지를 원본 크기로");
             }
             User32.AppendMenuW(menu, Win.MF_STRING | (ClipboardService.CanPaste ? 0u : 1u), 2, "붙여넣기\tCtrl+V");
+            if (!HasObjectSelection) AppendCanvasCommands(menu);
             User32.AppendMenuW(menu, Win.MF_STRING, 3, "추가한 객체 모두 선택");
             User32.AppendMenuW(menu, available, 4, "선택 객체 삭제\tDel");
             POINT point = new() { X = x, Y = y };
@@ -338,6 +339,7 @@ internal sealed unsafe partial class EditorWindow
             int command = User32.TrackPopupMenu(menu, Win.TPM_RIGHTBUTTON | Win.TPM_RETURNCMD | Win.TPM_NONOTIFY, point.X, point.Y, 0, Handle, 0);
             switch (command)
             {
+                case 30 or 31: OpenCanvas(command == 31); break;
                 case 16: DuplicateObjects(); break;
                 case >= 20 and <= 27: ArrangeObjects((Arrangement)(command - 20)); break;
                 case 1: CopyObjects(); break;

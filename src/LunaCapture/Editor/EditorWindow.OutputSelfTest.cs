@@ -160,6 +160,44 @@ internal sealed unsafe partial class EditorWindow
             Check(b.Editing?.Text == "x" && b.CurrentTextSize == 42, "크기 입력 중 본문 유지");
             b.CommitText();
 
+            CanvasDialog.TestCanvas();
+            var tinted = new CanvasSpec(false, 256, 200, 8, 10, 0x806248C2).Build(original);
+            string tintedPath = Path.Combine(dir, "캔버스-반투명.png");
+            PngEncoder.Save(tinted, tintedPath);
+            var reopened = GdiPlus.LoadImage(tintedPath)!;
+            Check(BitConverter.ToUInt32(reopened.Bgra) == 0x806248C2 &&
+                reopened.Bgra[10*reopened.Stride+8*4+3] == 255, "반투명 여백 PNG 저장과 원본 보존");
+            s.AutoSaveImage = true; s.AutoCopyImage = false; s.HistoryMax = 100;
+            var expandedPhoto = new PhotoOutput("canvas.png");
+            var canvas = Start(expandedPhoto);
+            canvas.OnResize(1180,720);
+            canvas.TestExpansion();
+            canvas.OnKeyDown('C',true,false);
+            Check(copies.Single().Width == 300 && copies[0].Bgra[3] == 0 && canvas.Close(), "투명 여백 복사");
+            var entry = HistoryStore.LoadAll().Single(i => i.Id == expandedPhoto.HistoryId);
+            var restored = HistoryStore.LoadOriginal(entry.Id)!;
+            var layers = HistoryStore.LoadItems(entry);
+            Check(restored.Width == 300 && restored.Height == 240 && layers.Count == 2 &&
+                ((ArrowAnnotation)layers[1]).StartLink?.Shape == ((RectAnnotation)layers[0]).ShapeId &&
+                GdiPlus.LoadImage(expandedPhoto.SavedPath!)!.Bgra[3] == 0, "여백과 주석 기록 및 PNG 저장");
+            var old = Start(new());
+            var empty = new EditorDocument
+            {
+                Original = new CanvasSpec(true,320,200,0,0,0).Build(null),
+                BlankCanvas = true, Save = (_,_,_,_) => throw new Exception("빈 화면 자동 저장")
+            };
+            s.AutoSaveImage = false; s.HistoryMax = 0;
+            old.SwitchTo(empty);
+            Check(old._doc != empty && old._items.Count == 1, "새 캔버스 전환 취소");
+            discard = true;
+            old.SwitchTo(empty);
+            Check(old._doc == empty && old._base.HasTransparency() && !old.HasEdits && old._items.Count == 0, "새 캔버스 전환");
+            old.InsertImages([original]);
+            Check(old.HasEdits && old._items.Single() is ImageAnnotation, "빈 캔버스에 그림 삽입");
+            old.Undo();
+            s.AutoSaveImage = true;
+            Check(!old.HasEdits && old.Close(), "수정하지 않은 빈 캔버스는 자동 저장 생략");
+
             var lineEditor = Start(new PhotoOutput("line.png"));
             lineEditor.OnResize(1180, 720);
             lineEditor._marquee = null;

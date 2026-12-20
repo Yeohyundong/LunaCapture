@@ -25,7 +25,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     readonly Action _onClosed;
     readonly List<Annotation> _items = new();
     // 되돌리기: 바뀌기 직전의 주석 목록 전체를 복사해 둔다(주석 수가 적어 가볍다). 옮기기·수정·삭제도 모두 되돌릴 수 있다.
-    // 원본 그림은 자르기를 할 때만 바뀌고 그림 자체는 고치지 않으므로, 참조만 들고 있어도 된다.
+    // 원본 그림은 자르거나 여백을 늘릴 때만 바뀌고 그림 자체는 고치지 않으므로, 참조만 들고 있어도 된다.
     readonly Stack<(PixelImage Base, List<Annotation> Items)> _undo = new(), _redo = new();
 
     // 선택 (그려 둔 주석을 클릭해서 옮기거나 고치기)
@@ -164,10 +164,11 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         if (!FinishNumberEdit(true)) return;
         CommitText();
         if (!SaveIfChanged()) return;
+        EnsureCanvasSurfaces(doc.Original.Width, doc.Original.Height);
         _doc = doc;
         _lastClickItem = null;
         _lastClickTick = 0;
-        if (doc.OpenedFileName != null) _tool = Tool.Rect;
+        if (doc.OpenedFileName != null || doc.BlankCanvas) _tool = Tool.Rect;
         _base = doc.Original;
         _shapeKind = ShapeKind.Rect;
         _shapeStroke = _shapeFill = null;
@@ -184,12 +185,12 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         if (_panel != null) { _panel.CurrentId = doc.HistoryId; _panel.RevealCurrent(); }
         SetBase(_base);
         _output.Reset();
-        ShowStatus(doc.OpenedFileName != null ? FileOpenedStatus : HistoryOpenedStatus);
+        ShowStatus(doc.BlankCanvas ? BlankCanvasStatus : doc.OpenedFileName != null ? FileOpenedStatus : HistoryOpenedStatus);
     }
 
     readonly EditorOutput _output;
 
-    bool HasEdits => _undo.Count != 0 || (_redo.Count != 0 && _doc.OpenedFileName == null);
+    bool HasEdits => _undo.Count != 0 || (_redo.Count != 0 && _doc.OpenedFileName == null && !_doc.BlankCanvas);
 
     string CompletionTip()
     {
@@ -883,6 +884,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 break;
             case ItemKind.Line: _stripOpen = false; ChooseLineOption(item.Value); Invalidate(); break;
             case ItemKind.ShapeColor: TogglePaint(item.Inside); break;
+            case ItemKind.Canvas: OpenCanvas(create: false); break;
             case ItemKind.OpenImage: OpenImageFile(); break;
             case ItemKind.InsertImage: PickImages(); break;
             case ItemKind.Color: OpenColorPalette(); break;
@@ -997,6 +999,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 case 'C':
                 case 'S': RunOutput(vk, whole: false); break;
                 case 'X': if (_marquee != null) CutRegion(); break;
+                case 'N': if (!repeat) OpenCanvas(create: true); break;
+                case 'E' when shift: if (!repeat) OpenCanvas(create: false); break;
                 case 'O': OpenImageFile(); break;
                 case 'D': if (!repeat) DuplicateObjects(); break;
                 case 'I': if (Editing == null) PickImages(); break;
@@ -1482,17 +1486,11 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     /// <summary>원본 그림을 바꾼다 (문서 전환·자르기·되돌리기). 크기가 다르면 그림판도 새로 만든다.</summary>
     void SetBase(PixelImage image)
     {
+        EnsureCanvasSurfaces(image.Width, image.Height);
         StopPan();
         _manualZoom = false;
         _base = image;
         _hasTransparency = image.HasTransparency();
-        if (_committed!.Width != image.Width || _committed.Height != image.Height)
-        {
-            _committed.Dispose();
-            _work!.Dispose();
-            _committed = new GdiSurface(image.Width, image.Height);
-            _work = new GdiSurface(image.Width, image.Height);
-        }
         RebuildCommitted();
         SetWindowTitle(DocumentTitle());
         OnResize(_clientW, _clientH);

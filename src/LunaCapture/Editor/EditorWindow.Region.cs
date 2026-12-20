@@ -176,13 +176,15 @@ internal sealed unsafe partial class EditorWindow
             User32.AppendMenuW(menu, Win.MF_STRING, 5, "기본 사각형으로 그리기");
             User32.AppendMenuW(menu, Win.MF_STRING, 6, "이미지 전체에 사각형 그리기");
         }
+        AppendCanvasCommands(menu);
         User32.AppendMenuW(menu, Win.MF_STRING, 2, "이미지 전체 영역 선택\tCtrl+A");
         User32.AppendMenuW(menu, Win.MF_STRING, 3, "추가한 객체 모두 선택");
         POINT pt = new() { X = x, Y = y };
         User32.ClientToScreen(Handle, &pt);
         int cmd = User32.TrackPopupMenu(menu, Win.TPM_RIGHTBUTTON | Win.TPM_RETURNCMD | Win.TPM_NONOTIFY, pt.X, pt.Y, 0, Handle, 0);
         User32.DestroyMenu(menu);
-        if (cmd == 1) Paste();
+        if (cmd is 30 or 31) OpenCanvas(cmd == 31);
+        else if (cmd == 1) Paste();
         else if (cmd == 2) SelectAll();
         else if (cmd == 3) SelectAllObjects();
         else if (cmd == 4) PickImages();

@@ -83,7 +83,7 @@ internal abstract unsafe class ValuePanel : PanelWindow
     protected override void OnDestroyed()
     {
         EnableWindow(_owner, 1);
-        User32.ForceForeground(_owner);
+        if (User32.IsWindowVisible(_owner) != 0) User32.ForceForeground(_owner);
         _closed();
         base.OnDestroyed();
     }

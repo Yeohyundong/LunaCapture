@@ -2,7 +2,7 @@
 
 namespace LunaCapture.Editor;
 
-internal enum ItemKind { Tool, Options, Arrange, Duplicate, Line, InsertImage, Color, ShapeColor, Thickness, FontSize, MaskView, Undo, Redo, Zoom, OpenImage, History, Copy, SaveAs, OpenFolder, Settings, Done }
+internal enum ItemKind { Tool, Options, Arrange, Duplicate, Line, InsertImage, Color, ShapeColor, Thickness, FontSize, MaskView, Undo, Redo, Zoom, Canvas, OpenImage, History, Copy, SaveAs, OpenFolder, Settings, Done }
 
 internal struct ToolbarItem
 {
@@ -213,7 +213,7 @@ internal sealed partial class Toolbar : IDisposable
             {
                 if (i == 3) continue;
                 if (i == 4 || i == 8) x += S(compact ? 6 : 58);
-                Add(ItemKind.Line, i, compact ? 25 : 42, EditorWindow.LineOptionTip(i));
+                Add(ItemKind.Line, i, tight ? 21 : compact ? 25 : 42, EditorWindow.LineOptionTip(i));
             }
         }
         if (context == Tool.Objects && selectionCount > 1)
@@ -226,7 +226,10 @@ internal sealed partial class Toolbar : IDisposable
             }
         }
         _statusLeft = x + S(8);
-        _statusRight = compact ? viewLeft - S(10) : width - S(10);
+        int canvasWidth = tight ? 60 : 78;
+        x = (compact ? viewLeft : width) - S(canvasWidth) - S(10);
+        _statusRight = x - S(6);
+        Add(ItemKind.Canvas, 0, canvasWidth, "여백 늘리기 (Ctrl+Shift+E) 또는 새 캔버스 만들기 (Ctrl+N)");
     }
 
     public int HitTest(int x, int y)
@@ -476,6 +479,10 @@ internal sealed partial class Toolbar : IDisposable
 
         switch (it.Kind)
         {
+            case ItemKind.Canvas:
+                g.FillRoundRect(hover ? 0xFF555569 : 0xFF41414F, b.Left, b.Top, b.Width, b.Height, S(6));
+                CenterText(g, "캔버스", _label!, fg, b);
+                break;
             case ItemKind.Duplicate:
                 g.RoundRect(fg, 1.5f*_s, cx-S(9), cy-S(9), S(13), S(13), S(2));
                 g.FillRoundRect(0xFF2C2C36, cx-S(4), cy-S(4), S(13), S(13), S(2));

@@ -16,7 +16,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
 
     const uint CmdRegion = 100, CmdRepeat = 101, CmdRecord = 103,
         CmdOpenImageFolder = 110, CmdOpenVideoFolder = 111,
-        CmdSettings = 120, CmdHistory = 150, CmdOpenEditor = 151, CmdOpenFile = 152, CmdExit = 199;
+        CmdSettings = 120, CmdHistory = 150, CmdOpenEditor = 151, CmdOpenFile = 152, CmdNewCanvas = 153, CmdExit = 199;
 
     static AppSettings Settings => AppSettings.Current;
     static string SaveFolder => Settings.ImageFolderOrDefault;
@@ -207,8 +207,11 @@ internal sealed unsafe partial class TrayApp : NativeWindow
 
     bool AutoCopy(PixelImage image) => ClipboardService.SetImage(Handle, image, preserveObjects: true);
 
+    EditorDocument MakeBlankCanvas(PixelImage image) =>
+        MakeDocument(image, [], new PhotoOutput(), blankCanvas: true);
+
     EditorDocument MakeDocument(PixelImage original, List<Annotation> items, PhotoOutput output,
-        string? openedFileName = null, bool pendingCapture = false)
+        string? openedFileName = null, bool pendingCapture = false, bool blankCanvas = false)
     {
         return new EditorDocument
         {
@@ -218,6 +221,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
             OpenedFileName = openedFileName,
             SuggestedFileName = output.SuggestedName,
             PendingCapture = pendingCapture,
+            BlankCanvas = blankCanvas,
             AutomaticPath = output.SavedPath,
             Save = (edited, newOriginal, finalItems, skipCopy) =>
             {
@@ -239,6 +243,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
         _editor = new EditorWindow(doc, status, () => { _editor = null; MemoryTrimmer.Trim(); },
             OpenEntryAsDocument, () => OpenSettings(fromEditor: true), PickImageDocument)
         {
+            NewCanvasDocument = MakeBlankCanvas,
             HistoryDeleted = () => _history?.Reload(),
             RepeatKey = () => _hasRepeatKey && _lastArea is { Available: true } ? _repeatShortcut.ToString() : null
         };
@@ -279,6 +284,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
         }
         User32.AppendMenuW(menu, Win.MF_STRING, CmdHistory, $"캡처 기록\t{_historyShortcut}");
         User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenEditor, "편집 창 열기");
+        User32.AppendMenuW(menu, Win.MF_STRING, CmdNewCanvas, "새 캔버스…");
         User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenFile, "이미지 파일 열기…");
         User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
         User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenImageFolder, "이미지와 GIF 폴더 열기");
@@ -314,6 +320,14 @@ internal sealed unsafe partial class TrayApp : NativeWindow
             case CmdOpenVideoFolder: OpenFolder(VideoFolder); break;
             case CmdHistory: OpenHistory(); break;
             case CmdOpenEditor: OpenEditorFromTray(); break;
+            case CmdNewCanvas:
+                if (_editor != null) { _editor.BringToFront(); _editor.OpenCanvas(create: true); }
+                else if (CanvasDialog.Show(Handle, null, true) is { } spec && _editor == null)
+                {
+                    try { OpenEditor(MakeBlankCanvas(spec.Build(null)), EditorWindow.BlankCanvasStatus); }
+                    catch (OutOfMemoryException) { LunaPopup.Alert(Handle, CanvasDialog.MemoryError, "새 캔버스"); }
+                }
+                break;
             case CmdOpenFile: OpenImageFromTray(); break;
             case CmdExit: if (_editor == null || _editor.Close(allowDiscard: true)) Destroy(); break;
         }

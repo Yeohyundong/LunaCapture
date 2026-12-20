@@ -165,8 +165,17 @@ internal static unsafe class ClipboardService
     }
 
     /// <summary>클립보드의 그림을 읽는다 (24/32bpp DIB). 그림이 없거나 읽을 수 없으면 null.</summary>
-    public static PixelImage? GetImage(nint owner)
+    public static PixelImage? GetImage(nint owner) => ReadImage(owner, false, out _);
+
+    public static (int Width, int Height)? GetImageSize(nint owner)
     {
+        ReadImage(owner, true, out var dimensions);
+        return dimensions;
+    }
+
+    static PixelImage? ReadImage(nint owner, bool sizeOnly, out (int Width, int Height)? dimensions)
+    {
+        dimensions = null;
         const uint CF_DIBV5 = 17;
         uint format = User32.IsClipboardFormatAvailable(CF_DIBV5) != 0 ? CF_DIBV5
             : User32.IsClipboardFormatAvailable(Win.CF_DIB) != 0 ? Win.CF_DIB : 0;
@@ -183,15 +192,16 @@ internal static unsafe class ClipboardService
             if (h == 0) return null;
             byte* p = (byte*)Kernel32.GlobalLock(h);
             if (p == null) return null;
-            try { return ParseDib(p, (long)Kernel32.GlobalSize(h)); }
+            try { return ParseDib(p, (long)Kernel32.GlobalSize(h), sizeOnly, out dimensions); }
             finally { Kernel32.GlobalUnlock(h); }
         }
         catch (Exception ex) { Log.Error(ex); return null; }
         finally { User32.CloseClipboard(); }
     }
 
-    static PixelImage? ParseDib(byte* p, long size)
+    internal static PixelImage? ParseDib(byte* p, long size, bool sizeOnly, out (int Width, int Height)? dimensions)
     {
+        dimensions = null;
         if (size < 40) return null;
         uint hdr = *(uint*)p;
         if (hdr < 40 || hdr > size) return null;
@@ -210,6 +220,8 @@ internal static unsafe class ClipboardService
         int stride = ((w * bpp / 8) + 3) & ~3;
         if (offset + (long)stride * h > size) return null;
 
+        dimensions = (w, h);
+        if (sizeOnly) return null;
         var img = new PixelImage(w, h);
         bool anyAlpha = false;
         fixed (byte* dst = img.Bgra)

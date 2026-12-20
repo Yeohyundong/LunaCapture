@@ -51,18 +51,23 @@ internal sealed unsafe partial class LunaPopup : PanelWindow
 
     bool ShowModal(nint owner, string text)
     {
+        return RunModal(this, owner, o => Layout(o, text)) && _accepted;
+    }
+
+    internal static bool RunModal(PanelWindow panel, nint owner, Action<nint> layout, Func<MSG, bool>? filter = null)
+    {
         if (User32.IsWindowVisible(owner) == 0) owner = 0;
         bool disable = owner != 0 && User32.IsWindowEnabled(owner) != 0;
         s_modalCount++;
         try
         {
-            Layout(owner, text);
-            if (owner != 0) User32.SetWindowLongPtrW(Handle, -8 /* GWLP_HWNDPARENT */, owner);
+            layout(owner);
+            if (owner != 0) User32.SetWindowLongPtrW(panel.Handle, -8 /* GWLP_HWNDPARENT */, owner);
             if (disable) User32.EnableWindow(owner, 0);
-            User32.ShowWindow(Handle, Win.SW_SHOW);
-            User32.ForceForeground(Handle);
+            User32.ShowWindow(panel.Handle, Win.SW_SHOW);
+            User32.ForceForeground(panel.Handle);
             MSG msg;
-            while (Handle != 0)
+            while (panel.Handle != 0)
             {
                 int n = User32.GetMessageW(&msg, 0, 0, 0);
                 if (n <= 0)
@@ -70,6 +75,7 @@ internal sealed unsafe partial class LunaPopup : PanelWindow
                     if (n == 0) User32.PostQuitMessage((int)msg.wParam);
                     break;
                 }
+                if (filter?.Invoke(msg) == true) continue;
                 User32.TranslateMessage(&msg);
                 User32.DispatchMessageW(&msg);
             }
@@ -78,11 +84,11 @@ internal sealed unsafe partial class LunaPopup : PanelWindow
         finally
         {
             if (disable) User32.EnableWindow(owner, 1);
-            Destroy();
+            panel.Destroy();
             if (disable && User32.IsWindowVisible(owner) != 0) User32.ForceForeground(owner);
             s_modalCount--;
         }
-        return _accepted;
+        return true;
     }
 
     void Layout(nint owner, string text)

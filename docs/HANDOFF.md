@@ -1,7 +1,7 @@
 # LunaCapture 인수인계
 
 - 문서 갱신일: 2026-12-20 (한국 시간)
-- 코드 기준 버전: **1.4.4** (`src/LunaCapture/LunaCapture.csproj`)
+- 코드 기준 버전: **1.4.5** (`src/LunaCapture/LunaCapture.csproj`)
 - 1.2.15 공개 릴리스는 1.2.10 이후의 변경 사항을 모은다. 1.2.11~1.2.14의 작업 이력은 아래에 유지하고, 사용자용 CHANGELOG는 1.2.15 한 항목으로 통합했다.
 - 저장소: <https://github.com/Yeohyundong/LunaCapture> / 기본 브랜치 `main`
 - 시작할 때 Git 상태·현재 버전·요청 범위를 다시 확인한다. 아래 배포 결과는 이전 작업에서 확인한 사실이며 실시간 원격 조회 결과가 아니다.
@@ -73,6 +73,14 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 - 파일명은 앱 이름 우선 / 날짜·시간 우선 / Luna 고정 3가지다. 타임스탬프는 `yyyyMMdd_HHmmss_fff`, 전체 화면·앱 판별 실패는 Luna 대체. 금지 문자 치환과 앱 이름 길이 제한을 적용한다.
 
 ## 최근 변경 사항
+
+### 1.4.5 — 캔버스 확장과 빈 캔버스
+
+- 편집창 둘째 줄의 캔버스 버튼, 빈 곳 우클릭, Ctrl+Shift+E로 여백을 늘린다. Ctrl+N 또는 트레이의 새 캔버스로 빈 문서를 만든다. CanvasDialog와 CanvasDialog.Render가 미리보기, 손잡이, 숫자 입력, 원본 위치와 배경색을 담당한다. LunaPopup.RunModal을 공유해 대화상자가 떠 있는 동안 캡처 단축키를 막는다.
+- 캔버스의 색상 선택 버튼은 DetailedColorWindow를 연다. HEX 입력칸에 포커스가 있을 때도 Enter로 색을 확정하고 Esc로 취소할 수 있도록 RunModal에서 키 입력을 전달한다. 확인한 색은 맞춤 색상 목록에 저장하며 캔버스 적용 전까지 원본은 유지한다.
+- CanvasSpec.Build는 한 변 1~32,767픽셀, 총 ObjectTransfer.MaxImagePixels 이하에서만 새 이미지를 만든다. 배경을 채운 다음 원본 BGRA를 복사하므로 투명한 픽셀을 유지한다. ClipboardService.GetImageSize는 클립보드의 DIB 헤더와 길이를 검사하고 픽셀을 복사하지 않는다.
+- EditorWindow.Canvas.cs에서 기존 주석 전체를 원본과 함께 옮긴다. 자르기와 같은 방식으로 원본과 주석을 한 단계로 되돌린다. 트레이의 MakeBlankCanvas도 기존 문서 전환과 PhotoOutput을 사용한다. 수정하지 않았거나 수정을 모두 되돌린 빈 문서는 자동 저장하지 않는다.
+- [1.4.5 검수 기록](QA-1.4.5.md)을 확인한다.
 
 ### 1.4.4 — 객체 복제와 정렬, 펜 직선 그리기와 선 각도 맞춤
 
