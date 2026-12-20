@@ -160,6 +160,28 @@ internal sealed unsafe partial class EditorWindow
             Check(b.Editing?.Text == "x" && b.CurrentTextSize == 42, "크기 입력 중 본문 유지");
             b.CommitText();
 
+            var lineEditor = Start(new PhotoOutput("line.png"));
+            lineEditor.OnResize(1180, 720);
+            lineEditor._marquee = null;
+            lineEditor.TestLineAngles();
+
+            var penEditor = Start(new PhotoOutput("pen.png"));
+            penEditor.OnResize(1180, 720);
+            penEditor._marquee = null;
+            penEditor.TestStraightPen();
+
+            var selection = Start(new PhotoOutput("selection.png"));
+            selection.OnResize(1180, 720);
+            selection._marquee = null;
+            selection.TestCtrlSelection();
+            Check(copies.Count == 0, "Ctrl+클릭과 끌기 시 클립보드 보존");
+
+            var arrange = Start(new PhotoOutput("arrange.png"));
+            arrange.OnResize(1180, 720);
+            arrange._marquee = null;
+            arrange.TestArrangement();
+            Check(copies.Count == 0, "객체 복제 시 클립보드 보존");
+
             for (int mask = 0; mask < 8; mask++)
             {
                 s.AutoSaveImage = (mask & 1) != 0;
@@ -282,6 +304,373 @@ internal sealed unsafe partial class EditorWindow
             s.ShowToolbarShortcuts = oldKeys;
             (s.AutoSaveImage, s.AutoCopyImage, s.HistoryMax, s.ImageFolder) = previous;
         }
+    }
+
+    void TestLineAngles()
+    {
+        static void Check(bool ok, string reason)
+        {
+            if (!ok) throw new InvalidOperationException("선 각도 검사 실패 " + reason);
+        }
+        void Mouse(uint message, int x, int y, bool shift = true)
+        {
+            int sx = _imgX + (int)(x * _zoom), sy = _imgY + (int)(y * _zoom);
+            WndProc(message, shift ? MouseShift : 0, (sy << 16) | (sx & 0xffff));
+        }
+        var anchor = new PointF(100, 80);
+        int? step = null;
+        for (int i = 0; i < 24; i++)
+        {
+            double radians = i * Math.PI / 12;
+            var pointer = new PointF(100 + (float)Math.Cos(radians + 0.04) * 80, 80 + (float)Math.Sin(radians + 0.04) * 80);
+            var end = SnapLine(anchor, pointer, ref step);
+            Check((step + 24) % 24 == i &&
+                Math.Abs((end.Y - 80)*Math.Cos(radians) - (end.X - 100)*Math.Sin(radians)) < 0.0001, $"방향 {i}");
+        }
+        step = 0;
+        Check(SnapLine(anchor, new(200, 94), ref step).Y == 80 && step == 0, "경계 떨림 방지");
+        SnapLine(anchor, new(200, 97), ref step);
+        Check(step == 1, "다음 각도 전환");
+        Check(SnapLine(anchor, anchor, ref step).Equals(anchor) && step == null, "시작점 복귀");
+        foreach (float zoom in new[] { 0.5f, 1f, 2f })
+        {
+            _zoom = zoom;
+            PointF At(double degrees)
+            {
+                var (sin, cos) = Math.SinCos(degrees * Math.PI / 180);
+                float radius = 1000 * _scale / zoom;
+                return new(anchor.X + (float)cos * radius, anchor.Y + (float)sin * radius);
+            }
+            step = 0;
+            SnapLine(anchor, At(7.55), ref step);
+            Check(step == 0, "긴 선 경계에서 작은 떨림 무시");
+            SnapLine(anchor, At(7.6), ref step);
+            Check(step == 1, "긴 선 각도 전환 지연 제한");
+            SnapLine(anchor, At(7.45), ref step);
+            Check(step == 1, "긴 선 반대 방향 떨림 무시");
+            SnapLine(anchor, At(7.4), ref step);
+            Check(step == 0, "긴 선 수평 복귀");
+            foreach (double angle in new[] { 10.0, 15, 21, 30, 44, 81, 132, -35 })
+            {
+                var end = SnapLine(anchor, At(angle), ref step);
+                double length = double.Hypot(end.X - anchor.X, end.Y - anchor.Y) * zoom / _scale;
+                Check(Math.Abs(length - 1000) < 0.001, "대각선 회전 시 길이 유지");
+            }
+            step = 12;
+            var reverse = At(-179);
+            Check(SnapLine(anchor, reverse, ref step).Equals(new PointF(reverse.X, anchor.Y)), "왼쪽 수평선 끝점 유지");
+        }
+
+        var settings = AppSettings.Current;
+        int previousRoute = settings.LineRoute;
+        try
+        {
+            settings.LineRoute = (int)LineRoute.Straight;
+            foreach (float zoom in new[] { 0.5f, 1f, 2f })
+            {
+                _tool = Tool.Arrow;
+                _zoom = zoom;
+                int before = _undo.Count;
+                Mouse(Win.WM_LBUTTONDOWN, 60, 60, false);
+                Mouse(Win.WM_MOUSEMOVE, 180, 70, false);
+                var active = (ArrowAnnotation)_active!;
+                WndProc(Win.WM_KEYDOWN, Win.VK_SHIFT, 0);
+                Check(active.To.Y == 60 && _angleStep == 0, "정지 중 Shift 누르기");
+                WndProc(0x0101, Win.VK_SHIFT, 0);
+                Check(active.To.Y == 70 && _angleStep == null, "정지 중 Shift 놓기");
+                Mouse(Win.WM_LBUTTONUP, 180, 70);
+                Check(_items.Count == 2 && _undo.Count == before + 1 && active.To.Y == 60 && _angleStep == null, "가로선 확정");
+                _tool = Tool.Objects;
+                SetObjectSelection([active]);
+                Mouse(Win.WM_LBUTTONDOWN, 180, 60);
+                Mouse(Win.WM_MOUSEMOVE, 68, 150);
+                Mouse(Win.WM_LBUTTONUP, 68, 150);
+                Check(active.From.X == 60 && active.To.X == 60 && active.To.Y == 150, "끝점 세로 맞춤");
+                Mouse(Win.WM_LBUTTONDOWN, 60, 60);
+                Mouse(Win.WM_LBUTTONUP, 190, 144);
+                Check(active.From.Y == 150 && active.To.Y == 150 && active.To.X == 60, "시작점 가로 맞춤");
+                Undo(); Undo(); Undo();
+                Check(_items.Count == 1 && _undo.Count == before, "그리기와 끝점 이동 되돌리기");
+            }
+            _tool = Tool.Arrow;
+            _zoom = 1;
+            var box = (RectAnnotation)_items[0];
+            Mouse(Win.WM_LBUTTONDOWN, 180, 30);
+            Mouse(Win.WM_MOUSEMOVE, 35, 24);
+            Check(_active is ArrowAnnotation { To.Y: 30, EndLink: null }, "각도에서 벗어난 접점 무시");
+            Mouse(Win.WM_LBUTTONUP, 35, 24, false);
+            Check(((ArrowAnnotation)_items[1]).EndLink?.Shape == box.ShapeId, "Shift 해제 후 접점 연결");
+            Undo();
+            Mouse(Win.WM_LBUTTONDOWN, 35, 24);
+            Mouse(Win.WM_LBUTTONUP, 180, 28);
+            var line = (ArrowAnnotation)_items[1];
+            Check(line.StartLink?.IsBound == true && line.From.Y == line.To.Y, "접점에서 직선 시작");
+            var restored = (ArrowAnnotation)ObjectTransfer.Decode(ObjectTransfer.Encode([line]))[0];
+            Check(restored.From.Equals(line.From) && restored.To.Equals(line.To), "보정 좌표 복원");
+            Undo();
+            foreach (var route in new[] { LineRoute.Elbow, LineRoute.Curve })
+            {
+                settings.LineRoute = (int)route;
+                Mouse(Win.WM_LBUTTONDOWN, 60, 60);
+                Mouse(Win.WM_LBUTTONUP, 180, 70);
+                Check(((ArrowAnnotation)_items[1]).To.Y == 70 && _angleStep == null, "꺾인선과 곡선 유지");
+                Undo();
+            }
+        }
+        finally { settings.LineRoute = previousRoute; }
+    }
+
+    void TestStraightPen()
+    {
+        static void Check(bool ok, string reason)
+        {
+            if (!ok) throw new InvalidOperationException("펜 직선 검사 실패 " + reason);
+        }
+        void Mouse(uint message, int x, int y, bool shift = true)
+        {
+            int sx = _imgX + (int)(x * _zoom), sy = _imgY + (int)(y * _zoom);
+            WndProc(message, shift ? MouseShift : 0, (sy << 16) | (sx & 0xffff));
+        }
+        foreach (var tool in new[] { Tool.Pen, Tool.Highlighter })
+        foreach (float zoom in new[] { 0.5f, 1f, 2f })
+        {
+            SetTool(tool);
+            _zoom = zoom;
+            int before = _undo.Count;
+            Mouse(Win.WM_LBUTTONDOWN, 12, 12); // 기존 사각형 위에서도 새 선으로 시작한다.
+            Mouse(Win.WM_MOUSEMOVE, 12, 14);
+            Mouse(Win.WM_MOUSEMOVE, 76, 18);
+            Mouse(Win.WM_MOUSEMOVE, 40, 92);
+            Mouse(Win.WM_LBUTTONUP, 120, 36, false);
+            Check(_items.Count == 2 && _undo.Count == before + 1 && ((RectAnnotation)_items[0]).A.X == 12,
+                "기존 도형 보존과 실행 취소 단위");
+            var pen = (PenAnnotation)_items[1];
+            Check(pen.Points is [{ X: 12, Y: 12 }, { X: 120, Y: 12 }] && pen.Highlighter == (tool == Tool.Highlighter),
+                "가로 방향 유지와 끝점 갱신");
+            var restored = (PenAnnotation)ObjectTransfer.Decode(ObjectTransfer.Encode([pen]))[0];
+            Check(restored.Points.SequenceEqual(pen.Points) && restored.Color == pen.Color &&
+                restored.Width == pen.Width && restored.Highlighter == pen.Highlighter, "펜과 형광펜 속성 복원");
+            Undo(); Redo();
+            Check(((PenAnnotation)_items[1]).Points.SequenceEqual(pen.Points), "다시 실행");
+            Undo();
+            Mouse(Win.WM_LBUTTONDOWN, 148, 130);
+            Mouse(Win.WM_MOUSEMOVE, 152, 84);
+            Mouse(Win.WM_LBUTTONUP, 110, 30);
+            Check(((PenAnnotation)_items[1]).Points is [{ X: 148, Y: 130 }, { X: 148, Y: 30 }], "위로 긋기");
+            Undo();
+            Mouse(Win.WM_LBUTTONDOWN, 160, 50);
+            Mouse(Win.WM_LBUTTONUP, 164, 88);
+            Check(((PenAnnotation)_items[1]).Points is [{ X: 160, Y: 50 }, { X: 160, Y: 88 }], "빠르게 아래로 긋기");
+            Undo();
+            Mouse(Win.WM_LBUTTONDOWN, 184, 100, false);
+            Mouse(Win.WM_MOUSEMOVE, 152, 94, false);
+            Mouse(Win.WM_MOUSEMOVE, 110, 100);
+            Mouse(Win.WM_MOUSEMOVE, 80, 102);
+            Mouse(Win.WM_MOUSEMOVE, 80, 102, false);
+            Mouse(Win.WM_LBUTTONUP, 68, 108, false);
+            Check(((PenAnnotation)_items[1]).Points is [{ X: 184, Y: 100 }, { X: 152, Y: 94 },
+                { X: 80, Y: 94 }, { X: 68, Y: 108 }], "자유선과 직선 전환");
+            Undo();
+            Mouse(Win.WM_LBUTTONDOWN, 80, 60);
+            Mouse(Win.WM_MOUSEMOVE, 126, 72);
+            Mouse(Win.WM_MOUSEMOVE, 126, 72, false);
+            Mouse(Win.WM_LBUTTONUP, 126, 72, false);
+            Check(((PenAnnotation)_items[1]).Points is [{ X: 80, Y: 60 }, { X: 126, Y: 60 }], "Shift를 먼저 놓아도 끝점 유지");
+            Undo();
+            Mouse(Win.WM_LBUTTONDOWN, 80, 60);
+            Mouse(Win.WM_MOUSEMOVE, 86, 112);
+            Mouse(Win.WM_LBUTTONUP, 84, 60);
+            Check(_items.Count == 1 && _undo.Count == before, "시작점으로 돌아오면 무시");
+            Mouse(Win.WM_LBUTTONDOWN, 80, 60);
+            Mouse(Win.WM_MOUSEMOVE, 100, 66);
+            OnKeyDown(Win.VK_ESCAPE, false, true);
+            Check(!_dragging && _active == null && _items.Count == 1 && _undo.Count == before, "그리기 취소");
+        }
+    }
+
+    void TestCtrlSelection()
+    {
+        static void Check(bool ok, string reason)
+        {
+            if (!ok) throw new InvalidOperationException("Ctrl 선택 검사 실패 " + reason);
+        }
+        void Mouse(uint message, int x, int y, int keys = MouseCtrl)
+        {
+            int sx = _imgX + (int)(x * _zoom), sy = _imgY + (int)(y * _zoom);
+            WndProc(message, keys, (sy << 16) | (sx & 0xffff));
+        }
+        void Click(int x, int y, int keys = MouseCtrl)
+        {
+            Mouse(Win.WM_LBUTTONDOWN, x, y, keys);
+            Mouse(Win.WM_LBUTTONUP, x, y, keys);
+        }
+        bool Chosen(params int[] indices) => SelectedObjects().SequenceEqual(indices.Select(i => _items[i]));
+        SetTool(Tool.Objects);
+        _items.Add(new RectAnnotation { A = new(76, 60), B = new(116, 100), Width = 3, Color = 0xFFFF0000 });
+        _items.Add(new RectAnnotation { A = new(150, 120), B = new(190, 160), FillColor = 0xFF0055FF });
+        int before = _undo.Count;
+        Click(12, 24, 0);
+        Click(170, 140);
+        Check(Chosen(0, 2) && _toolbar.SelectionCount == 2, "일반 클릭에 Ctrl로 추가");
+        Mouse(Win.WM_LBUTTONDOWN, 96, 80);
+        Mouse(Win.WM_LBUTTONUP, 98, 80, 0);
+        Check(Chosen(0, 1, 2), "빈 도형 안쪽 클릭, 미세 이동과 Ctrl 먼저 놓기");
+        Click(96, 80);
+        Check(Chosen(0, 2), "중간 도형만 해제");
+        Click(170, 140);
+        Check(Chosen(0) && _selected == _items[0], "단일 선택으로 복귀");
+        Click(23, 23);
+        Check(!HasObjectSelection, "마지막 선택 해제");
+        Click(96, 80);
+        Click(170, 140, MouseShift);
+        Check(Chosen(1, 2), "Ctrl과 Shift 선택 혼용");
+        Click(220, 104);
+        Check(Chosen(1, 2), "Ctrl로 빈 곳 클릭");
+        Mouse(Win.WM_LBUTTONDOWN, 12, 24);
+        OnKeyDown(Win.VK_ESCAPE, true, false);
+        Mouse(Win.WM_LBUTTONUP, 12, 24);
+        Check(Chosen(1, 2) && _items.Count == 3 && _undo.Count == before, "선택 취소와 편집 내역 유지");
+        Mouse(Win.WM_LBUTTONDOWN, 170, 140);
+        Mouse(Win.WM_LBUTTONUP, 192, 114);
+        Check(Chosen(3, 4) && _items.Count == 5 && _undo.Count == before + 1, "Ctrl로 선택한 묶음 복제");
+        Undo();
+        Click(96, 80);
+        Click(170, 140);
+        Mouse(Win.WM_LBUTTONDOWN, 12, 24);
+        Mouse(Win.WM_LBUTTONUP, 40, 50);
+        Check(Chosen(3) && _items.Count == 4 && _undo.Count == before + 1, "선택 밖 객체만 끌어 복제");
+        Undo();
+        Click(96, 80);
+        Click(170, 140);
+        Mouse(Win.WM_LBUTTONDOWN, 170, 140, 0);
+        Mouse(Win.WM_LBUTTONUP, 190, 140, 0);
+        Check(Chosen(1, 2) && _items.Count == 3 && ((RectAnnotation)_items[1]).A.X == 96 &&
+            ((RectAnnotation)_items[2]).A.X == 170, "선택 묶음 일반 이동");
+        ArrangeObjects(Arrangement.Top);
+        Check(((RectAnnotation)_items[2]).A.Y == 60 && ((RectAnnotation)_items[0]).A.Y == 12, "선택한 도형만 정렬");
+        Click(180, 80, 0);
+        Check(Chosen(2), "일반 클릭으로 하나만 선택");
+        Mouse(Win.WM_LBUTTONDOWN, 4, 4);
+        Mouse(Win.WM_MOUSEMOVE, 48, 48);
+        Mouse(Win.WM_LBUTTONUP, 48, 48);
+        Check(Chosen(0, 2), "Ctrl로 빈 곳에서 감싸서 추가");
+        Mouse(Win.WM_LBUTTONDOWN, 180, 80);
+        User32.ReleaseCapture();
+        Mouse(Win.WM_LBUTTONUP, 180, 80);
+        Check(Chosen(0, 2) && !_copyDrag && !_dragging, "마우스 캡처 해제 시 선택 보존");
+    }
+
+    void TestArrangement()
+    {
+        static void Check(bool ok, string reason)
+        {
+            if (!ok) throw new InvalidOperationException("객체 편집 검사 실패 " + reason);
+        }
+        _tool = Tool.Objects;
+        RectAnnotation BoxAt(int i) => (RectAnnotation)_items[i];
+        var first = BoxAt(0);
+        var second = new RectAnnotation { A = new(80, 52), B = new(120, 92), Color = first.Color, Width = 3 };
+        var last = new RectAnnotation { A = new(180, 125), B = new(210, 145), Color = first.Color, Width = 3 };
+        var arrow = new ArrowAnnotation
+        {
+            StartLink = new(first.ShapeId, Port.Right), EndLink = new(second.ShapeId, Port.Left),
+            From = Attachment.Position(first, Port.Right), To = Attachment.Position(second, Port.Left),
+            Color = first.Color, Width = 2
+        };
+        _items.AddRange([second, last, arrow]);
+        SetObjectSelection(_items);
+        int before = _undo.Count;
+        OnKeyDown('D', true, false);
+        var copyLine = (ArrowAnnotation)_items[7];
+        Check(_items.Count == 8 && SelectedObjects().Count == 4 && _undo.Count == before + 1 &&
+            BoxAt(4).ShapeId != first.ShapeId && BoxAt(4).A.X == first.A.X + 12 &&
+            copyLine.StartLink?.Shape == BoxAt(4).ShapeId && copyLine.EndLink?.Shape == BoxAt(5).ShapeId &&
+            copyLine.From.X == arrow.From.X + 12, "복제 순서와 연결");
+        var roundtrip = ObjectTransfer.Decode(ObjectTransfer.Encode(SelectedObjects()));
+        Check(((ArrowAnnotation)roundtrip[3]).EndLink?.Shape == ((RectAnnotation)roundtrip[1]).ShapeId, "복제본 직렬화");
+        Undo();
+        Check(_items.Count == 4 && _undo.Count == before, "복제 취소");
+        Redo();
+        Check(_items.Count == 8, "복제 다시 실행");
+        Undo();
+        SetObjectSelection(_items);
+        void Arrange(Arrangement a)
+        {
+            var rect = _toolbar.Items.Single(t => t.Kind == ItemKind.Arrange && t.Value == (int)a).Bounds;
+            OnMouseDown(rect.Left + rect.Width / 2, rect.Top + rect.Height / 2);
+        }
+        Arrange(Arrangement.Top);
+        Check(BoxAt(0).A.Y == 12 && BoxAt(1).A.Y == 12 && BoxAt(2).A.Y == 12 &&
+            ((ArrowAnnotation)_items[3]).To.Y == 32 && _undo.Count == before + 1, "위 정렬과 연결 유지");
+        Arrange(Arrangement.Top);
+        Check(_undo.Count == before + 1, "같은 위치는 실행 취소 생략");
+        Arrange(Arrangement.SpaceX);
+        Check(BoxAt(0).A.X == 12 && BoxAt(2).A.X == 180 &&
+            BoxAt(1).A.X - BoxAt(0).B.X == BoxAt(2).A.X - BoxAt(1).B.X, "너비가 다른 도형의 간격");
+        Undo(); Undo();
+        SetObjectSelection(_items);
+        Arrange(Arrangement.SpaceY);
+        Check(BoxAt(1).A.Y - BoxAt(0).B.Y == BoxAt(2).A.Y - BoxAt(1).B.Y, "세로 간격");
+        Undo();
+        SetObjectSelection(_items);
+        foreach (float zoom in new[] { 0.25f, 1f, 4f })
+        {
+            _zoom = zoom;
+            before = _undo.Count;
+            OnKeyDown(0x27, false, false);
+            OnKeyDown(0x27, false, false, repeat: true);
+            OnKeyDown(0x28, false, true);
+            Check(BoxAt(0).A.X == 14 && BoxAt(1).A.Y == 62 && _undo.Count == before + 2, "배율별 원본 픽셀과 키 반복");
+            Undo(); Undo();
+            SetObjectSelection(_items);
+        }
+        _zoom = 1;
+        SetObjectSelection([BoxAt(0)]);
+        ArrangeObjects(Arrangement.CenterX);
+        Check(BoxAt(0).A.X + BoxAt(0).B.X == _base.Width, "이미지 가운데 정렬");
+        Undo();
+        SetObjectSelection([BoxAt(0)]);
+        void StartDrag(bool copy)
+        {
+            _dragging = true;
+            _mode = _selected == null ? DragMode.ObjectMove : DragMode.Move;
+            _copyDrag = copy;
+            _dragLast = default;
+            _dragChanged = false;
+        }
+        StartDrag(false);
+        DragObjects(new(66, 39), free: false);
+        Check(_move?.GuideX == 80 && _move?.GuideY == 52 && BoxAt(0).A.X == 80 && BoxAt(0).A.Y == 52, "가장자리 스냅");
+        DragObjects(new(66, 39), free: true);
+        Check(_move?.GuideX == null && BoxAt(0).A.X == 78 && BoxAt(0).A.Y == 51, "스냅 해제");
+        int redo = _redo.Count;
+        CancelMove(false);
+        Check(BoxAt(0).A.X == 12 && _move == null && _redo.Count == redo, "이동 취소");
+        SetObjectSelection(_items);
+        StartDrag(true);
+        DragObjects(new(7, 3), true);
+        DragObjects(new(25, 10), true);
+        before = _undo.Count;
+        OnMouseUp();
+        Check(_items.Count == 8 && BoxAt(4).A.X == 37 && BoxAt(0).A.X == 12 &&
+            _undo.Count == before + 1 && ((ArrowAnnotation)_items[7]).StartLink?.Shape == BoxAt(4).ShapeId, "여러 객체 끌어 복제");
+        Undo();
+        SetObjectSelection([BoxAt(2)]);
+        StartDrag(false);
+        DragObjects(new(28, 34), false);
+        Check(_move?.GuideX == 240 && _move?.GuideY == 180, "이미지 끝 스냅");
+        OnMouseUp();
+        OnKeyDown(0x25, false, false);
+        Check(BoxAt(2).B.X == 239, "단일 객체 정밀 이동");
+        OnKeyDown('D', true, false);
+        Check(BoxAt(4).B.X <= 240 && BoxAt(4).B.Y <= 180, "가장자리에서 복제");
+        RectF[] targets = [new(0, 0, 240, 180), new(205, 150, 35, 30)];
+        Check(SnapAxis(238, 20, targets, false, 5, out var gx) == 0 && gx == null &&
+              SnapAxis(-18, 20, targets, true, 5, out var gy) == 0 && gy == null, "이미지 바깥 자동 맞춤 방지");
+        StartDrag(true);
+        DragObjects(new(-24, -15), true);
+        OnKeyDown(Win.VK_ESCAPE, false, false);
+        Check(_items.Count == 5 && !MovingObjects && _move == null, "끌어 복제하다가 Esc로 취소");
     }
 
     static void TestWriteRecovery(string dir, PixelImage original, PixelImage edited)

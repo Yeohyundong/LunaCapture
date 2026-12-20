@@ -140,9 +140,69 @@ internal sealed unsafe partial class EditorWindow
         Invalidate();
     }
 
-    void SetEndpoint(ArrowAnnotation line, bool first, PointF p)
+    // 드래그 중에만 유지한다. 저장할 때는 보정된 양 끝 좌표만 필요하다.
+    PointF? _linePointer;
+    int? _angleStep;
+    const int StepDegrees = 15;
+
+    PointF SnapLine(PointF anchor, PointF pointer, ref int? step)
+    {
+        double dx = pointer.X - anchor.X, dy = pointer.Y - anchor.Y;
+        double length = double.Hypot(dx, dy);
+        if (length == 0) { step = null; return anchor; }
+
+        double angle = Math.Atan2(dy, dx) * 180 / Math.PI;
+        // 긴 선에서 각도 전환이 늦어지지 않도록 경계의 여유 폭을 화면 기준 1.5픽셀로 제한한다.
+        double screenLength = length * _zoom / _scale;
+        double margin = Math.Min(1.5, 1.5 / screenLength * 180 / Math.PI);
+        if (step is not int last || Math.Abs(Math.IEEERemainder(angle - last * StepDegrees, 360)) > StepDegrees / 2.0 + margin)
+            step = (int)Math.Round(angle / StepDegrees, MidpointRounding.AwayFromZero);
+
+        // 수평과 수직에서는 포인터의 해당 좌표를, 대각선에서는 시작점과 포인터 사이의 거리를 유지한다.
+        int degrees = step.Value * StepDegrees;
+        if (degrees % 180 == 0) return new(pointer.X, anchor.Y);
+        if (degrees % 90 == 0) return new(anchor.X, pointer.Y);
+        var (sin, cos) = Math.SinCos(degrees * Math.PI / 180);
+        return new((float)(anchor.X + length * cos), (float)(anchor.Y + length * sin));
+    }
+
+    void UpdateLineShift(bool shift)
+    {
+        if (!_dragging || _linePointer is not { } p) return;
+        if (_active is ArrowAnnotation line)
+        {
+            SetEndpoint(line, false, p, shift);
+            RenderActive();
+        }
+        else if (MovingLineHandle && _handle < 2 && _dragChanged && _selected is ArrowAnnotation selected)
+        {
+            SetEndpoint(selected, _handle == 0, p, shift);
+            RebuildCommitted();
+        }
+    }
+
+    void SetEndpoint(ArrowAnnotation line, bool first, PointF p, bool shift = false)
     {
         var (shape, side) = FindPort(p);
+        if (line.Route == LineRoute.Straight && (!first || MovingLineHandle))
+        {
+            _linePointer = p;
+            if (shift)
+            {
+                var anchor = first ? line.To : line.From;
+                p = SnapLine(anchor, p, ref _angleStep);
+                // Shift를 누른 동안에는 각도에 맞는 접점만 연결한다.
+                if (shape != null && side is Port port && _angleStep.HasValue)
+                {
+                    var target = Attachment.Position(shape, port);
+                    int? direction = _angleStep;
+                    var projected = SnapLine(anchor, target, ref direction);
+                    if (direction != _angleStep || MathF.Abs(target.X - projected.X) > 0.0001f ||
+                        MathF.Abs(target.Y - projected.Y) > 0.0001f) side = null;
+                }
+            }
+            else _angleStep = null;
+        }
         ShowPorts(shape, side);
         Attachment? link = null;
         if (shape != null && side.HasValue)
@@ -161,6 +221,8 @@ internal sealed unsafe partial class EditorWindow
     {
         bool revert = (MovingLineHandle || MovingTail) && _dragChanged;
         _lineBeforeDrag = null;
+        _angleStep = null;
+        _linePointer = null;
         _dragging = false;
         _mode = DragMode.None;
         _active = null;

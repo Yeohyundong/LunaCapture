@@ -24,6 +24,7 @@ internal sealed unsafe partial class EditorWindow
 
     void ClearSelection()
     {
+        _nudgeSnapshot = null;
         _selected = _overlapPick = null;
         _objectSelection.Clear();
         _objectMarquee = null;
@@ -51,21 +52,42 @@ internal sealed unsafe partial class EditorWindow
         ShowStatus(_items.Count == 0 ? "선택할 객체 없음" : $"객체 {_items.Count}개를 선택했어요. Ctrl+C로 복사할 수 있어요.");
     }
 
-    void OnObjectToolDown(int x, int y, PointF p)
+    void ToggleObjectSelection(Annotation hit)
     {
+        _lastClickItem = null;
+        _lastClickTick = 0;
+        var selection = SelectedObjects();
+        if (!selection.Remove(hit)) selection.Add(hit);
+        SetObjectSelection(selection);
+        ShowStatus(selection.Count == 0 ? "선택을 해제했어요." : $"객체 {selection.Count}개를 선택했어요.");
+    }
+
+    void OnObjectToolDown(int x, int y, PointF p, bool shift, bool ctrl)
+    {
+        var hit = HitItem(p);
+        if ((shift || ctrl) && hit == null)
+            hit = _items.FindLast(a => a is RectAnnotation shape && shape.ContainsInside(p));
+        if (ctrl && !shift && hit != null)
+        {
+            // Ctrl+클릭은 놓을 때 선택을 바꾸고, 끌기 시작하면 기존 선택을 복제한다.
+            _objectClicked = hit;
+            BeginDrag(DragMode.ObjectMove, p, copy: true);
+            return;
+        }
         int resizeHandle = HitObjectResizeHandle(x, y);
         if (resizeHandle >= 0)
         {
             StartObjectResize(resizeHandle, p);
             return;
         }
-        bool shift = Win.IsKeyDown(Win.VK_SHIFT);
-        var hit = HitItem(p);
+        if (shift && _selected is ArrowAnnotation { Route: LineRoute.Straight } && HitHandle(x, y) is 0 or 1)
+        {
+            TrySelectAt(x, y, p);
+            return;
+        }
         if (shift && hit != null)
         {
-            var selection = SelectedObjects();
-            if (!selection.Remove(hit)) selection.Add(hit);
-            SetObjectSelection(selection);
+            ToggleObjectSelection(hit);
             return;
         }
         if (_objectSelection.Count > 1 && hit != null && _objectSelection.Contains(hit))
@@ -83,7 +105,7 @@ internal sealed unsafe partial class EditorWindow
             TrySelectAt(x, y, p);
             return;
         }
-        _objectSelectionBeforeDrag = shift ? SelectedObjects() : [];
+        _objectSelectionBeforeDrag = shift || ctrl ? SelectedObjects() : [];
         ClearSelection();
         _objectAnchor = p;
         _objectMarquee = new(p.X, p.Y, 0, 0);
@@ -107,28 +129,7 @@ internal sealed unsafe partial class EditorWindow
         var selected = _items.Where(x => ObjectTransfer.Contains(rectangle, x.Bounds(g))).ToArray();
         SetObjectSelection(_objectSelectionBeforeDrag.Concat(selected));
         _objectSelectionBeforeDrag.Clear();
-        ShowStatus($"객체 {SelectedObjects().Count}개를 선택했어요. Shift를 누르고 클릭하면 선택을 바꿀 수 있어요.");
-    }
-
-    void MoveObjects(float dx, float dy)
-    {
-        var items = SelectedObjects();
-        Attachment.DetachOutside(items);
-        foreach (var item in items) item.Offset(dx, dy);
-        RebuildCommitted();
-    }
-
-    void DragObjects(PointF p)
-    {
-        float dx = p.X - _dragLast.X, dy = p.Y - _dragLast.Y;
-        if (!_dragChanged)
-        {
-            if (MathF.Abs(dx) < 0.5f && MathF.Abs(dy) < 0.5f) return;
-            PushUndo();
-            _dragChanged = true;
-        }
-        MoveObjects(dx, dy);
-        _dragLast = p;
+        ShowStatus($"객체 {SelectedObjects().Count}개를 선택했어요. Ctrl을 누르고 끌면 복제할 수 있어요.");
     }
 
     void DeleteObjects()
@@ -312,6 +313,7 @@ internal sealed unsafe partial class EditorWindow
             }
             if (HasObjectSelection)
             {
+                AppendArrangementMenu(menu);
                 string[] keys = ["Ctrl+Shift+↑", "Ctrl+↑", "Ctrl+↓", "Ctrl+Shift+↓"];
                 for (int i = 0; i < OrderNames.Length; i++)
                     User32.AppendMenuW(menu, Win.MF_STRING, (nuint)(10 + i), OrderNames[i] + "\t" + keys[i]);
@@ -320,6 +322,7 @@ internal sealed unsafe partial class EditorWindow
                 User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
             }
             uint available = Win.MF_STRING | (HasObjectSelection ? 0u : 1u);
+            User32.AppendMenuW(menu, available, 16, "객체 복제\tCtrl+D");
             User32.AppendMenuW(menu, available, 1, "객체 복사\tCtrl+C");
             User32.AppendMenuW(menu, Win.MF_STRING, 7, "그림 삽입…\tCtrl+I");
             if (_selected is ImageAnnotation)
@@ -335,6 +338,8 @@ internal sealed unsafe partial class EditorWindow
             int command = User32.TrackPopupMenu(menu, Win.TPM_RIGHTBUTTON | Win.TPM_RETURNCMD | Win.TPM_NONOTIFY, point.X, point.Y, 0, Handle, 0);
             switch (command)
             {
+                case 16: DuplicateObjects(); break;
+                case >= 20 and <= 27: ArrangeObjects((Arrangement)(command - 20)); break;
                 case 1: CopyObjects(); break;
                 case 2: Paste(); break;
                 case 3: SelectAllObjects(); break;

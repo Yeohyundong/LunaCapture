@@ -27,7 +27,7 @@ internal readonly record struct Attachment(Guid Shape, Port Side)
         };
     }
 
-    // 복제·실행 취소는 같은 ID를 유지하고, 붙여넣기만 새 ID를 발급한다.
+    // 실행 취소용 스냅샷은 ID를 유지하고, 복제하거나 붙여넣을 때만 새 ID를 발급한다.
     public static void RemapPaste(List<Annotation> items)
     {
         var ids = new Dictionary<Guid, Guid>();

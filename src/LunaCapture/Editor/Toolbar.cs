@@ -2,7 +2,7 @@
 
 namespace LunaCapture.Editor;
 
-internal enum ItemKind { Tool, Options, Line, InsertImage, Color, ShapeColor, Thickness, FontSize, MaskView, Undo, Redo, Zoom, OpenImage, History, Copy, SaveAs, OpenFolder, Settings, Done }
+internal enum ItemKind { Tool, Options, Arrange, Duplicate, Line, InsertImage, Color, ShapeColor, Thickness, FontSize, MaskView, Undo, Redo, Zoom, OpenImage, History, Copy, SaveAs, OpenFolder, Settings, Done }
 
 internal struct ToolbarItem
 {
@@ -50,6 +50,7 @@ internal sealed partial class Toolbar : IDisposable
     string? _hoverTip;
     int _statusLeft, _statusRight;
     public Tool Context { get; private set; }
+    internal int SelectionCount { get; private set; }
     public bool Typing, EditingNumber;
     public (LineRoute Route, LineEnd Start, LineEnd End) LineStyle;
     public int ShapeIndex;
@@ -64,9 +65,9 @@ internal sealed partial class Toolbar : IDisposable
     {
         OutputTarget.Objects => "객체 복사",
         OutputTarget.Region => "영역 복사",
-        _ => "전체 복사"
+        _ => "복사"
     };
-    string SaveLabel => SaveRegion ? "영역 저장" : "전체 저장";
+    string SaveLabel => SaveRegion ? "영역 저장" : "저장";
     public bool ShowMaskView, MaskResultVisible;
     public bool MaskThickness, MaskThicknessEnabled;
 
@@ -98,25 +99,26 @@ internal sealed partial class Toolbar : IDisposable
 
     internal static readonly (Tool Tool, string Key, string Tip)[] Tools =
     [
-        (Tool.Objects, "V", "드래그해서 여러 객체 선택하기"),
+        (Tool.Objects, "V", "Ctrl+클릭이나 드래그로 여러 객체 선택하기"),
         (Tool.Select, "E", "복사하거나 자를 영역 선택하기"),
         (Tool.Rect, "R", "도형과 말풍선 그리기"),
-        (Tool.Arrow, "A", "직선, 꺾인선, 곡선 그리기"),
-        (Tool.Pen, "P", "펜"),
-        (Tool.Highlighter, "H", "형광펜"),
+        (Tool.Arrow, "A", "선 그리기 — 직선은 Shift를 누르고 끌면 15°씩 맞춰져요."),
+        (Tool.Pen, "P", "펜 — Shift를 누르고 끌면 가로선이나 세로선을 그려요."),
+        (Tool.Highlighter, "H", "형광펜 — Shift를 누르고 끌면 가로선이나 세로선을 그려요."),
         (Tool.Text, "T", "텍스트"),
         (Tool.Number, "N", "번호 넣기"),
         (Tool.Sticker, "S", "이모지와 스티커 넣기"),
         (Tool.Mosaic, "M", "모자이크, 블러, 딤드로 가리기")
     ];
 
-    public void Layout(int width, Tool context, bool shapes) =>
-        Layout(width, context, shapes, Services.AppSettings.Current.ShowToolbarShortcuts);
+    public void Layout(int width, Tool context, bool shapes, int selectionCount = 0) =>
+        Layout(width, context, shapes, Services.AppSettings.Current.ShowToolbarShortcuts, selectionCount);
 
-    void Layout(int width, Tool context, bool shapes, bool showKeys)
+    void Layout(int width, Tool context, bool shapes, bool showKeys, int selectionCount)
     {
         _showKeys = showKeys;
-        if (ShapeControls != shapes || Context != context) HoverIndex = -1;
+        if (ShapeControls != shapes || Context != context || SelectionCount != selectionCount) HoverIndex = -1;
+        SelectionCount = selectionCount;
         Context = context;
         ShapeControls = shapes;
         Items.Clear();
@@ -214,6 +216,15 @@ internal sealed partial class Toolbar : IDisposable
                 Add(ItemKind.Line, i, compact ? 25 : 42, EditorWindow.LineOptionTip(i));
             }
         }
+        if (context == Tool.Objects && selectionCount > 1)
+        {
+            Add(ItemKind.Duplicate, 0, showKeys ? 84 : 36, "선택한 객체 복제하기", "Ctrl+D");
+            for (int i = 0; i < (selectionCount >= 3 ? 8 : 6); i++)
+            {
+                if (i % 3 == 0) x += S(10);
+                Add(ItemKind.Arrange, i, 34, EditorWindow.ArrangeNames[i]);
+            }
+        }
         _statusLeft = x + S(8);
         _statusRight = compact ? viewLeft - S(10) : width - S(10);
     }
@@ -232,6 +243,18 @@ internal sealed partial class Toolbar : IDisposable
     internal static void TestLayout()
     {
         using var toolbar = new Toolbar();
+        foreach (var (target, copy, save) in new[]
+        {
+            (OutputTarget.Objects, "객체 복사", "저장"),
+            (OutputTarget.Region, "영역 복사", "영역 저장"),
+            (OutputTarget.Whole, "복사", "저장")
+        })
+        {
+            toolbar.CopyTarget = target;
+            toolbar.SaveRegion = target == OutputTarget.Region;
+            if (toolbar.CopyLabel != copy || toolbar.SaveLabel != save)
+                throw new Exception($"선택 상태별 복사와 저장 버튼 이름 오류 {target}");
+        }
         using var surface = new LunaCapture.Graphics.GdiSurface(1, 1);
         using var measure = new Gfx(surface.Dc);
         foreach (float scale in new[] { 1f, 1.25f, 1.5f, 1.75f, 2f })
@@ -239,12 +262,15 @@ internal sealed partial class Toolbar : IDisposable
             toolbar.SetScale(scale);
             foreach (bool showKeys in new[] { false, true })
             foreach (Tool context in Enum.GetValues<Tool>())
+            foreach (int count in context == Tool.Objects ? new[] { 0, 2, 3 } : new[] { 0 })
             foreach (int width in new[] { 640, 768, 819, 820, 960, 989, 990, 1024, 1179, 1180, 1200, 1249, 1250, 1280, 1339, 1340, 1449, 1450, 1529, 1530, 1600, 1920 })
             {
                 int pixels = (int)MathF.Round(width * scale);
                 bool shapes = context == Tool.Rect;
                 toolbar.ShowMaskView = context == Tool.Mosaic;
-                toolbar.Layout(pixels, context, shapes, showKeys);
+                toolbar.Layout(pixels, context, shapes, showKeys, count);
+                if (toolbar.Items.Count(i => i.Kind == ItemKind.Arrange) != (count == 0 ? 0 : count == 2 ? 6 : 8))
+                    throw new Exception("선택 개수에 따른 정렬 버튼 오류");
                 if (!toolbar.Hint(toolbar.Items.First(t => t.Kind == ItemKind.Tool)).Contains("(V)"))
                     throw new Exception("객체 선택 단축키 도움말 누락");
                 if (shapes) toolbar.TestShapeControls();
@@ -261,7 +287,7 @@ internal sealed partial class Toolbar : IDisposable
                 foreach (var item in toolbar.Items.Where(x => x.Kind is ItemKind.Copy or ItemKind.SaveAs))
                 {
                     int space = item.Bounds.Width - (toolbar._actionIcons ? toolbar.S(16) + toolbar.S(8) : 0);
-                    foreach (string label in new[] { "객체 복사", "영역 복사", "전체 복사", "영역 저장", "전체 저장" })
+                    foreach (string label in new[] { "객체 복사", "영역 복사", "복사", "영역 저장", "저장" })
                         if (measure.MeasureWidth(label, toolbar._action!) > space)
                             throw new Exception($"출력 버튼 글자 잘림 {label} {width} / {scale}");
                 }
@@ -342,7 +368,7 @@ internal sealed partial class Toolbar : IDisposable
             uint fg = !enabled ? Dim : selected ? 0xFFDBD4FF : IconColor;
             if (_showKeys && AvailableKey(it) is { } key)
             {
-                bool inline = it.Kind is ItemKind.Thickness or ItemKind.MaskView;
+                bool inline = it.Kind is ItemKind.Thickness or ItemKind.MaskView or ItemKind.Duplicate;
                 int w = Math.Max(S(inline ? 15 : 19), (int)Math.Ceiling(g.MeasureWidth(key, _preset!)) + S(inline ? 4 : 7));
                 int h = S(18);
                 int x = inline ? b.Right - w - S(2) : b.Left + (b.Width - w) / 2;
@@ -371,7 +397,8 @@ internal sealed partial class Toolbar : IDisposable
         }
         if (FileTipVisible) return;
         if (text.Length == 0 && Context is Tool.Objects or Tool.Select)
-            text = Context == Tool.Objects ? "드래그해서 여러 객체를 선택하세요." : "복사하거나 자를 곳을 드래그하세요.";
+            text = SelectionCount > 1 ? $"{SelectionCount}개 선택" :
+                Context == Tool.Objects ? "Ctrl을 누르고 클릭하거나 드래그로 감싸세요." : "복사하거나 자를 곳을 드래그하세요.";
         if (_showKeys && text.Length == 0 && _statusRight - _statusLeft >= S(166) && RepeatKey?.Invoke() is { } shortcut)
             text = $"직전 영역 다시 캡처 ({shortcut})";
         if (text.Length == 0) return;
@@ -423,6 +450,24 @@ internal sealed partial class Toolbar : IDisposable
             g.Text(lines[i], _label!, i == 0 ? IconColor : 0xFFDBDBE5, x + S(12), y + S(8) + i * step);
     }
 
+    void DrawArrange(Gfx g, Arrangement action, uint color, float x, float y)
+    {
+        bool vertical = action is Arrangement.Top or Arrangement.CenterY or Arrangement.Bottom or Arrangement.SpaceY;
+        void Bar(float a, float b, float w, float h, uint fill) =>
+            g.FillRect(fill, x + S(vertical ? b : a), y + S(vertical ? a : b), S(vertical ? h : w), S(vertical ? w : h));
+        if (action is Arrangement.SpaceX or Arrangement.SpaceY)
+        {
+            Bar(-10, -8, 4, 16, color);
+            Bar(-2, -6, 4, 12, color);
+            Bar(6, -8, 4, 16, color);
+            return;
+        }
+        int side = (int)action % 3;
+        Bar(side == 0 ? -10 : side == 1 ? -0.5f : 9, -10, 1.5f, 20, 0xFFBEAEFF);
+        Bar(side == 0 ? -7 : side == 1 ? -8 : -9, -6, 16, 5, color);
+        Bar(side == 0 ? -7 : side == 1 ? -5 : -3, 2, 10, 5, color);
+    }
+
     void DrawItem(Gfx g, ToolbarItem it, uint fg, bool hover)
     {
         var b = it.Bounds;
@@ -431,6 +476,14 @@ internal sealed partial class Toolbar : IDisposable
 
         switch (it.Kind)
         {
+            case ItemKind.Duplicate:
+                g.RoundRect(fg, 1.5f*_s, cx-S(9), cy-S(9), S(13), S(13), S(2));
+                g.FillRoundRect(0xFF2C2C36, cx-S(4), cy-S(4), S(13), S(13), S(2));
+                g.RoundRect(fg, 1.5f*_s, cx-S(4), cy-S(4), S(13), S(13), S(2));
+                break;
+            case ItemKind.Arrange:
+                DrawArrange(g, (Arrangement)it.Value, fg, cx, cy);
+                break;
             case ItemKind.Tool:
                 DrawToolIcon(g, (Tool)it.Value, fg, cx, cy, r);
                 break;
