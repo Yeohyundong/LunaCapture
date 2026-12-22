@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>LunaCapture</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/LunaCapture/**/*.cs" Exclude="../../src/LunaCapture/Program.cs;../../src/LunaCapture/bin/**;../../src/LunaCapture/obj/**" />
+    <EmbeddedResource Include="../../CHANGELOG.json" LogicalName="CHANGELOG.json" />
+    <EmbeddedResource Include="../../src/LunaCapture/Fonts/*.ttf" LogicalName="Fonts.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../src/LunaCapture/Emoji/emoji_u*.png" LogicalName="Emoji.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../src/LunaCapture/Emoji/NotoEmoji-LICENSE.txt" LogicalName="NotoEmoji-LICENSE.txt" />
+  </ItemGroup>
+</Project>

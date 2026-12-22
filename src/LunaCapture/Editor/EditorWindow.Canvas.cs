@@ -45,11 +45,13 @@ internal sealed unsafe partial class EditorWindow
         CommitText();
         var before = Snapshot();
         _undo.EnsureCapacity(_undo.Count + 1);
+        var history = new CanvasHistory(_canvasHistory, spec.Width, spec.Height, spec.Left, spec.Top, spec.Color);
         EnsureCanvasSurfaces(image.Width, image.Height);
         PushUndo(before);
         foreach (var item in _items) item.Offset(spec.Left, spec.Top);
         _marquee = null;
         ClearSelection();
+        _canvasHistory = history;
         SetBase(image);
         ShowStatus($"{image.Width}×{image.Height}로 늘렸어요. Ctrl+Z로 되돌릴 수 있어요.");
     }

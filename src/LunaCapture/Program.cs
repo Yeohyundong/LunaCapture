@@ -195,6 +195,8 @@ internal static unsafe class Program
             log.AppendLine("자동 저장·클립보드 복사·기록 8조합 · 편집 완료 · 파일 열기 · 이전 설정 및 보관 중단 검사 통과");
             LunaCapture.Editor.EmojiSelfTest.Run();
             LunaCapture.Editor.EditorWindow.TestOutputs(bubbleTestDirectory);
+            log.AppendLine("축소 화면 재사용, 객체 이동, 여백과 자르기 복원, 연속 문서 전환 검사 통과");
+            log.AppendLine("스타일 저장, 서식 복사, 여러 도형 적용과 실행 취소 검사 통과");
             log.AppendLine("캔버스 여백과 새 캔버스, 색상 선택 팝업, 투명 배경, 연결선과 기록 복원 검사 통과");
             log.AppendLine("직선 15도 맞춤, 양 끝 조정과 도형 연결 검사 통과");
             log.AppendLine("펜과 형광펜 직선, 자유선 전환, 실행 취소와 복원 검사 통과");

@@ -36,7 +36,12 @@ internal sealed unsafe class GdiSurface : IDisposable
         };
         void* bits;
         _bitmap = Gdi32.CreateDIBSection(Dc, &bih, 0, &bits, 0, 0);
-        if (_bitmap == 0) throw new OutOfMemoryException($"CreateDIBSection {width}x{height} failed");
+        if (_bitmap == 0)
+        {
+            Gdi32.DeleteDC(Dc);
+            Dc = 0;
+            throw new OutOfMemoryException($"CreateDIBSection {width}x{height} failed");
+        }
         Bits = (byte*)bits;
         _oldBitmap = Gdi32.SelectObject(Dc, _bitmap);
     }

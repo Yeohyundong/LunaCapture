@@ -96,7 +96,7 @@ internal static unsafe class Composer
     }
 
     // 격자는 화면과 기록 썸네일에만 그린다. 원본과 편집 서피스에는 섞지 않는다.
-    public static void DrawPreview(GdiSurface source, GdiSurface display, int x, int y, int width, int height, int tile)
+    public static void DrawPreview(GdiSurface source, GdiSurface display, int x, int y, int width, int height, int tile, bool interactive = false)
     {
         Gdi32.GdiFlush();
         int left = Math.Max(0, x), right = Math.Min(display.Width, x + width);
@@ -115,7 +115,7 @@ internal static unsafe class Composer
             }
         }
         using var g = new Gfx(display.Dc);
-        g.DrawSurface(source, x, y, width, height);
+        g.DrawSurface(source, x, y, width, height, interactive);
     }
 
     /// <summary>긴 변이 maxSide 이하가 되게 줄인 미리보기 (부드럽게 축소).</summary>

@@ -2,7 +2,7 @@
 
 namespace LunaCapture.Editor;
 
-internal enum ItemKind { Tool, Options, Arrange, Duplicate, Line, InsertImage, Color, ShapeColor, Thickness, FontSize, MaskView, Undo, Redo, Zoom, Canvas, OpenImage, History, Copy, SaveAs, OpenFolder, Settings, Done }
+internal enum ItemKind { Tool, Options, Styles, Favorite, Painter, Arrange, Duplicate, Line, InsertImage, Color, ShapeColor, Thickness, FontSize, MaskView, Undo, Redo, Zoom, Canvas, OpenImage, History, Copy, SaveAs, OpenFolder, Settings, Done }
 
 internal struct ToolbarItem
 {
@@ -52,6 +52,7 @@ internal sealed partial class Toolbar : IDisposable
     public Tool Context { get; private set; }
     internal int SelectionCount { get; private set; }
     public bool Typing, EditingNumber;
+    public bool PaintingStyle, StylesOpen, MixedShapes;
     public (LineRoute Route, LineEnd Start, LineEnd End) LineStyle;
     public int ShapeIndex;
     public string? SizeDraft;
@@ -176,6 +177,7 @@ internal sealed partial class Toolbar : IDisposable
         top = MainHeight + S(6);
         bottom = Height - S(6);
         x = S(8);
+        bool narrow = tight && showKeys && selectionCount == 1;
         if (context is Tool.Rect or Tool.Number or Tool.Sticker or Tool.Mosaic or Tool.Arrow)
         {
             string options = context switch
@@ -188,8 +190,8 @@ internal sealed partial class Toolbar : IDisposable
         }
         if (shapes)
         {
-            Add(ItemKind.ShapeColor, 0, 40, "채우기 색상과 불투명도");
-            Add(ItemKind.ShapeColor, 1, 40, "테두리 색상과 불투명도");
+            Add(ItemKind.ShapeColor, 0, narrow ? 36 : 40, "채우기 색상과 불투명도");
+            Add(ItemKind.ShapeColor, 1, narrow ? 36 : 40, "테두리 색상과 불투명도");
             x += S(8);
         }
         if (!shapes && context is not (Tool.Sticker or Tool.Select or Tool.Objects))
@@ -197,7 +199,7 @@ internal sealed partial class Toolbar : IDisposable
         if (context is not (Tool.Text or Tool.Select or Tool.Objects))
         {
             for (int i = 0; i < 3; i++)
-                Add(ItemKind.Thickness, i, 32, i == 0 ? "얇게" : i == 1 ? "보통" : "굵게", (i + 1).ToString());
+                Add(ItemKind.Thickness, i, narrow ? 28 : 32, i == 0 ? "얇게" : i == 1 ? "보통" : "굵게", (i + 1).ToString());
             x += S(6);
         }
         if (context == Tool.Mosaic) Add(ItemKind.MaskView, 0, 148, "영역 추가와 결과 보기 전환", "Space");
@@ -213,7 +215,7 @@ internal sealed partial class Toolbar : IDisposable
             {
                 if (i == 3) continue;
                 if (i == 4 || i == 8) x += S(compact ? 6 : 58);
-                Add(ItemKind.Line, i, tight ? 21 : compact ? 25 : 42, EditorWindow.LineOptionTip(i));
+                Add(ItemKind.Line, i, narrow ? 18 : tight ? 21 : compact ? 25 : 42, EditorWindow.LineOptionTip(i));
             }
         }
         if (context == Tool.Objects && selectionCount > 1)
@@ -225,8 +227,27 @@ internal sealed partial class Toolbar : IDisposable
                 Add(ItemKind.Arrange, i, 34, EditorWindow.ArrangeNames[i]);
             }
         }
-        _statusLeft = x + S(8);
         int canvasWidth = tight ? 60 : 78;
+        int limit = (compact ? viewLeft : width) - S(canvasWidth) - S(16);
+        bool showStyles = shapes || (context == Tool.Objects && selectionCount > 1 && MixedShapes);
+        bool painter = selectionCount == 1 && (shapes || context is Tool.Arrow or Tool.Pen or Tool.Highlighter or Tool.Text or Tool.Number);
+        if (showStyles)
+        {
+            x += S(4);
+            Add(ItemKind.Styles, 0, tight && showKeys ? 62 : 76, "도형 스타일 적용하거나 저장하기");
+        }
+        if (painter)
+        {
+            x += S(4);
+            Add(ItemKind.Painter, 0, 34, "서식 복사 후 다른 대상 클릭하기 (Ctrl+Alt+C로 복사, Ctrl+Alt+V로 적용)");
+        }
+        if (showStyles)
+        {
+            var saved = Services.AppSettings.Current.ShapePresets;
+            for (int i = 0; i < Math.Min(3, saved.Count) && x + S(34) <= limit; i++)
+                Add(ItemKind.Favorite, i, 32, $"저장한 스타일 {i+1} 적용");
+        }
+        _statusLeft = x + S(8);
         x = (compact ? viewLeft : width) - S(canvasWidth) - S(10);
         _statusRight = x - S(6);
         Add(ItemKind.Canvas, 0, canvasWidth, "여백 늘리기 (Ctrl+Shift+E) 또는 새 캔버스 만들기 (Ctrl+N)");
@@ -263,20 +284,23 @@ internal sealed partial class Toolbar : IDisposable
         foreach (float scale in new[] { 1f, 1.25f, 1.5f, 1.75f, 2f })
         {
             toolbar.SetScale(scale);
+            toolbar.MixedShapes = true;
             foreach (bool showKeys in new[] { false, true })
             foreach (Tool context in Enum.GetValues<Tool>())
-            foreach (int count in context == Tool.Objects ? new[] { 0, 2, 3 } : new[] { 0 })
+            foreach (int count in context == Tool.Objects ? new[] { 0, 2, 3 } : new[] { 0, 1 })
             foreach (int width in new[] { 640, 768, 819, 820, 960, 989, 990, 1024, 1179, 1180, 1200, 1249, 1250, 1280, 1339, 1340, 1449, 1450, 1529, 1530, 1600, 1920 })
             {
                 int pixels = (int)MathF.Round(width * scale);
                 bool shapes = context == Tool.Rect;
                 toolbar.ShowMaskView = context == Tool.Mosaic;
                 toolbar.Layout(pixels, context, shapes, showKeys, count);
-                if (toolbar.Items.Count(i => i.Kind == ItemKind.Arrange) != (count == 0 ? 0 : count == 2 ? 6 : 8))
+                if (toolbar.Items.Count(i => i.Kind == ItemKind.Arrange) != (count <= 1 ? 0 : count == 2 ? 6 : 8))
                     throw new Exception("선택 개수에 따른 정렬 버튼 오류");
                 if (!toolbar.Hint(toolbar.Items.First(t => t.Kind == ItemKind.Tool)).Contains("(V)"))
                     throw new Exception("객체 선택 단축키 도움말 누락");
                 if (shapes) toolbar.TestShapeControls();
+                if (toolbar.Items.Any(i => i.Kind == ItemKind.Styles) != (shapes || count > 1))
+                    throw new Exception("스타일 버튼 표시 오류");
                 if (toolbar.Items.Count(t => t.Kind == ItemKind.Tool) != Enum.GetValues<Tool>().Length)
                     throw new Exception("툴바 도구 누락");
                 toolbar.Typing = true;
@@ -311,7 +335,7 @@ internal sealed partial class Toolbar : IDisposable
                         throw new Exception("도구 단축키 중복 또는 누락");
                     if (b.Left < 0 || b.Right > pixels || b.Top < 0 || b.Bottom > toolbar.Height ||
                         toolbar.HitTest(b.Left, b.Top) != i || toolbar.HitTest(b.Right - 1, b.Bottom - 1) != i)
-                        throw new Exception($"툴바 버튼 배치 오류 {width} / {scale} / {toolbar.Items[i].Kind}");
+                        throw new Exception($"툴바 배치 오류 {width} / {scale} / {toolbar.Items[i].Kind} / {context} / {count} / {showKeys}");
                 }
             }
         }
@@ -347,6 +371,8 @@ internal sealed partial class Toolbar : IDisposable
             {
                 ItemKind.Tool => it.Value == (int)CurrentTool,
                 ItemKind.Thickness => (!MaskThickness || MaskThicknessEnabled) && it.Value == ThicknessIndex,
+                ItemKind.Painter => PaintingStyle,
+                ItemKind.Styles => StylesOpen,
                 ItemKind.History => PanelVisible,
                 ItemKind.Line => it.Value == (int)LineStyle.Route || it.Value == 4 + (int)LineStyle.Start || it.Value == 8 + (int)LineStyle.End,
                 _ => false,
@@ -479,6 +505,22 @@ internal sealed partial class Toolbar : IDisposable
 
         switch (it.Kind)
         {
+            case ItemKind.Favorite:
+                if (Services.AppSettings.Current.ShapePresets.ElementAtOrDefault(it.Value) is { } preset)
+                    StyleSample(g, preset, cx, cy, _s);
+                break;
+            case ItemKind.Painter:
+                g.FillRoundRect(fg, cx-S(10), cy-S(10), S(17), S(8), S(2));
+                g.Line(fg, 1.7f*_s, cx+S(6),cy-S(6),cx+S(10),cy-S(6));
+                g.Line(fg, 1.7f*_s, cx+S(10),cy-S(6),cx+S(10),cy+S(1));
+                g.Line(fg, 1.7f*_s, cx+S(10),cy+S(1),cx,cy+S(3));
+                g.Line(fg, 3.6f*_s, cx,cy+S(3),cx,cy+S(10));
+                break;
+            case ItemKind.Styles:
+                if (!StylesOpen) g.FillRoundRect(hover ? 0xFF555569 : 0xFF41414F, b.Left, b.Top, b.Width, b.Height, S(6));
+                g.CenterText("스타일", _label!, fg, b.Left, b.Top, b.Width-S(13), b.Height);
+                g.FillPolygon(fg, [new(cx+S(20),cy-S(2)),new(cx+S(28),cy-S(2)),new(cx+S(24),cy+S(3))]);
+                break;
             case ItemKind.Canvas:
                 g.FillRoundRect(hover ? 0xFF555569 : 0xFF41414F, b.Left, b.Top, b.Width, b.Height, S(6));
                 CenterText(g, "캔버스", _label!, fg, b);
@@ -511,13 +553,14 @@ internal sealed partial class Toolbar : IDisposable
                 break;
             case ItemKind.Line:
                 bool route = it.Value < 3;
+                int extent = Math.Min(S(9), b.Width / 2 - S(2));
                 var line = new ArrowAnnotation
                 {
                     Color = fg, Width = S(2), DetailScale = _s,
                     Route = route ? (LineRoute)it.Value : LineRoute.Straight,
                     Start = it.Value is >= 4 and < 8 ? (LineEnd)(it.Value % 4) : LineEnd.Plain,
                     End = it.Value >= 8 ? (LineEnd)(it.Value % 4) : LineEnd.Plain,
-                    From = new(cx - S(9), cy + (route ? S(6) : 0)), To = new(cx + S(9), cy - (route ? S(6) : 0))
+                    From = new(cx - extent, cy + (route ? S(6) : 0)), To = new(cx + extent, cy - (route ? S(6) : 0))
                 };
                 line.Draw(null!, g);
                 break;

@@ -151,7 +151,7 @@ internal sealed unsafe partial class EditorWindow
     // 화면 좌표로 배치해 확대율과 무관하게 같은 크기를 유지한다.
     RectF? ShapeOrderBar()
     {
-        if (_selected is not RectAnnotation shape || _dragging || HasStrip || _items.Count < 2) return null;
+        if (_selected is not RectAnnotation shape || _paintingStyle || _dragging || HasStrip || _items.Count < 2) return null;
         var b = shape.ShapeBounds();
         float left = _imgX + b.X * _zoom, top = _imgY + b.Y * _zoom;
         float right = left + b.Width * _zoom, bottom = top + b.Height * _zoom;

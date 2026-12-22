@@ -26,7 +26,9 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     readonly List<Annotation> _items = new();
     // 되돌리기: 바뀌기 직전의 주석 목록 전체를 복사해 둔다(주석 수가 적어 가볍다). 옮기기·수정·삭제도 모두 되돌릴 수 있다.
     // 원본 그림은 자르거나 여백을 늘릴 때만 바뀌고 그림 자체는 고치지 않으므로, 참조만 들고 있어도 된다.
-    readonly Stack<(PixelImage Base, List<Annotation> Items)> _undo = new(), _redo = new();
+    CanvasHistory? _canvasHistory;
+    readonly record struct EditState(CanvasHistory? Canvas, List<Annotation> Items);
+    readonly Stack<EditState> _undo = new(), _redo = new();
 
     // 선택 (그려 둔 주석을 클릭해서 옮기거나 고치기)
     enum DragMode { None, Draw, Move, BadgeMove, Handle, Marquee, MarqueeMove, ObjectMarquee, ObjectMove, ObjectResize }
@@ -145,7 +147,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     {
         _scale = scale;
         _toolbar.SetScale(scale);
-        _toolbar.Layout((int)(1180 * scale), PropertyTool, ShapeColorsActive, _objectSelection.Count);
+        _toolbar.MixedShapes = MixedShapes;
+        _toolbar.Layout((int)(1180 * scale), PropertyTool, ShapeColorsActive, ToolbarSelectionCount);
         _barFont?.Dispose();
         _barFont = new GdiFont(UiFonts.Medium, 14 * scale, bold: false);
         _panel?.SetScale(scale);
@@ -170,8 +173,11 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         _lastClickTick = 0;
         if (doc.OpenedFileName != null || doc.BlankCanvas) _tool = Tool.Rect;
         _base = doc.Original;
+        _canvasHistory = null;
         _shapeKind = ShapeKind.Rect;
         _shapeStroke = _shapeFill = null;
+        _shapeWidth = _shapeFont = null;
+        _paintingStyle = false;
         _items.Clear();
         _items.AddRange(doc.Items);
         _undo.Clear();
@@ -448,9 +454,10 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             case 0x0101 when (int)wParam == Win.VK_SHIFT && _linePointer.HasValue: // WM_KEYUP
                 UpdateLineShift(false);
                 return 0;
+            case 0x0104 when Win.IsKeyDown(Win.VK_CONTROL) && (int)wParam is 'C' or 'V': // WM_SYSKEYDOWN
             case Win.WM_KEYDOWN:
                 if ((int)wParam == MaskViewKey && ShowMaskViewControl && ((long)lParam & (1L << 30)) != 0) return 0;
-                OnKeyDown((int)wParam, Win.IsKeyDown(Win.VK_CONTROL), Win.IsKeyDown(Win.VK_SHIFT), ((long)lParam & (1L << 30)) != 0);
+                OnKeyDown((int)wParam, Win.IsKeyDown(Win.VK_CONTROL), Win.IsKeyDown(Win.VK_SHIFT), ((long)lParam & (1L << 30)) != 0, Win.IsKeyDown(0x12));
                 return 0;
 
             case Win.WM_CHAR:
@@ -507,7 +514,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         int order = HitShapeOrder(x, y);
         if (_orderHover != order) { _orderHover = order; Invalidate(); }
         if (HasStrip && StripMode == 1) HoverEmoji(HitStrip(x, y));
-        if (HasStrip && StripMode == 3 && HitStrip(x, y) is var cell && cell != _shapeHover)
+        if (HasStrip && (StripMode == 3 || _stylesOpen) && HitStrip(x, y) is var cell && cell != _shapeHover)
         {
             _shapeHover = cell;
             Invalidate();
@@ -622,6 +629,11 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             }
             return;
         }
+        if (_paintingStyle)
+        {
+            if (OnCanvas(x,y)) { PaintTarget(ToImage(x,y), shift); return; }
+            StopPainting();
+        }
         if (HitShapeOrder(x, y) is var order and >= 0)
         {
             Reorder((ZMove)order);
@@ -629,6 +641,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         }
         if (HitStrip(x, y) is var si and >= 0)
         {
+            if (_stylesOpen) { ClickStyle(si); return; }
             if (PaintOpen) { ClickPaint(si, x); return; }
             if (StripMode == 1) { ClickEmoji(si, y); return; }
             if (StripMode == 5 && si is StrengthSlider or GlowSlider)
@@ -815,6 +828,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             id = HandleCursor(_lineBeforeDrag, _handle);
         else if (pt.Y < _toolbar.Height)
             id = _toolbar.HitTest(pt.X, pt.Y) >= 0 ? Win.IDC_HAND : Win.IDC_ARROW;
+        else if (_paintingStyle && OnCanvas(pt.X, pt.Y)) id = Win.IDC_CROSS;
         else if (_panel?.IsScrolling == true || HitStrip(pt.X, pt.Y) >= 0 || HitShapeOrder(pt.X, pt.Y) >= 0 ||
             (PanelShown && (_panel!.Hit(pt.X, pt.Y) >= 0 || _panel.HitScrollbar(pt.X, pt.Y))))
             id = Win.IDC_HAND;
@@ -871,9 +885,19 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
     void OnToolbarClick(ToolbarItem item)
     {
+        if (item.Kind != ItemKind.Painter) StopPainting();
+        if (_stylesOpen && item.Kind != ItemKind.Styles) _stripOpen = false;
         if (PaintOpen && item.Kind != ItemKind.ShapeColor) _stripOpen = false;
         switch (item.Kind)
         {
+            case ItemKind.Styles: ToggleStyles(); break;
+            case ItemKind.Favorite:
+                if (Presets.ElementAtOrDefault(item.Value) is { } preset) ApplyPreset(preset);
+                break;
+            case ItemKind.Painter:
+                if (_paintingStyle) StopPainting();
+                else CopyStyle(paint: true);
+                break;
             case ItemKind.Duplicate: DuplicateObjects(); break;
             case ItemKind.Arrange: ArrangeObjects((Arrangement)item.Value); break;
             case ItemKind.Tool: SetTool((Tool)item.Value); break;
@@ -890,6 +914,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             case ItemKind.Color: OpenColorPalette(); break;
             case ItemKind.Thickness:
                 if (SetMaskThickness(item.Value)) break;
+                if (ShapeColorsActive && ShapeTarget == null) _shapeWidth = null;
                 _thickness = item.Value;
                 if (Editing is RectAnnotation r) { r.Width = LineWidths[_thickness] * _scale; RenderActive(); }
                 RestyleSelected(color: false);
@@ -917,7 +942,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         Invalidate();
     }
 
-    void OnKeyDown(int vk, bool ctrl, bool shift, bool repeat = false)
+    void OnKeyDown(int vk, bool ctrl, bool shift, bool repeat = false, bool alt = false)
     {
         if (MovingObjects)
         {
@@ -965,11 +990,26 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             if (vk == Win.VK_ESCAPE) CancelObjectResize();
             return;
         }
+        if (_paintingStyle && vk is not (Win.VK_SHIFT or Win.VK_CONTROL or 0x12))
+        {
+            StopPainting();
+            if (vk == Win.VK_ESCAPE) return;
+        }
+        if (_stylesOpen && vk != Win.VK_ESCAPE) { _stripOpen = false; Invalidate(); }
         if (PaintOpen && vk != Win.VK_ESCAPE) { _stripOpen = false; Invalidate(); }
         if (vk == Win.VK_ESCAPE && HasStrip)
         {
             _stripOpen = false;
             Invalidate();
+            return;
+        }
+        if (ctrl && alt && !shift && vk is 'C' or 'V')
+        {
+            if (!repeat && _numberEditing == null)
+            {
+                if (vk == 'C') CopyStyle(paint: false);
+                else PasteStyle();
+            }
             return;
         }
         if (ctrl && shift && vk is 'C' or 'S')
@@ -1162,9 +1202,9 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     bool _stripOpen
     {
         get => _stripVisible;
-        set { _stripVisible = value; _paintInside = null; _shapeHover = -1; }
+        set { _stripVisible = value; _stylesOpen = _removeStyle = false; _paintInside = null; _shapeHover = -1; }
     }
-    bool HasStrip => _stripOpen && StripMode != 0;
+    bool HasStrip => _stripOpen && (_stylesOpen || StripMode != 0);
     Tool StripTool => StripMode switch { 1 => Tool.Sticker, 4 => Tool.Number, 5 => Tool.Mosaic, LineStrip => Tool.Arrow, _ => Tool.Rect };
     int StripCount => StripMode switch { 4 => 3, _ => 0 };
     int StripSelected => StripMode switch
@@ -1175,6 +1215,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
     RECT StripRect()
     {
+        if (_stylesOpen) return StyleRect();
         int cell = (int)(40 * _scale), pad = (int)(6 * _scale);
         int w = cell * StripCount + pad * 2, h = cell + pad * 2;
         if (PaintOpen) { w = (int)(PaintWidth * _scale); h = (int)(PaintHeight * _scale); }
@@ -1204,6 +1245,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         if (!HasStrip) return -1;
         var r = StripRect();
         if (x < r.Left || x >= r.Right || y < r.Top || y >= r.Bottom) return -1;
+        if (_stylesOpen) return HitStyle(r, x, y);
         if (PaintOpen) return HitPaint(r, x, y);
         if (StripMode == 3) return HitShapeStrip(r, x, y);
         if (StripMode == LineStrip) return HitLineStrip(r, x, y);
@@ -1265,6 +1307,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         int cell = (int)(40 * _scale), pad = (int)(6 * _scale);
         g.FillRoundRect(0x33000000, r.Left, r.Top + 2 * _scale, r.Width, r.Height, 10 * _scale);
         g.FillRoundRect(0xF22A2A30, r.Left, r.Top, r.Width, r.Height, 10 * _scale);
+        if (_stylesOpen) { DrawStyles(g, r); return; }
         if (PaintOpen) { DrawPaint(g, r); return; }
         if (StripMode == 3) { DrawShapeStrip(g, r); return; }
         if (StripMode == LineStrip) { DrawLineStrip(g, r); return; }
@@ -1390,7 +1433,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
     bool NumberSizeContext => _selected is NumberAnnotation || (Editing == null && _selected == null && _tool == Tool.Number);
     float CurrentTextSize => _selected is NumberAnnotation n ? n.EffectiveFontSize / _scale : NumberSizeContext ? Math.Clamp(AppSettings.Current.NumberFontSize, 8, 144) : (Editing ?? _selected as TextAnnotation) is { FontSize: > 0 } t
-        ? t.FontSize / _scale : _textSize;
+        ? t.FontSize / _scale : ShapeColorsActive ? DrawingFont / _scale : _textSize;
 
     void ChangeTextSize(float delta)
     {
@@ -1402,6 +1445,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             if (_selected is NumberAnnotation n) { PushUndo(); n.FontSize = size * _scale; RebuildCommitted(); }
             Invalidate(); return;
         }
+        if (ShapeColorsActive && ShapeTarget == null) _shapeFont = null;
         _textSize = size;
         if (Editing is { } editing)
         {
@@ -1453,6 +1497,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         if (OutsideMask != null) RebuildCommitted();
         else
         {
+            ResetWork();
             DrawOnto(_committed!, a);
             Invalidate();
         }
@@ -1466,11 +1511,36 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     void PushUndo(List<Annotation> before)
     {
         _output.Reset();
-        _undo.Push((_base, before));
+        _undo.Push(new(_canvasHistory, before));
         _redo.Clear();
     }
 
-    void RestoreFrom((PixelImage Base, List<Annotation> Items) state)
+    void TransferEdit(Stack<EditState> from, Stack<EditState> to)
+    {
+        if (!from.TryPeek(out var state)) return;
+        PixelImage? restored = null;
+        EditState current;
+        try
+        {
+            current = new(_canvasHistory, Snapshot());
+            to.EnsureCapacity(to.Count + 1);
+            _items.EnsureCapacity(state.Items.Count);
+            if (state.Canvas != _canvasHistory)
+            {
+                restored = state.Canvas?.Restore(_doc.Original) ?? _doc.Original;
+                EnsureCanvasSurfaces(restored.Width, restored.Height);
+            }
+        }
+        catch (OutOfMemoryException)
+        {
+            _output.Error(Handle, CanvasDialog.MemoryError);
+            return;
+        }
+        to.Push(current);
+        RestoreFrom(from.Pop(), restored);
+    }
+
+    void RestoreFrom(EditState state, PixelImage? restored = null)
     {
         _output.Reset();
         var shapeId = (_selected as RectAnnotation)?.ShapeId;
@@ -1479,8 +1549,13 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         ClearSelection();
         if (shapeId.HasValue) _selected = _items.Find(a => a is RectAnnotation r && r.ShapeId == shapeId);
         RestoreMaskView();
-        if (ReferenceEquals(state.Base, _base)) RebuildCommitted();
-        else { _marquee = null; SetBase(state.Base); } // 자르기 되돌리기
+        if (restored == null) RebuildCommitted();
+        else
+        {
+            _marquee = null;
+            _canvasHistory = state.Canvas;
+            SetBase(restored);
+        }
     }
 
     /// <summary>원본 그림을 바꾼다 (문서 전환·자르기·되돌리기). 크기가 다르면 그림판도 새로 만든다.</summary>
@@ -1514,17 +1589,13 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             Invalidate();
             return;
         }
-        if (_undo.Count == 0) return;
-        _redo.Push((_base, Snapshot()));
-        RestoreFrom(_undo.Pop());
+        TransferEdit(_undo, _redo);
     }
 
     void Redo()
     {
         CommitText();
-        if (_redo.Count == 0) return;
-        _undo.Push((_base, Snapshot()));
-        RestoreFrom(_redo.Pop());
+        TransferEdit(_redo, _undo);
     }
 
     // ───────────────────────── 선택 · 옮기기 · 크기 조절 ─────────────────────────
@@ -1668,6 +1739,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     /// <summary>주석을 오른쪽 클릭: 선택하고 순서·삭제 메뉴를 띄운다.</summary>
     void OnRightClick(int x, int y)
     {
+        if (_paintingStyle) { StopPainting(); return; }
         FinishSizeInput(true);
         if (y < _toolbar.Height || _dragging) return;
         if (!FinishNumberEdit(true)) return;
@@ -1964,7 +2036,6 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
     void RebuildCommitted()
     {
-        _maskPlacementReady = false;
         Attachment.Refresh(_items, _active as RectAnnotation);
         CopyBaseInto(_committed!);
         Composer.DrawAll(_committed!, _items);
@@ -1975,6 +2046,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
     void CopyBaseInto(GdiSurface s)
     {
+        ResetWork();
         s.PreserveAlpha = _hasTransparency;
         fixed (byte* src = _base.Bgra)
             Buffer.MemoryCopy(src, s.Bits, (long)s.Stride * s.Height, _base.Bgra.Length);
@@ -1985,10 +2057,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     {
         if (_active != null && !PreviewMask && _work != null && _committed != null)
         {
-            _maskPlacementReady = false;
-            Gdi32.GdiFlush();
-            _work.PreserveAlpha = _committed.PreserveAlpha;
-            Buffer.MemoryCopy(_committed.Bits, _work.Bits, (long)_work.Stride * _work.Height, (long)_work.Stride * _work.Height);
+            ResetWork();
+            CopyWorkSurface(_committed, _work);
             DrawOnto(_work, _active);
         }
         Invalidate();
@@ -2172,7 +2242,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
     void LayoutCanvas(int w, int h)
     {
-        _toolbar.Layout(w, PropertyTool, ShapeColorsActive, _objectSelection.Count);
+        _toolbar.MixedShapes = MixedShapes;
+        _toolbar.Layout(w, PropertyTool, ShapeColorsActive, ToolbarSelectionCount);
         int pad = (int)(16 * _scale);
         int canvasW = Math.Max(1, w - PanelWidth);
         int availW = Math.Max(1, canvasW - pad * 2), availH = Math.Max(1, h - _toolbar.Height - pad * 2);
@@ -2208,19 +2279,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         if (opacityShape != null) DrawOpacityPreview(opacityShape);
         var src = opacityShape != null ? _work : _maskStrengthPreview != null ? MaskStrengthSurface() :
             MaskPlacementView ? MaskPlacementSurface() : _active != null && !PreviewMask ? _work : _committed;
-        Gdi32.GdiFlush();
-        if (src.PreserveAlpha)
-            Composer.DrawPreview(src, _back, _imgX, _imgY, _dispW, _dispH, Math.Max(1, (int)MathF.Round(10 * _scale)));
-        else if (_dispW == src.Width && _dispH == src.Height)
-        {
-            Gdi32.BitBlt(dc, _imgX, _imgY, _dispW, _dispH, src.Dc, 0, 0, Win.SRCCOPY);
-        }
-        else
-        {
-            Gdi32.SetStretchBltMode(dc, Win.HALFTONE);
-            Gdi32.SetBrushOrgEx(dc, 0, 0, null);
-            Gdi32.StretchBlt(dc, _imgX, _imgY, _dispW, _dispH, src.Dc, 0, 0, src.Width, src.Height, Win.SRCCOPY);
-        }
+        DrawCanvas(src, _back);
 
         using (var g = new Gfx(dc))
         {
@@ -2247,7 +2306,9 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             _toolbar.MaskResultVisible = _showMaskResult;
             _toolbar.MaskThickness = UsesMaskThickness;
             _toolbar.MaskThicknessEnabled = UsesMaskThickness && CurrentMaskOptions.Outside;
-            _toolbar.ThicknessIndex = UsesMaskThickness ? MaskStrokeIndex : _thickness;
+            _toolbar.PaintingStyle = _paintingStyle;
+            _toolbar.StylesOpen = _stylesOpen;
+            _toolbar.ThicknessIndex = UsesMaskThickness ? MaskStrokeIndex : DisplayThickness(target);
             _toolbar.TextSize = CurrentTextSize;
             DrawSelection(g);
             DrawObjectSelection(g);
@@ -2282,7 +2343,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     {
         // 드래그 도중에는 좌표계를 바꾸지 않는다.
         if (!_dragging && _clientW > 0 && _clientH > 0 && (_toolbar.ShapeControls != ShapeColorsActive || _toolbar.Context != PropertyTool ||
-            _toolbar.SelectionCount != _objectSelection.Count))
+            _toolbar.SelectionCount != ToolbarSelectionCount || _toolbar.MixedShapes != MixedShapes))
             LayoutCanvas(_clientW, _clientH);
         if (Handle != 0) User32.InvalidateRect(Handle, null, 0);
     }

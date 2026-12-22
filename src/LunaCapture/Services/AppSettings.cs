@@ -60,6 +60,7 @@ internal sealed class AppSettings
     public int LineRoute { get; set; }
     public int LineStart { get; set; }
     public int LineEnd { get; set; } = 2;
+    public List<Editor.ShapePreset> ShapePresets { get; set; } = [];
     public int ShapeStyle { get; set; }
     public uint SelectedColor { get; set; } = 0xFFE5484D;
     public List<uint> CustomColors { get; set; } = [];
@@ -124,6 +125,8 @@ internal sealed class AppSettings
             if (File.Exists(FilePath))
                 Current = JsonSerializer.Deserialize(File.ReadAllText(FilePath), SettingsJson.Default.AppSettings) ?? new();
             Current.SavedRegions ??= [];
+            Current.ShapePresets = (Current.ShapePresets ?? []).Where(s => s is { Valid: true })
+                .Distinct().Take(Editor.ShapePreset.Limit).ToList();
             Current.RecentStickers = (Current.RecentStickers ?? []).Where(Editor.EmojiCatalog.IsKnown).Distinct().Take(RecentLimit).ToList();
             Current.SavedRegions.RemoveAll(region => region == null || !region.IsValid);
         }

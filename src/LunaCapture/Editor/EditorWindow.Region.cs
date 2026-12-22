@@ -251,8 +251,22 @@ internal sealed unsafe partial class EditorWindow
         if (RegionRect() is not { } r) return;
         if (r.Width == _base.Width && r.Height == _base.Height) { _marquee = null; Invalidate(); return; }
         CommitText();
-        PushUndo();
-        var cropped = Composer.Crop(_base, r);
+        PixelImage cropped;
+        try
+        {
+            cropped = Composer.Crop(_base, r);
+            var history = new CanvasHistory(_canvasHistory, r.Width, r.Height, -r.Left, -r.Top, 0);
+            var before = Snapshot();
+            _undo.EnsureCapacity(_undo.Count + 1);
+            EnsureCanvasSurfaces(r.Width, r.Height);
+            PushUndo(before);
+            _canvasHistory = history;
+        }
+        catch (OutOfMemoryException)
+        {
+            _output.Error(Handle, CanvasDialog.MemoryError);
+            return;
+        }
         foreach (var a in _items) a.Offset(-r.Left, -r.Top);
         _marquee = null;
         ClearSelection();

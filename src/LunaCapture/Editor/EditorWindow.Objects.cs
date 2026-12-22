@@ -313,6 +313,12 @@ internal sealed unsafe partial class EditorWindow
             }
             if (HasObjectSelection)
             {
+                if (AnnotationStyle.Read(_selected) != null)
+                    User32.AppendMenuW(menu, Win.MF_STRING, 32, "서식 복사\tCtrl+Alt+C");
+                if (_copiedStyle != null && SelectedObjects().Any(item => AnnotationStyle.Read(item)?.Kind == _copiedStyle.Kind))
+                    User32.AppendMenuW(menu, Win.MF_STRING, 33, "서식 붙여넣기\tCtrl+Alt+V");
+                if (_selected is RectAnnotation || MixedShapes)
+                    User32.AppendMenuW(menu, Win.MF_STRING, 34, "도형 스타일…");
                 AppendArrangementMenu(menu);
                 string[] keys = ["Ctrl+Shift+↑", "Ctrl+↑", "Ctrl+↓", "Ctrl+Shift+↓"];
                 for (int i = 0; i < OrderNames.Length; i++)
@@ -340,6 +346,9 @@ internal sealed unsafe partial class EditorWindow
             switch (command)
             {
                 case 30 or 31: OpenCanvas(command == 31); break;
+                case 32: CopyStyle(paint: false); break;
+                case 33: PasteStyle(); break;
+                case 34: ToggleStyles(); break;
                 case 16: DuplicateObjects(); break;
                 case >= 20 and <= 27: ArrangeObjects((Arrangement)(command - 20)); break;
                 case 1: CopyObjects(); break;

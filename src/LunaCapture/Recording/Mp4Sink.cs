@@ -71,10 +71,10 @@ internal sealed unsafe class Mp4Sink : IFrameSink
         nint attrs = 0, outType = 0, inType = 0, enc = 0;
         try
         {
-            MF.Check(MF.MFCreateAttributes(&attrs, 2), "속성 생성");
+            MF.Check(MF.MFCreateAttributes(&attrs, 1), "속성 생성");
             MF.SetUInt32(attrs, MF.READWRITE_ENABLE_HARDWARE_TRANSFORMS, 1);
-            MF.SetUInt32(attrs, MF.SINK_WRITER_DISABLE_THROTTLING, 1);
-
+            // 기본 속도 제한을 유지해 인코더가 밀릴 때 이 작업 스레드에서 기다린다.
+            // 캡처 스레드는 고정 크기 큐를 사용한다.
             nint writer;
             MF.Check(MF.MFCreateSinkWriterFromURL(_path, 0, attrs, &writer), "MP4 파일 생성");
             _writer = writer;

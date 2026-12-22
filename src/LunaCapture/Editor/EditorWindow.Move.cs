@@ -108,7 +108,7 @@ internal sealed unsafe partial class EditorWindow
             _items[_copyDrag ? move.Before.Count + i : move.Indices[i]] = result[i];
         }
         SetObjectSelection(result);
-        RebuildCommitted();
+        RenderMove(move);
     }
 
     void FinishMove(bool cancel)
@@ -125,6 +125,7 @@ internal sealed unsafe partial class EditorWindow
             return;
         }
         _move = null;
+        _movePrefix = 0;
         _toolbar.Status = "";
         if (cancel || (MathF.Abs(move.Dx) < 0.0001f && MathF.Abs(move.Dy) < 0.0001f))
         {

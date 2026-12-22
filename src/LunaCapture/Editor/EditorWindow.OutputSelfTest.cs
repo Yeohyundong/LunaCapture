@@ -98,6 +98,12 @@ internal sealed unsafe partial class EditorWindow
             s.ShowToolbarShortcuts = false;
             barTest.RefreshToolbar();
             Check(barTest._toolbar.Height == plainHeight && barTest._items[0].Width == 4, "단축키 표시 끄기와 작업 유지");
+            Start(new PhotoOutput("styles.png")).TestStyles();
+            Check(copies.Count == 0 && objects == null && sequence == 1, "서식 복사 중 클립보드 유지");
+            TestCanvasHistory();
+            var rendering = Start(new PhotoOutput("rendering.png"));
+            rendering._undo.Clear();
+            rendering.TestRendering();
             var b = Start(new PhotoOutput("shape-toolbar.png"));
             b.OnResize(1180, 720);
             b._marquee = null;
@@ -716,14 +722,18 @@ internal sealed unsafe partial class EditorWindow
         string path = Path.Combine(dir, "safe.png");
         PngEncoder.Save(original, path);
         var bytes = File.ReadAllBytes(path);
-        try
+        foreach (var failure in new Exception[] { new IOException("용량 부족 모의", unchecked((int)0x80070070)),
+            new UnauthorizedAccessException("폴더 쓰기 거부 모의") })
         {
-            using var batch = new FileWriteBatch();
-            batch.Stage(path, stream => { stream.WriteByte(42); throw new IOException("저장 도중 오류 모의"); });
-            throw new Exception("쓰기 실패 감지 누락");
+            try
+            {
+                using var batch = new FileWriteBatch();
+                batch.Stage(path, stream => { stream.WriteByte(42); throw failure; });
+                throw new Exception("쓰기 실패 감지 누락");
+            }
+            catch (Exception ex) when (ReferenceEquals(ex, failure)) { }
+            if (!bytes.SequenceEqual(File.ReadAllBytes(path))) throw new Exception("기존 PNG 손상");
         }
-        catch (IOException) { }
-        if (!bytes.SequenceEqual(File.ReadAllBytes(path))) throw new Exception("기존 PNG 손상");
 
         AppSettings.Current.HistoryMax = 100;
         var id = HistoryStore.AddImage(original, null) ?? throw new Exception("기록 생성 실패");

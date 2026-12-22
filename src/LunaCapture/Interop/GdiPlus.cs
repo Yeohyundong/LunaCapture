@@ -283,12 +283,13 @@ internal sealed unsafe class Gfx : IDisposable
         return bitmap;
     }
 
-    public void DrawSurface(Graphics.GdiSurface source, int x, int y, int width, int height)
+    public void DrawSurface(Graphics.GdiSurface source, int x, int y, int width, int height, bool interactive = false)
     {
         nint bitmap = WrapPixels(source);
         try
         {
-            GdiPlus.GdipSetInterpolationMode(_g, width >= source.Width ? 5 /* NearestNeighbor */ : 7 /* HighQualityBicubic */);
+            GdiPlus.GdipSetInterpolationMode(_g, width >= source.Width ? 5 /* NearestNeighbor */ :
+                interactive ? 3 /* Bilinear */ : 7 /* HighQualityBicubic */);
             GdiPlus.GdipDrawImageRectI(_g, bitmap, x, y, width, height);
         }
         finally { GdiPlus.GdipDisposeImage(bitmap); }

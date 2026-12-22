@@ -73,7 +73,7 @@ internal sealed unsafe partial class EditorWindow
     RectAnnotation NewShape(PointF a, PointF b) => new()
     {
         A = a, B = b, Shape = _shapeKind, Color = DrawingStroke, FillColor = DrawingFill,
-        Width = LineWidths[_thickness] * _scale, FontSize = _textSize * _scale
+        Width = DrawingWidth, FontSize = DrawingFont
     };
 
     void ChangeShape(ShapeKind kind, uint stroke, uint fill, bool resetTail = false)

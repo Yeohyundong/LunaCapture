@@ -19,9 +19,9 @@ LunaCapture $Version (Windows x64)
 $changes
 
 - 설치된 앱은 시작할 때와 4시간마다 업데이트를 확인합니다.
-- 편집·캡처·녹화·GIF 자르기 등 모든 작업 창이 닫힌 뒤 자동으로 적용합니다.
+- 편집이나 녹화 등 진행 중인 작업을 마치고 작업 창을 모두 닫으면 업데이트를 적용합니다.
 - 구버전에서 업데이트가 계속 실패하면 작업을 마친 뒤 [최신 실행 파일](https://github.com/Yeohyundong/LunaCapture/releases/latest/download/LunaCapture.exe)을 받아 실행하고 업데이트를 선택하세요.
-- 피드백: '이거 고쳐주세요!'에서 앱 안에서 바로 접수 (답장 이메일 선택, 실패 시 입력 유지)
+- 앱의 [이거 고쳐주세요!]에서 의견을 보낼 수 있습니다. 답장을 원할 때만 이메일을 입력하세요.
 
 지난 변경 사항은 앱의 설정 → 업데이트 내역에서 확인할 수 있습니다.
 "@ | Set-Content -LiteralPath $notes -Encoding utf8
