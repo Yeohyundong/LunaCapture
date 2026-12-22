@@ -11,12 +11,41 @@ internal sealed class CanvasHistory(CanvasHistory? previous, int width, int heig
     readonly int _width = width, _height = height, _left = left, _top = top;
     readonly uint _color = color;
 
+    // 크기 변경도 중간 비트맵을 쌓지 않는다. 합쳐야 하는 경우에만 변경 전 주석을 참조한다.
+    readonly IReadOnlyList<Annotation>? _bake;
+    public CanvasHistory(CanvasHistory? previous, int width, int height, IReadOnlyList<Annotation> bake)
+        : this(previous,width,height,0,0,0) => _bake = bake;
+
+    public PixelImage Resize(PixelImage original)
+    {
+        var source = _bake is { Count: > 0 } ? Composer.Compose(original,_bake) : original;
+        var image = new PixelImage(_width,_height);
+        ImageJoin.Draw(image,source,new(0,0,_width,_height),false);
+        return image;
+    }
+
     public PixelImage Restore(PixelImage original)
+    {
+        var steps = new Stack<CanvasHistory>();
+        for (CanvasHistory? step = this; step != null;)
+        {
+            steps.Push(step);
+            if (step._bake == null)
+                while (step._previous is { _bake: null } previous) step = previous;
+            step = step._previous;
+        }
+        var result = original;
+        foreach (var step in steps)
+            result = step._bake != null ? step.Resize(result) : step.Translate(result);
+        return result;
+    }
+
+    PixelImage Translate(PixelImage original)
     {
         var image = new PixelImage(_width, _height);
         // 가장 최근 단계부터 거슬러 올라가며 남아 있는 영역의 바깥 띠만 채운다.
         int x = 0, y = 0, l = 0, t = 0, r = _width, b = _height;
-        for (CanvasHistory? step = this; step != null; step = step._previous)
+        for (CanvasHistory? step = this; step != null && step._bake == null; step = step._previous)
         {
             x += step._left;
             y += step._top;

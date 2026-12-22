@@ -88,6 +88,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
                 return 0;
 
             case Win.WM_DESTROY:
+                ClosePins();
                 _toast?.Destroy();
                 _countdown?.Destroy();
                 _settingsWindow?.Destroy();
@@ -244,6 +245,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
             OpenEntryAsDocument, () => OpenSettings(fromEditor: true), PickImageDocument)
         {
             NewCanvasDocument = MakeBlankCanvas,
+            Pin = PinPhoto,
             JoinFiles = () => JoinImages(null),
             HistoryDeleted = () => _history?.Reload(),
             RepeatKey = () => _hasRepeatKey && _lastArea is { Available: true } ? _repeatShortcut.ToString() : null
@@ -283,6 +285,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
                 User32.DestroyMenu(delay);
             User32.AppendMenuW(menu, Win.MF_STRING, CmdRecord, $"녹화 (GIF, 동영상)\t{_captureShortcut} → Tab");
         }
+        AppendPins(menu);
         User32.AppendMenuW(menu, Win.MF_STRING, CmdHistory, $"캡처 기록\t{_historyShortcut}");
         User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenEditor, "편집 창 열기");
         User32.AppendMenuW(menu, Win.MF_STRING, CmdNewCanvas, "새 캔버스…");
@@ -320,6 +323,9 @@ internal sealed unsafe partial class TrayApp : NativeWindow
             case CmdRecord: if (IsRecording) _recBar?.Stop(); else StartCapture(CaptureMode.Record); break;
             case CmdOpenImageFolder: OpenFolder(SaveFolder); break;
             case CmdOpenVideoFolder: OpenFolder(VideoFolder); break;
+            case CmdRestorePins: RestorePins(); break;
+            case CmdClosePins: ClosePins(); break;
+            case CmdGatherPins: GatherPins(); break;
             case CmdHistory: OpenHistory(); break;
             case CmdOpenEditor: OpenEditorFromTray(); break;
             case CmdNewCanvas:

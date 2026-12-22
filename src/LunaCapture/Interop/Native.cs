@@ -277,6 +277,9 @@ internal static unsafe partial class User32
     [LibraryImport(Dll)] public static partial uint CheckMenuItem(nint menu, uint id, uint check);
     [LibraryImport(Dll)] public static partial int SetWindowDisplayAffinity(nint hwnd, uint affinity);
     [LibraryImport(Dll)] public static partial int TrackMouseEvent(TRACKMOUSEEVENT* tme);
+    // SIZE는 POINT와 같은 두 정수, BLENDFUNCTION은 4바이트로 전달한다.
+    [LibraryImport(Dll, SetLastError = true)] public static partial int UpdateLayeredWindow(nint hwnd, nint screen,
+        POINT* target, POINT* size, nint source, POINT* origin, uint key, uint* blend, uint flags);
     [LibraryImport(Dll)] public static partial int SetLayeredWindowAttributes(nint hwnd, uint key, byte alpha, uint flags);
     [LibraryImport(Dll)] public static partial int SetWindowRgn(nint hwnd, nint rgn, int redraw);
     [LibraryImport(Dll)] public static partial int GetCursorInfo(CURSORINFO* info);

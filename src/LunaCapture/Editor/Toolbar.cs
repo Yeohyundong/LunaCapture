@@ -2,7 +2,7 @@
 
 namespace LunaCapture.Editor;
 
-internal enum ItemKind { Tool, Options, Styles, Favorite, Painter, Arrange, Duplicate, Line, InsertImage, Color, ShapeColor, Thickness, FontSize, MaskView, Undo, Redo, Zoom, Canvas, OpenImage, History, Copy, SaveAs, OpenFolder, Settings, Done }
+internal enum ItemKind { Tool, Options, Styles, Favorite, Painter, Arrange, Duplicate, Line, InsertImage, Color, ShapeColor, Thickness, FontSize, MaskView, Undo, Redo, Zoom, Canvas, Pin, OpenImage, History, Copy, SaveAs, OpenFolder, Settings, Done }
 
 internal struct ToolbarItem
 {
@@ -140,16 +140,24 @@ internal sealed partial class Toolbar : IDisposable
 
         // 도구와 파일 작업은 선택 대상에 따라 이동하지 않는다.
         int button = tight || (!compact && width < S(1250)) ? 29 : width < S(1340) ? 35 : width < S(1450) ? 40 : 44;
+        _actionIcons = width >= S(1530);
+        int regular = _actionIcons ? 76 : tight ? 40 : 54;
+        int wide = _actionIcons ? 108 : tight ? 74 : 82;
+        int actions = width - S(8) - 3 * S(regular) - 4 * S(wide) - gap * 6;
+        int side = _showKeys ? 45 : 32;
+        int views = 4*S(side) + S(58) + S(10) + 4*gap;
+        int leftEnd = compact ? actions : actions - S(12) - views;
+        int insertWidth = _showKeys ? 46 : 40;
+        int pinWidth = _showKeys ? 46 : 34;
+        int free = leftEnd - x - S(8) - S(insertWidth) - S(pinWidth) - 12*gap - S(2);
+        while (button > 18 && S(button)*Tools.Length > free) button--;
         foreach (var tool in Tools)
         {
             if (tool.Tool == Tool.Rect) x += S(8);
             Add(ItemKind.Tool, (int)tool.Tool, button, tool.Tip, tool.Key);
         }
-        Add(ItemKind.InsertImage, 0, _showKeys ? 46 : 40, "현재 이미지 위에 그림 추가하기", "Ctrl+I");
-        _actionIcons = width >= S(1530);
-        int regular = _actionIcons ? 76 : tight ? 40 : 54;
-        int wide = _actionIcons ? 108 : tight ? 74 : 82;
-        int actions = width - S(8) - 3 * S(regular) - 4 * S(wide) - gap * 6;
+        Add(ItemKind.InsertImage, 0, insertWidth, "현재 이미지 위에 그림 추가하기", "Ctrl+I");
+        Add(ItemKind.Pin, 0, pinWidth, "사진을 다른 창 위에 고정하기", "Ctrl+P");
         x = actions;
         Add(ItemKind.OpenImage, 0, wide, "다른 이미지로 새 편집 시작하기", "Ctrl+O");
         Add(ItemKind.History, 0, regular, "캡처 기록 패널 열기/닫기");
@@ -165,8 +173,7 @@ internal sealed partial class Toolbar : IDisposable
             top = MainHeight + S(1);
             bottom = Height - S(1);
         }
-        int side = _showKeys ? 45 : 32;
-        x = (compact ? width - S(8) : actions - S(12)) - 4 * S(side) - S(58) - S(10) - 4 * gap;
+        x = (compact ? width - S(8) : actions - S(12)) - views;
         int viewLeft = x;
         Add(ItemKind.Undo, 0, side, "되돌리기", "Ctrl+Z");
         Add(ItemKind.Redo, 0, side, "다시 실행", "Ctrl+Y");
@@ -250,7 +257,7 @@ internal sealed partial class Toolbar : IDisposable
         _statusLeft = x + S(8);
         x = (compact ? viewLeft : width) - S(canvasWidth) - S(10);
         _statusRight = x - S(6);
-        Add(ItemKind.Canvas, 0, canvasWidth, "여백 늘리기 (Ctrl+Shift+E), 새 캔버스 (Ctrl+N), 이미지 이어 붙이기");
+        Add(ItemKind.Canvas, 0, canvasWidth, "크기 변경 (Ctrl+R), 여백 늘리기, 새 캔버스, 이미지 이어 붙이기");
     }
 
     public int HitTest(int x, int y)
@@ -320,6 +327,9 @@ internal sealed partial class Toolbar : IDisposable
                 }
                 var open = toolbar.Items.Single(x => x.Kind == ItemKind.OpenImage);
                 var insert = toolbar.Items.Single(x => x.Kind == ItemKind.InsertImage);
+                var pin = toolbar.Items.Single(x => x.Kind == ItemKind.Pin);
+                if (pin.Key != "Ctrl+P" || pin.Bounds.Left < insert.Bounds.Right || pin.Bounds.Right > open.Bounds.Left)
+                    throw new Exception($"화면 고정 버튼 위치 오류 {width} / {scale}");
                 if (open.Bounds.Width < toolbar.S(74) || insert.Bounds.Width < toolbar.S(40) ||
                     (insert.Bounds.Bottom > open.Bounds.Top && insert.Bounds.Right >= open.Bounds.Left) ||
                     open.Key != "Ctrl+O" || insert.Key != "Ctrl+I")
@@ -419,6 +429,7 @@ internal sealed partial class Toolbar : IDisposable
             var hovered = Items[HoverIndex];
             text = hovered switch
             {
+                { Kind: ItemKind.Pin } when SaveRegion => "선택 영역만 화면에 고정하기 (Ctrl+P)",
                 { Kind: ItemKind.Thickness } when MaskThicknessEnabled => $"강조선 두께 ({hovered.Value + 1})",
                 { Kind: ItemKind.Thickness } when MaskThickness => "바깥쪽을 가릴 때 강조선 두께를 바꿀 수 있어요.",
                 _ => Hint(hovered),
@@ -520,6 +531,9 @@ internal sealed partial class Toolbar : IDisposable
                 if (!StylesOpen) g.FillRoundRect(hover ? 0xFF555569 : 0xFF41414F, b.Left, b.Top, b.Width, b.Height, S(6));
                 g.CenterText("스타일", _label!, fg, b.Left, b.Top, b.Width-S(13), b.Height);
                 g.FillPolygon(fg, [new(cx+S(20),cy-S(2)),new(cx+S(28),cy-S(2)),new(cx+S(24),cy+S(3))]);
+                break;
+            case ItemKind.Pin:
+                Icons.Draw(g,IconKind.Pin,cx,cy,S(18),fg);
                 break;
             case ItemKind.Canvas:
                 g.FillRoundRect(hover ? 0xFF555569 : 0xFF41414F, b.Left, b.Top, b.Width, b.Height, S(6));

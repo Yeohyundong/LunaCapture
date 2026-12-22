@@ -5,6 +5,8 @@ namespace LunaCapture.Editor;
 
 internal readonly record struct CanvasSpec(bool New, int Width, int Height, int Left, int Top, uint Color)
 {
+    public bool Resize { get; init; }
+    public bool Flatten { get; init; }
     public static bool Fits(int width, int height) =>
         width is > 0 and <= 32767 && height is > 0 and <= 32767 && (long)width * height <= ObjectTransfer.MaxImagePixels;
 

@@ -17,6 +17,7 @@ internal sealed unsafe partial class HistoryWindow : NativeWindow
     const uint WM_MOUSEWHEEL = 0x020A;
 
     readonly Action<HistoryEntry> _onEdit, _onCopy;
+    internal Action<HistoryEntry>? PinImage { get; init; }
     internal required Action<HistoryEntry[]> JoinImages { get; init; }
     readonly Action _onClosed, _onChanged;
     readonly Func<string?> _editing;
@@ -374,6 +375,8 @@ internal sealed unsafe partial class HistoryWindow : NativeWindow
         nint menu = User32.CreatePopupMenu();
         User32.AppendMenuW(menu, Win.MF_STRING, 1, image ? "다시 편집하기\tEnter" : "열기\tEnter");
         User32.AppendMenuW(menu, Win.MF_STRING | (_selection.Count > 1 ? 1u : 0u), 2, "복사\tCtrl+C");
+        if (image && _selection.Count == 1 && PinImage != null)
+            User32.AppendMenuW(menu, Win.MF_STRING, 6, "화면에 고정");
         if (_selection.Count >= 2) User32.AppendMenuW(menu, Win.MF_STRING, 5, "이어 붙이기…");
         User32.AppendMenuW(menu, Win.MF_STRING | (exists ? 0u : 0x1u), 3, "파일 위치 열기");
         User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
@@ -389,6 +392,7 @@ internal sealed unsafe partial class HistoryWindow : NativeWindow
             case 3: Shell32.ShellExecuteW(0, "open", "explorer.exe", $"/select,\"{e.FilePath}\"", null, Win.SW_SHOW); break;
             case 4: DeleteSelected(); break;
             case 5: JoinSelected(); break;
+            case 6: PinImage?.Invoke(e); break;
         }
     }
 

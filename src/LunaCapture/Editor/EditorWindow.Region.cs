@@ -154,13 +154,15 @@ internal sealed unsafe partial class EditorWindow
         User32.AppendMenuW(menu, Win.MF_STRING, 4, "자르기 (이 영역만 남기기)");
         User32.AppendMenuW(menu, Win.MF_STRING, 5, "강조 (나머지 어둡게)");
         User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
+        User32.AppendMenuW(menu, Win.MF_STRING, 8, "선택 영역 화면에 고정\tCtrl+P");
         User32.AppendMenuW(menu, Win.MF_STRING, 7, "선택 영역에 그림 삽입…\tCtrl+I");
         User32.AppendMenuW(menu, Win.MF_STRING, 6, "추가한 객체 모두 선택");
         POINT pt = new() { X = x, Y = y };
         User32.ClientToScreen(Handle, &pt);
         int cmd = User32.TrackPopupMenu(menu, Win.TPM_RIGHTBUTTON | Win.TPM_RETURNCMD | Win.TPM_NONOTIFY, pt.X, pt.Y, 0, Handle, 0);
         User32.DestroyMenu(menu);
-        if (cmd == 7) PickImages();
+        if (cmd == 8) PinPhoto();
+        else if (cmd == 7) PickImages();
         else if (cmd == 6) SelectAllObjects();
         else if (cmd > 0) RunBarAction(cmd - 1);
     }
@@ -183,7 +185,9 @@ internal sealed unsafe partial class EditorWindow
         User32.ClientToScreen(Handle, &pt);
         int cmd = User32.TrackPopupMenu(menu, Win.TPM_RIGHTBUTTON | Win.TPM_RETURNCMD | Win.TPM_NONOTIFY, pt.X, pt.Y, 0, Handle, 0);
         User32.DestroyMenu(menu);
-        if (cmd == 40) JoinFiles?.Invoke();
+        if (cmd == 41) PinPhoto();
+        else if (cmd == 42) OpenCanvas(false,resize:true);
+        else if (cmd == 40) JoinFiles?.Invoke();
         else if (cmd is 30 or 31) OpenCanvas(cmd == 31);
         else if (cmd == 1) Paste();
         else if (cmd == 2) SelectAll();

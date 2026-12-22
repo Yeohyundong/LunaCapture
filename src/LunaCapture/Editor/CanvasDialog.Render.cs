@@ -14,9 +14,9 @@ internal sealed unsafe partial class CanvasDialog
         g.Text(_thumbnail == null ? "새 캔버스" : "캔버스", title, TextMain, Px(24), Px(22));
         if (_thumbnail != null)
         {
-            Segmented(g, "mode", Px(148), Px(16), Px(34), ["여백 늘리기", "새 캔버스"], _new ? 1 : 0,
-                label, i => { FocusField(); _new = i == 1; }, Px(118));
-            Button(g, "join", Box(432,16,166,34), "이미지 이어 붙이기…", label, () => { _join = true; Destroy(); });
+            Segmented(g, "mode", Px(111), Px(16), Px(34), ["여백 늘리기", "새 캔버스", "크기 변경"], _resize ? 2 : _new ? 1 : 0,
+                label, i => { FocusField(); _new = i == 1; _resize = i == 2; }, Px(100));
+            Button(g, "join", Box(440,16,163,34), "이미지 이어 붙이기…", label, () => { _join = true; Destroy(); });
         }
         AddItem("close", Box(620, 15, 36, 36), Destroy);
         Icons.Draw(g, IconKind.Close, Px(638), Px(33), Px(14), IsHover("close") ? TextMain : TextSub);
@@ -31,6 +31,7 @@ internal sealed unsafe partial class CanvasDialog
         Text("높이 (px)", 508, 80);
         Field(g, Wide, Box(352, 103, 144, 35), label);
         Field(g, High, Box(508, 103, 144, 35), label);
+        if (_resize) { RenderResize(g,label,hint); return; }
         if (_new)
         {
             Text("자주 쓰는 크기", 352, 158);
@@ -145,7 +146,7 @@ internal sealed unsafe partial class CanvasDialog
         g.FillRoundRect(0xFF16161D, Px(24), Px(80), Px(306), Px(204), Px(9));
         Array.Clear(_handles);
         int w = Values[Wide], h = Values[High];
-        if (!CanvasSpec.Fits(w,h) || !_new && (w < _width || h < _height)) return;
+        if (!CanvasSpec.Fits(w,h) || !_new && !_resize && (w < _width || h < _height)) return;
         _ratio = Math.Min(Px(230)/(float)w, Px(142)/(float)h);
         if (_drag is { } active)
             _ratio = Math.Min(active.Ratio, Math.Min(Px(268)/(float)w, Px(166)/(float)h));
@@ -158,6 +159,12 @@ internal sealed unsafe partial class CanvasDialog
             else y = Math.Clamp(y + (d.Side == Top ? -offset : offset), Px(98), Px(266)-sh);
         }
         var canvas = new RECT(x,y,x+sw,y+sh);
+        if (_resize && _thumbnail != null)
+        {
+            if (_thumbnail.PreserveAlpha) Checker(g,canvas);
+            g.DrawSurface(_thumbnail,x,y,sw,sh);
+            return;
+        }
         DrawColor(g,canvas);
         g.Rect(PanelBorder,S,x,y,sw,sh);
         if (_new || _thumbnail == null) return;

@@ -122,7 +122,7 @@ internal sealed partial class TrayApp
         {
             _history = new HistoryWindow(EditFromHistory, CopyFromHistory,
                 () => { _history = null; MemoryTrimmer.Trim(); },
-                () => _editor?.ReloadHistory(), () => _editor?.CurrentHistoryId) { JoinImages = JoinImages };
+                () => _editor?.ReloadHistory(), () => _editor?.CurrentHistoryId) { JoinImages = JoinImages, PinImage = PinFromHistory };
         }
         catch (Exception ex)
         {

@@ -40,11 +40,14 @@ internal static class ObjectScale
         return (minimum, maximum);
     }
 
-    public static Annotation Apply(Annotation original, PointF anchor, float factor, Gfx g)
+    public static Annotation Apply(Annotation original, PointF anchor, float factor, Gfx g, float? vertical = null)
     {
         if (!float.IsFinite(factor) || factor <= 0) throw new ArgumentOutOfRangeException(nameof(factor));
         var item = original.Clone();
-        PointF Map(PointF p) => Point(p, anchor, factor);
+        float sx = factor, sy = vertical ?? factor;
+        // 캔버스는 정수 픽셀로 반올림되므로 좌표를 각 축의 실제 크기에 맞춘다.
+        PointF Map(PointF p) => new(anchor.X+(p.X-anchor.X)*sx,anchor.Y+(p.Y-anchor.Y)*sy);
+        factor = Math.Min(sx,sy);
         switch (item)
         {
             case RectAnnotation shape:
@@ -66,7 +69,8 @@ internal static class ObjectScale
                 break;
             case ArrowAnnotation arrow:
                 arrow.From = Map(arrow.From); arrow.To = Map(arrow.To);
-                arrow.Bends = arrow.Bends?.Scale(factor);
+                if (arrow.Bends is { } bends)
+                    arrow.Bends = new(bends.First*sx,bends.Second*sy,bends.Third*sx);
                 break;
             case PenAnnotation pen:
                 for (int i = 0; i < pen.Points.Count; i++) pen.Points[i] = Map(pen.Points[i]);

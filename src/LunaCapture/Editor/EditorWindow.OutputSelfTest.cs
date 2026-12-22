@@ -68,6 +68,7 @@ internal sealed unsafe partial class EditorWindow
         {
             s.ImageFolder = dir;
             s.ShowToolbarShortcuts = false;
+            TestPinAndResize(dir);
             var barTest = Start(new PhotoOutput("toolbar.png"));
             barTest.OnResize(1180, 720);
             int plainHeight = barTest._toolbar.Height;
@@ -250,6 +251,22 @@ internal sealed unsafe partial class EditorWindow
                     File.Exists(joined.SavedPath) == s.AutoSaveImage && (joined.HistoryId != null) == s.KeepHistory,
                     $"이어 붙이기 완료 {mask}");
                 if (mask == 0) { discard = true; Check(win.Close(),"이어 붙이기 버리기"); }
+
+                var resized = new PhotoOutput($"크기-{mask}.png");
+                var changed = Start(resized);
+                changed.ResizeImage(new CanvasSpec(false,120,90,0,0,0) { Resize=true });
+                Check(changed.Close() == (mask != 0) && copies.Count == (s.AutoCopyImage ? 1 : 0) &&
+                    File.Exists(resized.SavedPath) == s.AutoSaveImage && (resized.HistoryId != null) == s.KeepHistory,
+                    $"크기 변경 후 완료 {mask}");
+                if (s.AutoCopyImage) Check(copies[0].Width == 120 && copies[0].Height == 90,"변경된 크기로 복사");
+                if (s.AutoSaveImage) Check(GdiPlus.LoadImage(resized.SavedPath!) is { Width:120,Height:90 },"변경된 크기로 저장");
+                if (s.KeepHistory)
+                {
+                    var record = HistoryStore.LoadAll().Single(x => x.Id == resized.HistoryId);
+                    Check(HistoryStore.LoadOriginal(record.Id) is { Width:120,Height:90 } &&
+                        HistoryStore.LoadItems(record).Single() is RectAnnotation { A.X:6, A.Y:6, Width:2 },"변경된 크기와 객체 복원");
+                }
+                if (mask == 0) { discard = true; Check(changed.Close(),"변경한 크기 버리기"); }
 
                 var photo = new PhotoOutput($"자동-{mask}.png");
                 var editor = Start(photo);

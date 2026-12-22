@@ -12,7 +12,11 @@ internal sealed unsafe partial class CanvasDialog : PanelWindow
     const int Wide = 0, High = 1, Left = 2, Right = 3, Top = 4, Bottom = 5, CustomColor = 6;
     readonly int _width, _height;
     readonly int[] _expand = new int[6], _blank = [1280, 720];
-    int[] Values => _new ? _blank : _expand;
+    const int Percent = 2;
+    readonly int[] _resizeValues = [0,0,100];
+    bool _resize, _locked = true, _hasMask;
+    int _lastAxis = Wide;
+    int[] Values => _resize ? _resizeValues : _new ? _blank : _expand;
     readonly uint[] _colors = [0xFFFFFFFF, 0xFFFFFFFF];
     uint Color { get => _colors[_new ? 1 : 0]; set => _colors[_new ? 1 : 0] = value; }
     bool _new;
@@ -29,9 +33,10 @@ internal sealed unsafe partial class CanvasDialog : PanelWindow
     bool _join;
     public static CanvasSpec? Show(nint owner, GdiSurface? source, bool create) => Show(owner,source,create,out _);
 
-    public static CanvasSpec? Show(nint owner, GdiSurface? source, bool create, out bool join)
+    public static CanvasSpec? Show(nint owner, GdiSurface? source, bool create, out bool join,
+        bool resize = false, bool hasMask = false)
     {
-        var dialog = new CanvasDialog(source, create);
+        var dialog = new CanvasDialog(source, create) { _resize = resize, _hasMask = hasMask };
         try
         {
             bool ok = LunaPopup.RunModal(dialog, owner, dialog.Layout, dialog.HandlePickerKey);
@@ -47,6 +52,8 @@ internal sealed unsafe partial class CanvasDialog : PanelWindow
         if (source == null) return;
         _width = source.Width;
         _height = source.Height;
+        _resizeValues[Wide] = _width;
+        _resizeValues[High] = _height;
         _expand[Wide] = _width;
         _expand[High] = _height;
         if (source.PreserveAlpha) _colors[0] = 0;
@@ -106,6 +113,7 @@ internal sealed unsafe partial class CanvasDialog : PanelWindow
     {
         var a = Values;
         a[field] = value;
+        if (_resize) { ResizeValue(field,value); return; }
         if (_new) return;
         if (field is Wide or High)
         {
@@ -123,7 +131,9 @@ internal sealed unsafe partial class CanvasDialog : PanelWindow
     string? Problem()
     {
         if (_draft == "") return "숫자를 입력하세요.";
-        if (!_new && (Values[Wide] < _width || Values[High] < _height)) return "원본보다 작게 만들려면 영역 선택에서 자르기를 사용하세요.";
+        if (_resize && CanvasSpec.Fits(Values[Wide],Values[High]))
+            return Values[Wide] == _width && Values[High] == _height ? "바꿀 크기를 입력해 주세요." : null;
+        if (!_resize && !_new && (Values[Wide] < _width || Values[High] < _height)) return "사진을 줄이려면 위에서 [크기 변경]을 선택하세요.";
         if (!CanvasSpec.Fits(Values[Wide], Values[High])) return "한 변은 1~32,767픽셀, 전체는 3,355만 픽셀까지 가능해요.";
         if (!_new && Values[Wide] == _width && Values[High] == _height) return "늘릴 여백을 정해 주세요.";
         return null;
@@ -132,7 +142,9 @@ internal sealed unsafe partial class CanvasDialog : PanelWindow
     void Apply()
     {
         if (Problem() != null) return;
-        _result = new(_new, Values[Wide], Values[High], _new ? 0 : Values[Left], _new ? 0 : Values[Top], Color);
+        _result = _resize
+            ? new(false,Values[Wide],Values[High],0,0,0) { Resize = true, Flatten = FlattenResize }
+            : new(_new, Values[Wide], Values[High], _new ? 0 : Values[Left], _new ? 0 : Values[Top], Color);
         Destroy();
     }
 
@@ -175,6 +187,13 @@ internal sealed unsafe partial class CanvasDialog : PanelWindow
         if (key == Win.VK_RETURN) { Apply(); return; }
         if (key == 9)
         {
+            if (_resize)
+            {
+                int fields = _locked ? 3 : 2;
+                int n = Win.IsKeyDown(Win.VK_SHIFT) ? (Math.Max(0,_focus)+fields-1)%fields : (_focus+1)%fields;
+                FocusField(n);
+                return;
+            }
             int count = Values.Length + 1;
             int i = _focus == CustomColor ? count-1 : _focus;
             int next = Win.IsKeyDown(Win.VK_SHIFT) ? (Math.Max(0, i)+count-1)%count : (i+1)%count;
@@ -194,7 +213,7 @@ internal sealed unsafe partial class CanvasDialog : PanelWindow
 
     int Edge(int x, int y)
     {
-        if (!_new)
+        if (!_new && !_resize)
             for (int i = 0; i < _handles.Length; i++)
             {
                 var b = _handles[i];

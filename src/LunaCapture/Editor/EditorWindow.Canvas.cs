@@ -16,12 +16,14 @@ internal sealed unsafe partial class EditorWindow
 
     static void AppendCanvasCommands(nint menu)
     {
+        User32.AppendMenuW(menu, Win.MF_STRING, 41, "화면에 고정\tCtrl+P");
+        User32.AppendMenuW(menu, Win.MF_STRING, 42, "이미지 크기 변경…\tCtrl+R");
         User32.AppendMenuW(menu, Win.MF_STRING, 30, "여백 늘리기…\tCtrl+Shift+E");
         User32.AppendMenuW(menu, Win.MF_STRING, 31, "새 캔버스…\tCtrl+N");
         User32.AppendMenuW(menu, Win.MF_STRING, 40, "이미지 이어 붙이기…");
     }
 
-    internal void OpenCanvas(bool create)
+    internal void OpenCanvas(bool create, bool resize = false)
     {
         if (_pickingImages || _closing || ViewBusy || _options != null || !FinishNumberEdit(true)) return;
         var previous = _doc;
@@ -31,7 +33,11 @@ internal sealed unsafe partial class EditorWindow
         CanvasSpec? result;
         bool join;
         _pickingImages = true;
-        try { result = CanvasDialog.Show(Handle, Editing == null ? _committed : _work, create, out join); }
+        try
+        {
+            result = CanvasDialog.Show(Handle, Editing == null ? _committed : _work, create, out join,
+                resize, _items.Any(a => a is MosaicAnnotation or PatchAnnotation));
+        }
         finally { _pickingImages = false; }
         if (_closing || _doc != previous) return;
         if (join) { JoinFiles?.Invoke(); return; }
@@ -43,9 +49,44 @@ internal sealed unsafe partial class EditorWindow
                 if (NewCanvasDocument != null) SwitchTo(NewCanvasDocument(spec.Build(null)));
                 else ShowStatus("이 창에서는 새 캔버스를 만들 수 없어요.");
             }
+            else if (spec.Resize) ResizeImage(spec);
             else ExpandCanvas(spec);
         }
         catch (OutOfMemoryException) { _output.Error(Handle, CanvasDialog.MemoryError); }
+        catch (InvalidOperationException ex)
+        {
+            Log.Error(ex);
+            _output.Error(Handle,"이미지 크기를 바꾸지 못했어요. 다른 크기로 다시 시도해 주세요.");
+        }
+    }
+
+    void ResizeImage(CanvasSpec spec)
+    {
+        if (!CanvasSpec.Fits(spec.Width,spec.Height) || spec.Width == _base.Width && spec.Height == _base.Height) return;
+        CommitText();
+        var before = Snapshot();
+        bool flatten = spec.Flatten || before.Any(a => a is MosaicAnnotation or PatchAnnotation);
+        var history = new CanvasHistory(_canvasHistory,spec.Width,spec.Height,flatten ? before : []);
+        var image = history.Resize(_base);
+        var next = new List<Annotation>();
+        if (!flatten && before.Count > 0)
+        {
+            using var g = MeasureGfx();
+            float sx = spec.Width / (float)_base.Width, sy = spec.Height / (float)_base.Height;
+            foreach (var item in before)
+                next.Add(ObjectScale.Apply(item,default,sx,g,sy));
+        }
+        _undo.EnsureCapacity(_undo.Count+1);
+        EnsureCanvasSurfaces(spec.Width,spec.Height);
+        PushUndo(before);
+        _items.Clear();
+        _items.AddRange(next);
+        ClearSelection();
+        _marquee = null;
+        _canvasHistory = history;
+        RestoreMaskView();
+        SetBase(image);
+        ShowOutputStatus($"{spec.Width} × {spec.Height}px로 바꿨어요. Ctrl+Z로 되돌릴 수 있어요.");
     }
 
     void ExpandCanvas(CanvasSpec spec)

@@ -160,7 +160,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     /// <summary>
     /// 지금 문서를 (바뀐 게 있으면) 저장하고 다른 캡처로 바꾼다. 창은 그대로, 그림·주석·되돌리기 기록만 교체.
     /// </summary>
-    bool SwitchTo(EditorDocument doc, Func<bool>? verifyJoinSources = null)
+    bool SwitchTo(EditorDocument doc, Func<bool>? verifyJoinSources = null, string? status = null)
     {
         if (MovingObjects || _dragging && (_active is ArrowAnnotation || MovingLineHandle)) OnMouseUp();
         FinishSizeInput(true);
@@ -171,7 +171,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         _doc = doc;
         _lastClickItem = null;
         _lastClickTick = 0;
-        if (doc.OpenedFileName != null || doc.BlankCanvas || verifyJoinSources != null) _tool = Tool.Rect;
+        if (doc.OpenedFileName != null || doc.BlankCanvas || verifyJoinSources != null || status != null) _tool = Tool.Rect;
         _base = doc.Original;
         _canvasHistory = null;
         _shapeKind = ShapeKind.Rect;
@@ -191,8 +191,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         if (_panel != null) { _panel.CurrentId = doc.HistoryId; _panel.RevealCurrent(); }
         SetBase(_base);
         _output.Reset();
-        ShowStatus(verifyJoinSources != null ? JoinedStatus : doc.BlankCanvas ? BlankCanvasStatus :
-            doc.OpenedFileName != null ? FileOpenedStatus : HistoryOpenedStatus);
+        ShowStatus(status ?? (verifyJoinSources != null ? JoinedStatus : doc.BlankCanvas ? BlankCanvasStatus :
+            doc.OpenedFileName != null ? FileOpenedStatus : HistoryOpenedStatus));
         return true;
     }
 
@@ -910,6 +910,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 break;
             case ItemKind.Line: _stripOpen = false; ChooseLineOption(item.Value); Invalidate(); break;
             case ItemKind.ShapeColor: TogglePaint(item.Inside); break;
+            case ItemKind.Pin: PinPhoto(); break;
             case ItemKind.Canvas: OpenCanvas(create: false); break;
             case ItemKind.OpenImage: OpenImageFile(); break;
             case ItemKind.InsertImage: PickImages(); break;
@@ -1041,6 +1042,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 case 'C':
                 case 'S': RunOutput(vk, whole: false); break;
                 case 'X': if (_marquee != null) CutRegion(); break;
+                case 'P': if (!repeat) PinPhoto(); break;
+                case 'R': if (!repeat) OpenCanvas(create:false,resize:true); break;
                 case 'N': if (!repeat) OpenCanvas(create: true); break;
                 case 'E' when shift: if (!repeat) OpenCanvas(create: false); break;
                 case 'O': OpenImageFile(); break;
@@ -1536,6 +1539,12 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         catch (OutOfMemoryException)
         {
             _output.Error(Handle, CanvasDialog.MemoryError);
+            return;
+        }
+        catch (InvalidOperationException ex)
+        {
+            Log.Error(ex);
+            _output.Error(Handle,"이미지를 다시 만들지 못했어요. 현재 작업을 유지해요.");
             return;
         }
         to.Push(current);
@@ -2064,6 +2073,33 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             DrawOnto(_work, _active);
         }
         Invalidate();
+    }
+
+    internal Action<PixelImage>? Pin { get; init; }
+    internal const string PinnedStatus = "고정한 사진의 사본을 열었어요.";
+
+    internal void EditPinned(PixelImage image, Func<PixelImage,EditorDocument> make)
+    {
+        if (!CanJoin || !FinishNumberEdit(true)) return;
+        BringToFront();
+        // 같은 이미지에서 고정하고 바로 돌아온 경우 기존 객체와 되돌리기 기록도 유지한다.
+        if (image.Width == _base.Width && image.Height == _base.Height &&
+            Composite().Bgra.AsSpan().SequenceEqual(image.Bgra)) return;
+        SwitchTo(make(image),status:PinnedStatus);
+    }
+
+    void PinPhoto()
+    {
+        if (!CanJoin || !FinishNumberEdit(true)) return;
+        if (Pin == null) { ShowStatus("미리보기에서는 고정할 수 없어요."); return; }
+        _stripOpen = false;
+        try
+        {
+            var photo = RegionRect() is { } r ? RegionImage(r) : Composite();
+            Pin(photo);
+            ShowOutputStatus("화면에 고정했어요. 휠로 크기를 바꾸고 우클릭으로 설정을 열 수 있어요.");
+        }
+        catch (Exception ex) { Log.Error(ex); _output.Error(Handle,"사진을 고정하지 못했어요. 크기를 줄여 보세요."); }
     }
 
     PixelImage Composite()

@@ -347,6 +347,8 @@ internal sealed unsafe partial class EditorWindow
             {
                 case 30 or 31: OpenCanvas(command == 31); break;
                 case 40: JoinFiles?.Invoke(); break;
+                case 41: PinPhoto(); break;
+                case 42: OpenCanvas(false,resize:true); break;
                 case 32: CopyStyle(paint: false); break;
                 case 33: PasteStyle(); break;
                 case 34: ToggleStyles(); break;
