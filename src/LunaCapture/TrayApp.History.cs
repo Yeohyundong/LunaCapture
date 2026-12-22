@@ -14,7 +14,7 @@ internal sealed partial class TrayApp
     void RunHistoryCleanup()
     {
         int days = HistoryStore.RetentionDays;
-        if (!Settings.KeepHistory || days == 0 || _history?.Confirming == true || _settingsWindow != null ||
+        if (_joining || !Settings.KeepHistory || days == 0 || _history?.Confirming == true || _settingsWindow != null ||
             _busy || _finishingCapture || _finishingRecording || IsRecording) return;
         try
         {
@@ -72,6 +72,44 @@ internal sealed partial class TrayApp
         return null;
     }
 
+    bool _joining;
+
+    void JoinImages(HistoryEntry[]? entries)
+    {
+        if (_joining || _editor?.CanJoin == false) return;
+        _joining = true;
+        nint owner = entries != null ? _history?.Handle ?? Handle : _editor?.Handle ?? Handle;
+        nint other = entries != null ? _editor?.Handle ?? 0 : _history?.Handle ?? 0;
+        bool disable = other != 0 && User32.IsWindowEnabled(other) != 0;
+        bool editing = false;
+        try
+        {
+            if (disable) User32.EnableWindow(other,0);
+            bool Edit(PixelImage image, Func<bool> verify)
+            {
+                var doc = MakeDocument(image, [], new PhotoOutput(), pendingCapture:true);
+                return _editor != null ? _editor.OpenJoined(doc,verify) :
+                    verify() && OpenEditor(doc,EditorWindow.JoinedStatus);
+            }
+            var result = JoinDialog.Show(owner,entries,_editor?.CurrentHistoryId,Edit,
+                image => ClipboardService.SetImage(Handle,image));
+            editing = result.Editing;
+            if (result.Copied) Notify("이어 붙이기","사진을 한 장으로 복사했어요.",Win.NIIF_INFO);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex);
+            LunaPopup.Alert(owner,"사진을 불러오지 못했어요. 파일을 확인해 주세요.","이어 붙이기",warning:true);
+        }
+        finally
+        {
+            if (disable) User32.EnableWindow(other,1);
+            _joining = false;
+            if (editing) _editor?.BringToFront();
+            MemoryTrimmer.Trim();
+        }
+    }
+
     void OpenHistory()
     {
         if (_history != null) { _history.BringToFront(); return; }
@@ -84,7 +122,7 @@ internal sealed partial class TrayApp
         {
             _history = new HistoryWindow(EditFromHistory, CopyFromHistory,
                 () => { _history = null; MemoryTrimmer.Trim(); },
-                () => _editor?.ReloadHistory(), () => _editor?.CurrentHistoryId);
+                () => _editor?.ReloadHistory(), () => _editor?.CurrentHistoryId) { JoinImages = JoinImages };
         }
         catch (Exception ex)
         {

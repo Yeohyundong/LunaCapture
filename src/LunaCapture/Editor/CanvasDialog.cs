@@ -26,10 +26,18 @@ internal sealed unsafe partial class CanvasDialog : PanelWindow
     float _ratio;
     (int Side, int Start, int Value, float Ratio, int Anchor)? _drag;
 
-    public static CanvasSpec? Show(nint owner, GdiSurface? source, bool create)
+    bool _join;
+    public static CanvasSpec? Show(nint owner, GdiSurface? source, bool create) => Show(owner,source,create,out _);
+
+    public static CanvasSpec? Show(nint owner, GdiSurface? source, bool create, out bool join)
     {
         var dialog = new CanvasDialog(source, create);
-        try { return LunaPopup.RunModal(dialog, owner, dialog.Layout, dialog.HandlePickerKey) ? dialog._result : null; }
+        try
+        {
+            bool ok = LunaPopup.RunModal(dialog, owner, dialog.Layout, dialog.HandlePickerKey);
+            join = ok && dialog._join;
+            return ok ? dialog._result : null;
+        }
         finally { dialog._thumbnail?.Dispose(); }
     }
 
@@ -59,20 +67,8 @@ internal sealed unsafe partial class CanvasDialog : PanelWindow
 
     void Layout(nint owner)
     {
-        RECT r = default;
-        POINT pt;
-        bool attached = owner != 0 && User32.GetWindowRect(owner, &r) != 0;
-        if (attached) pt = new POINT { X = r.Left + r.Width/2, Y = r.Top + r.Height/2 };
-        else User32.GetCursorPos(&pt);
-        var mi = new MONITORINFO { cbSize = (uint)sizeof(MONITORINFO) };
-        User32.GetMonitorInfoW(User32.MonitorFromPoint(pt, Win.MONITOR_DEFAULTTONEAREST), &mi);
-        var work = mi.rcWork;
-        if (!attached) pt = new POINT { X = work.Left + work.Width/2, Y = work.Top + work.Height/2 };
-        CreatePanel(pt.X, pt.Y, false, "캔버스");
-        Imm32.ImmAssociateContext(Handle, 0);
-        S = Math.Min(S, Math.Min(work.Width / (W + 16f), work.Height / (H + 16f)));
-        SetBounds(Math.Clamp(pt.X - Px(W)/2, work.Left, work.Right - Px(W)),
-            Math.Clamp(pt.Y - Px(H)/2, work.Top, work.Bottom - Px(H)), Px(W), Px(H));
+        PlacePanel(owner,"캔버스",W,H);
+        Imm32.ImmAssociateContext(Handle,0);
     }
 
     void FocusField(int field = -1)

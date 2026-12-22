@@ -16,7 +16,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
 
     const uint CmdRegion = 100, CmdRepeat = 101, CmdRecord = 103,
         CmdOpenImageFolder = 110, CmdOpenVideoFolder = 111,
-        CmdSettings = 120, CmdHistory = 150, CmdOpenEditor = 151, CmdOpenFile = 152, CmdNewCanvas = 153, CmdExit = 199;
+        CmdSettings = 120, CmdHistory = 150, CmdOpenEditor = 151, CmdOpenFile = 152, CmdNewCanvas = 153, CmdJoinFiles = 154, CmdExit = 199;
 
     static AppSettings Settings => AppSettings.Current;
     static string SaveFolder => Settings.ImageFolderOrDefault;
@@ -59,7 +59,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
                 return 1;
             case Win.WM_HOTKEY:
             case MsgHookHotkey:
-                if (!LunaPopup.ModalOpen) DispatchHotkey(wParam, lParam);
+                if (!_joining && !LunaPopup.ModalOpen) DispatchHotkey(wParam, lParam);
                 return 0;
 
             case Win.WM_DISPLAYCHANGE:
@@ -74,7 +74,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
                 return 0;
 
             case TrayCallback:
-                if (LunaPopup.ModalOpen) return 0;
+                if (_joining || LunaPopup.ModalOpen) return 0;
                 switch ((uint)Win.LoWord(lParam))
                 {
                     case Win.NIN_SELECT:
@@ -244,6 +244,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
             OpenEntryAsDocument, () => OpenSettings(fromEditor: true), PickImageDocument)
         {
             NewCanvasDocument = MakeBlankCanvas,
+            JoinFiles = () => JoinImages(null),
             HistoryDeleted = () => _history?.Reload(),
             RepeatKey = () => _hasRepeatKey && _lastArea is { Available: true } ? _repeatShortcut.ToString() : null
         };
@@ -286,6 +287,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
         User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenEditor, "편집 창 열기");
         User32.AppendMenuW(menu, Win.MF_STRING, CmdNewCanvas, "새 캔버스…");
         User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenFile, "이미지 파일 열기…");
+        User32.AppendMenuW(menu, Win.MF_STRING, CmdJoinFiles, "이미지 이어 붙이기…");
         User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
         User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenImageFolder, "이미지와 GIF 폴더 열기");
         User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenVideoFolder, "동영상 폴더 열기");
@@ -329,6 +331,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
                 }
                 break;
             case CmdOpenFile: OpenImageFromTray(); break;
+            case CmdJoinFiles: JoinImages(null); break;
             case CmdExit: if (_editor == null || _editor.Close(allowDiscard: true)) Destroy(); break;
         }
     }

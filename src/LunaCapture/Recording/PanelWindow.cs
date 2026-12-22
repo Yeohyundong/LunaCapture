@@ -47,6 +47,23 @@ internal abstract unsafe class PanelWindow : NativeWindow
         User32.SetWindowDisplayAffinity(hwnd, Win.WDA_EXCLUDEFROMCAPTURE);
     }
 
+    protected void PlacePanel(nint owner, string title, int w, int h)
+    {
+        RECT r = default;
+        POINT pt;
+        bool attached = owner != 0 && User32.GetWindowRect(owner, &r) != 0;
+        if (attached) pt = new POINT { X = r.Left + r.Width/2, Y = r.Top + r.Height/2 };
+        else User32.GetCursorPos(&pt);
+        var mi = new MONITORINFO { cbSize = (uint)sizeof(MONITORINFO) };
+        User32.GetMonitorInfoW(User32.MonitorFromPoint(pt, Win.MONITOR_DEFAULTTONEAREST), &mi);
+        var work = mi.rcWork;
+        if (!attached) pt = new POINT { X = work.Left + work.Width/2, Y = work.Top + work.Height/2 };
+        CreatePanel(pt.X, pt.Y, false, title);
+        S = Math.Min(S, Math.Min(work.Width / (w + 16f), work.Height / (h + 16f)));
+        SetBounds(Math.Clamp(pt.X - Px(w)/2, work.Left, work.Right - Px(w)),
+            Math.Clamp(pt.Y - Px(h)/2, work.Top, work.Bottom - Px(h)), Px(w), Px(h));
+    }
+
     protected void SetBounds(int x, int y, int w, int h)
     {
         Width = w; Height = h;

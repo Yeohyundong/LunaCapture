@@ -17,6 +17,7 @@ internal sealed unsafe partial class HistoryWindow : NativeWindow
     const uint WM_MOUSEWHEEL = 0x020A;
 
     readonly Action<HistoryEntry> _onEdit, _onCopy;
+    internal required Action<HistoryEntry[]> JoinImages { get; init; }
     readonly Action _onClosed, _onChanged;
     readonly Func<string?> _editing;
     internal bool Confirming { get; private set; }
@@ -43,7 +44,7 @@ internal sealed unsafe partial class HistoryWindow : NativeWindow
     GdiSurface? _back;
     GdiFont? _title, _body, _small, _badge;
 
-    public HistoryWindow(Action<HistoryEntry> onEdit, Action<HistoryEntry> onCopy, Action onClosed, Action onChanged, Func<string?> editing)
+    public HistoryWindow(Action<HistoryEntry> onEdit, Action<HistoryEntry> onCopy, Action onClosed, Action onChanged, Func<string?> editing, bool show = true)
     {
         _onEdit = onEdit;
         _onCopy = onCopy;
@@ -69,6 +70,7 @@ internal sealed unsafe partial class HistoryWindow : NativeWindow
         User32.AdjustWindowRectExForDpi(&r, Win.WS_OVERLAPPEDWINDOW, 0, 0, User32.GetDpiForWindow(Handle));
         User32.SetWindowPos(Handle, 0, work.Left + (work.Width - r.Width) / 2, work.Top + (work.Height - r.Height) / 2,
             r.Width, r.Height, Win.SWP_NOZORDER | Win.SWP_NOACTIVATE);
+        if (!show) return;
         User32.ShowWindow(Handle, Win.SW_SHOW);
         User32.ForceForeground(Handle);
     }
@@ -332,6 +334,20 @@ internal sealed unsafe partial class HistoryWindow : NativeWindow
         ShowStatus(e.Kind == "image" ? "이미지를 클립보드에 복사했어요" : "파일을 클립보드에 복사했어요");
     }
 
+    void JoinSelected()
+    {
+        if (Confirming || _selection.Count < 2) return;
+        var selected = _entries.Where(e => _selection.Contains(e.Id)).ToArray();
+        if (selected.Length != _selection.Count || selected.Any(e => e.Kind != "image"))
+        {
+            ShowStatus("사진만 선택하면 이어 붙일 수 있어요.");
+            return;
+        }
+        Confirming = true;
+        try { JoinImages(selected); }
+        finally { Confirming = false; }
+    }
+
     void DeleteSelected() => DeleteEntries(_entries.Where(e => _selection.Contains(e.Id)).ToList(),
         $"선택한 기록 {_selection.Count}개를 삭제할까요?");
 
@@ -358,6 +374,7 @@ internal sealed unsafe partial class HistoryWindow : NativeWindow
         nint menu = User32.CreatePopupMenu();
         User32.AppendMenuW(menu, Win.MF_STRING, 1, image ? "다시 편집하기\tEnter" : "열기\tEnter");
         User32.AppendMenuW(menu, Win.MF_STRING | (_selection.Count > 1 ? 1u : 0u), 2, "복사\tCtrl+C");
+        if (_selection.Count >= 2) User32.AppendMenuW(menu, Win.MF_STRING, 5, "이어 붙이기…");
         User32.AppendMenuW(menu, Win.MF_STRING | (exists ? 0u : 0x1u), 3, "파일 위치 열기");
         User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
         User32.AppendMenuW(menu, Win.MF_STRING, 4, $"선택 {_selection.Count}개 삭제\tDel");
@@ -371,6 +388,7 @@ internal sealed unsafe partial class HistoryWindow : NativeWindow
             case 2: CopySelected(); break;
             case 3: Shell32.ShellExecuteW(0, "open", "explorer.exe", $"/select,\"{e.FilePath}\"", null, Win.SW_SHOW); break;
             case 4: DeleteSelected(); break;
+            case 5: JoinSelected(); break;
         }
     }
 

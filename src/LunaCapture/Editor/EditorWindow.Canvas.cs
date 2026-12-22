@@ -8,10 +8,17 @@ internal sealed unsafe partial class EditorWindow
     internal const string BlankCanvasStatus = "빈 캔버스에 그림을 넣거나 그려 보세요.";
     internal Func<PixelImage, EditorDocument>? NewCanvasDocument { get; init; }
 
+    internal Action? JoinFiles { get; init; }
+    internal bool CanJoin => !_pickingImages && !_closing && !ViewBusy && _options == null;
+    internal const string JoinedStatus = "사진을 한 장으로 만들었어요. 원본은 그대로예요.";
+    internal bool OpenJoined(EditorDocument doc, Func<bool> verify) =>
+        CanJoin && SwitchTo(doc,verify);
+
     static void AppendCanvasCommands(nint menu)
     {
         User32.AppendMenuW(menu, Win.MF_STRING, 30, "여백 늘리기…\tCtrl+Shift+E");
         User32.AppendMenuW(menu, Win.MF_STRING, 31, "새 캔버스…\tCtrl+N");
+        User32.AppendMenuW(menu, Win.MF_STRING, 40, "이미지 이어 붙이기…");
     }
 
     internal void OpenCanvas(bool create)
@@ -22,10 +29,13 @@ internal sealed unsafe partial class EditorWindow
         _toolbar.HoverIndex = -1;
         Invalidate();
         CanvasSpec? result;
+        bool join;
         _pickingImages = true;
-        try { result = CanvasDialog.Show(Handle, Editing == null ? _committed : _work, create); }
+        try { result = CanvasDialog.Show(Handle, Editing == null ? _committed : _work, create, out join); }
         finally { _pickingImages = false; }
-        if (result is not { } spec || _closing || _doc != previous) return;
+        if (_closing || _doc != previous) return;
+        if (join) { JoinFiles?.Invoke(); return; }
+        if (result is not { } spec) return;
         try
         {
             if (spec.New)

@@ -13,8 +13,11 @@ internal sealed unsafe partial class CanvasDialog
         using var hint = new GdiFont(UiFonts.Medium, Px(13), false);
         g.Text(_thumbnail == null ? "새 캔버스" : "캔버스", title, TextMain, Px(24), Px(22));
         if (_thumbnail != null)
-            Segmented(g, "mode", Px(218), Px(16), Px(34), ["여백 늘리기", "새 캔버스"], _new ? 1 : 0,
+        {
+            Segmented(g, "mode", Px(148), Px(16), Px(34), ["여백 늘리기", "새 캔버스"], _new ? 1 : 0,
                 label, i => { FocusField(); _new = i == 1; }, Px(118));
+            Button(g, "join", Box(432,16,166,34), "이미지 이어 붙이기…", label, () => { _join = true; Destroy(); });
+        }
         AddItem("close", Box(620, 15, 36, 36), Destroy);
         Icons.Draw(g, IconKind.Close, Px(638), Px(33), Px(14), IsHover("close") ? TextMain : TextSub);
         g.FillRect(PanelBorder, 0, Px(64), Width, 1);

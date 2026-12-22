@@ -19,7 +19,7 @@ internal sealed unsafe partial class TrayApp
     bool _manualCheck, _menuOpen, _applyingUpdate;
     bool _finishingCapture, _finishingRecording;
     Editor.UpdateNotesWindow? _updateNotes;
-    bool IsUpdateBusy => _busy || _finishingCapture || _finishingRecording;
+    bool IsUpdateBusy => _joining || _busy || _finishingCapture || _finishingRecording;
 
     int _updateFailures;
     string? _updateError;

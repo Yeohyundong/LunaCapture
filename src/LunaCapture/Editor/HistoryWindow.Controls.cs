@@ -8,7 +8,7 @@ internal sealed unsafe partial class HistoryWindow
     static readonly string[] Kinds = ["", "image", "gif", "mp4"];
     static readonly string[] Labels = ["전체", "이미지", "GIF", "동영상"];
     static readonly string[] Periods = ["전체 기간", "오늘", "최근 7일", "최근 30일", "7일 이전", "30일 이전", "90일 이전", "직접 지정…"];
-    const int Period = 4, Retention = 5, All = 6, Delete = 7, DeleteAll = 8;
+    const int Period = 4, Retention = 5, All = 6, Delete = 7, DeleteAll = 8, Join = 9;
     readonly Dictionary<int, RECT> _controls = [];
     int _controlHover = -1, _preset;
     bool Filtered => _kind != 0 || _period != default;
@@ -48,7 +48,7 @@ internal sealed unsafe partial class HistoryWindow
         }
 
         g.Text("캡처 기록", _title!, TextMain, margin, Px(31) - g.LineHeight(_title!) / 2);
-        string summary = $"{_all.Count} / {AppSettings.Current.HistoryMax}개  ·  {HistoryStore.SizeText(_totalBytes)}";
+        string summary = $"{_all.Count} / {AppSettings.Current.HistoryMax}개  ({HistoryStore.SizeText(_totalBytes)})";
         g.Text(summary, _body!, TextSub, margin + g.MeasureWidth("캡처 기록", _title!) + Px(14), Px(31) - g.LineHeight(_body!) / 2);
         int days = HistoryStore.RetentionDays;
         Button(Retention, right - Px(250), 14, 142, days == 0 ? "자동 정리 꺼짐" : $"자동 정리 {days}일", days > 0);
@@ -70,12 +70,14 @@ internal sealed unsafe partial class HistoryWindow
 
         int baseline = HeaderH - Px(22);
         string hint = _status.Length > 0 ? _status : _selection.Count > 0
-            ? $"{_selection.Count}개 선택  ·  {HistoryStore.SizeText(_selection.Sum(id => _sizes[id]))}  ·  Del 삭제   Esc 선택 해제"
-            : Filtered ? $"검색 결과 {_entries.Count}개  ·  {HistoryStore.SizeText(_visibleBytes)}  ·  결과 삭제는 현재 조건에만 적용돼요."
-            : "체크박스 또는 Ctrl·Shift로 여러 개 선택  ·  Ctrl+A 전체 선택  ·  더블클릭으로 열기";
+            ? $"{_selection.Count}개 선택  ({HistoryStore.SizeText(_selection.Sum(id => _sizes[id]))})   Esc 선택 해제"
+            : Filtered ? $"검색 결과 {_entries.Count}개  ({HistoryStore.SizeText(_visibleBytes)})   결과 삭제는 현재 조건에만 적용돼요."
+            : "사진을 여러 장 선택하면 이어 붙일 수 있어요.   Ctrl+A 전체 선택";
         g.Text(hint, _small!, _status.Length > 0 ? 0xFF77DAC0 : _selection.Count > 0 ? 0xFFC6BCFF : 0xFFB1B1C0,
             margin, baseline - g.LineHeight(_small!) / 2);
-        if (!Narrow && _status.Length == 0)
+        if (_selection.Count >= 2)
+            Button(Join, right-Px(126), Narrow ? 147 : 103, 126, "이어 붙이기…", active:true);
+        else if (!Narrow && _status.Length == 0)
         {
             const string note = "표시 용량은 별도 저장 파일 제외";
             g.Text(note, _small!, TextSub, right - g.MeasureWidth(note, _small!), baseline - g.LineHeight(_small!) / 2);
@@ -91,6 +93,7 @@ internal sealed unsafe partial class HistoryWindow
             case Period: PickPeriod(); break;
             case Retention: PickRetention(); break;
             case All: if (_entries.Count == _selection.Count) ClearSelection(); else SelectAll(); break;
+            case Join: JoinSelected(); break;
             case Delete: DeleteSelected(); break;
             case DeleteAll:
                 string scope = Filtered ? $"{Labels[_kind]} · {_periodLabel} 조건에 맞는" : "전체";

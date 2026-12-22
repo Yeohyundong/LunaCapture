@@ -84,6 +84,11 @@ internal static unsafe partial class GdiPlus
 
     [LibraryImport(Dll)] public static partial int GdipCreateBitmapFromScan0(int w, int h, int stride, int format, byte* scan0, nint* bitmap);
     [LibraryImport(Dll)] public static partial int GdipDrawImageRectI(nint graphics, nint image, int x, int y, int width, int height);
+    [LibraryImport(Dll)] public static partial int GdipCreateImageAttributes(nint* attributes);
+    [LibraryImport(Dll)] public static partial int GdipDisposeImageAttributes(nint attributes);
+    [LibraryImport(Dll)] public static partial int GdipSetImageAttributesWrapMode(nint attributes, int mode, uint color, int clamp);
+    [LibraryImport(Dll)] public static partial int GdipDrawImageRectRectI(nint graphics, nint image,
+        int x, int y, int w, int h, int sx, int sy, int sw, int sh, int unit, nint attributes, nint callback, nint data);
     [LibraryImport(Dll)] public static partial int GdipSetInterpolationMode(nint graphics, int mode);
     [LibraryImport(Dll)] public static partial int GdipGetImageGraphicsContext(nint image, nint* graphics);
     [LibraryImport(Dll)] public static partial int GdipDisposeImage(nint image);

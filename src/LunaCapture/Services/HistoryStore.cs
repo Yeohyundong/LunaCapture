@@ -180,6 +180,25 @@ internal static partial class HistoryStore
     internal static bool ValidId(string id) => id.Length >= 19 && id[8] == '_' && id[15] == '_' &&
         id.All(c => char.IsAsciiDigit(c) || c == '_');
 
+    internal static (DateTime Metadata, DateTime Original) JoinVersion(string id)
+    {
+        if (!ValidId(id) || !File.Exists(Json(id)) || !File.Exists(Orig(id))) throw new FileNotFoundException();
+        return (File.GetLastWriteTimeUtc(Json(id)), File.GetLastWriteTimeUtc(Orig(id)));
+    }
+
+    // 파일로 저장한 사본은 다른 버전일 수 있다. 주석 하나라도 복원하지 못하면 원본을 노출하지 않는다.
+    internal static PixelImage? LoadForJoin(string id)
+    {
+        if (Read(id) is not { Kind: "image" } entry || !CanvasSpec.Fits(entry.Width, entry.Height)) return null;
+        if (entry.Items.Any(i => i.Type is "mosaic" or "patch" or "spotlight" &&
+            (i.Pts.Length < 4 || i.Pts.Any(p => !float.IsFinite(p))))) return null;
+        var items = LoadItems(entry);
+        if (items.Count != entry.Items.Count) return null;
+        var image = Interop.GdiPlus.LoadImage(Orig(id), ObjectTransfer.MaxImagePixels);
+        if (image == null || image.Width != entry.Width || image.Height != entry.Height) return null;
+        return items.Count == 0 ? image : Composer.Compose(image, items);
+    }
+
     static HistoryEntry? Read(string id)
     {
         if (!ValidId(id)) return null;

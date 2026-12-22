@@ -11,13 +11,13 @@ internal static unsafe class FileDialog
 
     public static string? OpenImage(nint owner) => Show(owner, "", save: false);
 
-    public static string[] PickImages(nint owner)
+    public static string[] PickImages(nint owner, bool join = false)
     {
         // 탐색기 형식에서 한 개는 전체 경로, 여러 개는 폴더와 파일명 목록이다.
         var buffer = new char[32768];
         fixed (char* file = buffer)
         fixed (char* filter = ImageFilter)
-        fixed (char* title = "그림 삽입 — 현재 이미지 위에 추가")
+        fixed (char* title = join ? "이어 붙일 사진을 선택하세요" : "그림 삽입 — 현재 이미지 위에 추가")
         {
             var ofn = new OPENFILENAMEW
             {

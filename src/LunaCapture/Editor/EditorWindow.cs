@@ -160,18 +160,18 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     /// <summary>
     /// 지금 문서를 (바뀐 게 있으면) 저장하고 다른 캡처로 바꾼다. 창은 그대로, 그림·주석·되돌리기 기록만 교체.
     /// </summary>
-    void SwitchTo(EditorDocument doc)
+    bool SwitchTo(EditorDocument doc, Func<bool>? verifyJoinSources = null)
     {
         if (MovingObjects || _dragging && (_active is ArrowAnnotation || MovingLineHandle)) OnMouseUp();
         FinishSizeInput(true);
-        if (!FinishNumberEdit(true)) return;
+        if (!FinishNumberEdit(true)) return false;
         CommitText();
-        if (!SaveIfChanged()) return;
+        if (!SaveIfChanged() || verifyJoinSources?.Invoke() == false) return false;
         EnsureCanvasSurfaces(doc.Original.Width, doc.Original.Height);
         _doc = doc;
         _lastClickItem = null;
         _lastClickTick = 0;
-        if (doc.OpenedFileName != null || doc.BlankCanvas) _tool = Tool.Rect;
+        if (doc.OpenedFileName != null || doc.BlankCanvas || verifyJoinSources != null) _tool = Tool.Rect;
         _base = doc.Original;
         _canvasHistory = null;
         _shapeKind = ShapeKind.Rect;
@@ -191,7 +191,9 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         if (_panel != null) { _panel.CurrentId = doc.HistoryId; _panel.RevealCurrent(); }
         SetBase(_base);
         _output.Reset();
-        ShowStatus(doc.BlankCanvas ? BlankCanvasStatus : doc.OpenedFileName != null ? FileOpenedStatus : HistoryOpenedStatus);
+        ShowStatus(verifyJoinSources != null ? JoinedStatus : doc.BlankCanvas ? BlankCanvasStatus :
+            doc.OpenedFileName != null ? FileOpenedStatus : HistoryOpenedStatus);
+        return true;
     }
 
     readonly EditorOutput _output;

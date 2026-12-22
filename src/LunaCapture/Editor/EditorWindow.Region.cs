@@ -183,7 +183,8 @@ internal sealed unsafe partial class EditorWindow
         User32.ClientToScreen(Handle, &pt);
         int cmd = User32.TrackPopupMenu(menu, Win.TPM_RIGHTBUTTON | Win.TPM_RETURNCMD | Win.TPM_NONOTIFY, pt.X, pt.Y, 0, Handle, 0);
         User32.DestroyMenu(menu);
-        if (cmd is 30 or 31) OpenCanvas(cmd == 31);
+        if (cmd == 40) JoinFiles?.Invoke();
+        else if (cmd is 30 or 31) OpenCanvas(cmd == 31);
         else if (cmd == 1) Paste();
         else if (cmd == 2) SelectAll();
         else if (cmd == 3) SelectAllObjects();

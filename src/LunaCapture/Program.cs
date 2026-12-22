@@ -207,6 +207,8 @@ internal static unsafe class Program
             LunaCapture.Editor.Toolbar.TestLayout();
             log.AppendLine("툴바 100~200% 배율 · 창 너비별 모든 버튼 클릭 영역 통과");
             log.AppendLine("이모지 300개 · 기본 스티커 · 최근 목록 · 라이선스 통과");
+            LunaCapture.Editor.JoinDialog.TestJoin(bubbleTestDirectory);
+            log.AppendLine("이어 붙이기 배치, 가림과 투명도, 순서 변경, 사진 갱신, 실패 후 재시도, 기록 선택과 배율 검사 통과");
             LunaCapture.Editor.ImageInsertionSelfTest.Run(bubbleTestDirectory);
             log.AppendLine("파일 열기 · 원본 및 편집본 보존 · 이미지 삽입 · 투명 PNG · 여러 그림 배치 · 영역 맞춤 · 객체 복원 통과");
             LunaCapture.Editor.BubbleSelfTest.Run(bubbleTestDirectory);
@@ -540,7 +542,8 @@ internal static unsafe class Program
             GdiPlus.Startup();
             UiFonts.LoadEmbedded();
             LunaCapture.Services.AppSettings.Load();
-            _ = new LunaCapture.Editor.HistoryWindow(_ => { }, _ => { }, () => User32.PostQuitMessage(0), () => { }, () => null);
+            _ = new LunaCapture.Editor.HistoryWindow(_ => { }, _ => { }, () => User32.PostQuitMessage(0), () => { }, () => null)
+                { JoinImages = _ => { } };
             MSG m;
             while (User32.GetMessageW(&m, 0, 0, 0) > 0) { User32.TranslateMessage(&m); User32.DispatchMessageW(&m); }
             GdiPlus.Shutdown();

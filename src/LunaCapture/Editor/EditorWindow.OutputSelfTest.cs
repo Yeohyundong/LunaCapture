@@ -231,6 +231,26 @@ internal sealed unsafe partial class EditorWindow
                 s.AutoSaveImage = (mask & 1) != 0;
                 s.AutoCopyImage = (mask & 2) != 0;
                 s.HistoryMax = (mask & 4) != 0 ? 100 : 0;
+                // 이어 붙인 직후 아무것도 그리지 않고 완료해도 독립된 새 문서로 처리한다.
+                var joined = new PhotoOutput($"이어붙이기-{mask}.png");
+                var incoming = Doc(joined,pending:true);
+                var win = Start(new());
+                var saved = win._doc;
+                discard = false;
+                if (mask == 0)
+                    Check(!win.OpenJoined(incoming,() => true) && win._doc == saved && win.HasEdits,
+                        "이어 붙이기 전환 취소");
+                discard = true;
+                Check(!win.OpenJoined(incoming,() => false) && win._doc == saved,"기록 변경 시 전환 중단");
+                Check(win.OpenJoined(incoming,() => true) && win._doc == incoming &&
+                    !win.HasEdits && win._items.Count == 0,"이어 붙이기 전환");
+                copies.Clear();
+                discard = false;
+                Check(win.Close() == (mask != 0) && copies.Count == (s.AutoCopyImage ? 1 : 0) &&
+                    File.Exists(joined.SavedPath) == s.AutoSaveImage && (joined.HistoryId != null) == s.KeepHistory,
+                    $"이어 붙이기 완료 {mask}");
+                if (mask == 0) { discard = true; Check(win.Close(),"이어 붙이기 버리기"); }
+
                 var photo = new PhotoOutput($"자동-{mask}.png");
                 var editor = Start(photo);
                 string before = editor.CompletionTip();
