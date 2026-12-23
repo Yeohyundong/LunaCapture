@@ -1,17 +1,24 @@
 using LunaCapture.Graphics;
 using LunaCapture.Interop;
-using LunaCapture.Imaging;
 
 namespace LunaCapture.Editor;
 
 internal sealed unsafe partial class EditorWindow
 {
-    void OpenPhotoTools()
+    static void AppendPhotoCommands(nint menu, string prefix = "")
+    {
+        User32.AppendMenuW(menu, Win.MF_STRING, (nuint)PhotoTool.Cutout, prefix + "배경 제거…");
+        User32.AppendMenuW(menu, Win.MF_STRING, (nuint)PhotoTool.Enhance, prefix + "화질 개선…");
+    }
+
+    void OpenPhotoTool(PhotoTool tool)
     {
         if (_pickingImages || _closing || ViewBusy || _options != null || !FinishNumberEdit(true)) return;
         var doc=_doc;
         CommitText();
         _stripOpen=false;
+        _toolbar.HoverIndex=-1;
+        Invalidate();
         var layer=_selected as ImageAnnotation;
         var area=layer==null ? RegionRect() : null;
         if(area is { } all && all.Width==_base.Width && all.Height==_base.Height)area=null;
@@ -23,7 +30,7 @@ internal sealed unsafe partial class EditorWindow
         {
             // Preserve a selected picture's position. Only a cropped region or a masked enlargement
             // needs the rendered annotations baked into the source.
-            var result=PhotoDialog.Show(Handle,target,area?.Width??source.Width,area?.Height??source.Height,
+            var result=PhotoDialog.Show(Handle,tool,target,area?.Width??source.Width,area?.Height??source.Height,
                 area!=null,layer!=null,mask && layer==null,scale=>
                 {
                     if(area is { } rect) return RegionImage(rect);

@@ -9,15 +9,21 @@ internal sealed partial class PhotoDialog
     internal static void TestLayout(string dir)
     {
         using var surface=new GdiSurface(W*2,H*2);
-        var dialog=new PhotoDialog("선택 영역",1920,1080,true,false,false,_=>throw new InvalidOperationException());
+        foreach(var tool in new[]{PhotoTool.Cutout,PhotoTool.Enhance}) TestTool(dir,tool,surface);
+    }
+
+    static void TestTool(string dir,PhotoTool tool,GdiSurface surface)
+    {
+        var dialog=new PhotoDialog(tool,"선택 영역",1920,1080,true,false,false,_=>throw new InvalidOperationException());
         try
         {
-            dialog.PlacePanel(0,"이미지 처리 검사",W,H);
+            dialog.PlacePanel(0,dialog.Title,W,dialog.PanelHeight);
+            if(dialog._scale!=(tool==PhotoTool.Cutout?1:2))throw new InvalidOperationException("사진 도구 초기 배율");
             foreach (float scale in new[]{1f,1.25f,1.5f,1.75f,2f})
             {
                 dialog.S=scale;
                 dialog.Width=dialog.Px(W);
-                dialog.Height=dialog.Px(H);
+                dialog.Height=dialog.Px(dialog.PanelHeight);
                 void Draw()
                 {
                     dialog.Items.Clear();
@@ -34,28 +40,56 @@ internal sealed partial class PhotoDialog
                     }
                 }
                 Draw();
-                for(int i=0;i<3;i++)
+                if(dialog.Items.Count!=(tool==PhotoTool.Cutout?2:4))throw new InvalidOperationException("사진 도구별 버튼 수");
+                if(tool==PhotoTool.Enhance)
                 {
-                    var b=dialog.Items.Single(item=>item.Id=="method"+i).Rect;
-                    int pos=((b.Top+b.Bottom)/2<<16)|((b.Left+b.Right)/2);
-                    dialog.WndProc(Win.WM_LBUTTONDOWN,0,pos);
-                    dialog.WndProc(Win.WM_LBUTTONUP,0,pos);
-                    Draw();
-                    if(dialog._scale!=(1<<i) || !dialog.Items.Single(item=>item.Id=="start").Enabled)
-                        throw new InvalidOperationException("이미지 처리 방식 선택");
-                    if(scale==1 && i==1)
+                    foreach(int i in new[]{1,0})
                     {
-                        Gdi32.GdiFlush();
-                        PngEncoder.Save(surface.Crop(new(0,0,W,H)),Path.Combine(dir,"photo-preview.png"));
+                        var b=dialog.Items.Single(item=>item.Id=="scale"+i).Rect;
+                        int pos=((b.Top+b.Bottom)/2<<16)|((b.Left+b.Right)/2);
+                        dialog.WndProc(Win.WM_LBUTTONDOWN,0,pos);
+                        dialog.WndProc(Win.WM_LBUTTONUP,0,pos);
+                        Draw();
+                        if(dialog._scale!=(2<<i)) throw new InvalidOperationException("화질 개선 배율 선택");
                     }
+                }
+                if(!dialog.Items.Single(item=>item.Id=="start").Enabled)throw new InvalidOperationException("사진 도구 실행 버튼");
+                if(scale==1)
+                {
+                    Gdi32.GdiFlush();
+                    PngEncoder.Save(surface.Crop(new(0,0,W,dialog.PanelHeight)),Path.Combine(dir,$"photo-{tool}.png"));
                 }
             }
             dialog.WndProc(Win.WM_KEYDOWN,Win.VK_ESCAPE,0);
             if(dialog.Handle!=0 || dialog._result!=null)throw new InvalidOperationException("이미지 처리 취소");
-            var large=new PhotoDialog("전체 이미지",3840,2160,false,false,false,_=>throw new InvalidOperationException()){_scale=4};
-            if(large.Fits)throw new InvalidOperationException("이미지 확대 크기 제한");
+            var large=new PhotoDialog(tool,"전체 이미지",3840,2160,false,false,false,_=>throw new InvalidOperationException());
+            if(!large.Fits)throw new InvalidOperationException("4K 이미지 기본값");
+            if(tool==PhotoTool.Enhance)
+            {
+                large._scale=4;
+                if(large.Fits)throw new InvalidOperationException("이미지 확대 크기 제한");
+            }
         }
         finally {dialog.Destroy();}
+    }
+}
+
+internal sealed partial class Toolbar
+{
+    internal static void RenderPhotoTools(string dir)
+    {
+        using var toolbar=new Toolbar {CurrentTool=Tool.Rect};
+        toolbar.SetScale(1);
+        using var surface=new GdiSurface(1600,128);
+        foreach(int width in new[]{820,990,1024,1180,1320,1600})
+        foreach(bool keys in new[]{false,true})
+        {
+            toolbar.Layout(width,Tool.Rect,true,keys,0);
+            using(var g=new Gfx(surface.Dc))toolbar.Draw(g,width);
+            Gdi32.GdiFlush();
+            string file=keys ? $"toolbar-{width}-keys.png" : $"toolbar-{width}.png";
+            PngEncoder.Save(surface.Crop(new(0,0,width,toolbar.Height)),Path.Combine(dir,file));
+        }
     }
 }
 
@@ -68,6 +102,7 @@ internal sealed unsafe partial class EditorWindow
             if(!ok)throw new InvalidOperationException("이미지 처리 검사 실패 "+why);
         }
         PhotoDialog.TestLayout(dir);
+        Toolbar.RenderPhotoTools(dir);
         var original=new CanvasSpec(true,120,80,0,0,0xFF004488).Build(null);
         var cut=new CanvasSpec(true,120,80,0,0,0x804080C0).Build(null);
         var up=new CanvasSpec(true,240,160,0,0,0xFFAC7916).Build(null);

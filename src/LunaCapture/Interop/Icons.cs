@@ -1,7 +1,8 @@
 namespace LunaCapture.Interop;
 
 internal enum IconKind { None, Play, Pause, Stop, Close, RecordDot, Undo, Redo, Crop,
-    Clock, Copy, Save, Folder, Sliders, Check, Message, Refresh, Camera, Keyboard, Cursor, Chevron, Picture, OpenFile, Pin }
+    Clock, Copy, Save, Folder, Sliders, Check, Message, Refresh, Camera, Keyboard, Cursor, Chevron, Picture, OpenFile, Pin,
+    Cutout, Enhance }
 
 /// <summary>
 /// 버튼용 작은 아이콘을 도형으로 직접 그린다.
@@ -29,6 +30,19 @@ internal static class Icons
         PointF P(float x, float y) => new(cx + x * r, cy + y * r);
         switch (kind)
         {
+            case IconKind.Cutout:
+                for (int x = -1; x <= 1; x += 2)
+                for (int y = -1; y <= 1; y += 2)
+                    g.Lines(color, w, [P(x*.48f,y*.94f),P(x*.94f,y*.94f),P(x*.94f,y*.48f)]);
+                g.FillEllipse(color, cx-.32f*r, cy-.67f*r, .64f*r, .64f*r);
+                g.FillRoundRect(color, cx-.56f*r, cy+.11f*r, 1.12f*r, .55f*r, .25f*r);
+                break;
+            case IconKind.Enhance:
+                g.Lines(color, w, [P(-.04f,-.72f),P(-.92f,-.72f),P(-.92f,.8f),P(.91f,.8f),P(.91f,.06f)]);
+                g.Lines(color, w, [P(-.86f,.51f),P(-.38f,0),P(-.05f,.33f),P(.21f,.1f),P(.86f,.69f)]);
+                g.FillPolygon(0xFFC8BDFF, [P(.52f,-1.08f),P(.68f,-.66f),P(1.1f,-.50f),P(.68f,-.34f),
+                    P(.52f,.08f),P(.36f,-.34f),P(-.06f,-.50f),P(.36f,-.66f)]);
+                break;
             case IconKind.Pin:
                 g.Lines(color,w,[P(-.18f,-.96f),P(.96f,.18f)]);
                 g.Lines(color,w,[P(-.04f,-.82f),P(-.51f,-.35f),P(-.88f,-.31f),P(.31f,.88f),

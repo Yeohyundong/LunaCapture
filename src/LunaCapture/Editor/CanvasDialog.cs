@@ -30,10 +30,10 @@ internal sealed unsafe partial class CanvasDialog : PanelWindow
     float _ratio;
     (int Side, int Start, int Value, float Ratio, int Anchor)? _drag;
 
-    bool _join, _photo;
-    public static CanvasSpec? Show(nint owner, GdiSurface? source, bool create) => Show(owner,source,create,out _,out _);
+    bool _join;
+    public static CanvasSpec? Show(nint owner, GdiSurface? source, bool create) => Show(owner,source,create,out _);
 
-    public static CanvasSpec? Show(nint owner, GdiSurface? source, bool create, out bool join, out bool photo,
+    public static CanvasSpec? Show(nint owner, GdiSurface? source, bool create, out bool join,
         bool resize = false, bool hasMask = false)
     {
         var dialog = new CanvasDialog(source, create) { _resize = resize, _hasMask = hasMask };
@@ -41,7 +41,6 @@ internal sealed unsafe partial class CanvasDialog : PanelWindow
         {
             bool ok = LunaPopup.RunModal(dialog, owner, dialog.Layout, dialog.HandlePickerKey);
             join = ok && dialog._join;
-            photo = ok && dialog._photo;
             return ok ? dialog._result : null;
         }
         finally { dialog._thumbnail?.Dispose(); }

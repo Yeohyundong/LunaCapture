@@ -333,7 +333,7 @@ internal sealed unsafe partial class EditorWindow
             User32.AppendMenuW(menu, Win.MF_STRING, 7, "그림 삽입…\tCtrl+I");
             if (_selected is ImageAnnotation)
             {
-                User32.AppendMenuW(menu, Win.MF_STRING, 43, "선택한 그림 배경 제거 / 화질 개선…");
+                AppendPhotoCommands(menu, "선택한 그림 ");
                 User32.AppendMenuW(menu, Win.MF_STRING, 8, "이미지를 캔버스에 맞추기");
                 User32.AppendMenuW(menu, Win.MF_STRING, 9, "이미지를 원본 크기로");
             }
@@ -350,7 +350,7 @@ internal sealed unsafe partial class EditorWindow
                 case 40: JoinFiles?.Invoke(); break;
                 case 41: PinPhoto(); break;
                 case 42: OpenCanvas(false,resize:true); break;
-                case 43: OpenPhotoTools(); break;
+                case (int)PhotoTool.Cutout or (int)PhotoTool.Enhance: OpenPhotoTool((PhotoTool)command); break;
                 case 32: CopyStyle(paint: false); break;
                 case 33: PasteStyle(); break;
                 case 34: ToggleStyles(); break;

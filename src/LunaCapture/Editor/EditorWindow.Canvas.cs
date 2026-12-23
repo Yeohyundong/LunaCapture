@@ -18,7 +18,7 @@ internal sealed unsafe partial class EditorWindow
     {
         User32.AppendMenuW(menu, Win.MF_STRING, 41, "화면에 고정\tCtrl+P");
         User32.AppendMenuW(menu, Win.MF_STRING, 42, "이미지 크기 변경…\tCtrl+R");
-        User32.AppendMenuW(menu, Win.MF_STRING, 43, "배경 제거 / 화질 개선…");
+        AppendPhotoCommands(menu);
         User32.AppendMenuW(menu, Win.MF_STRING, 30, "여백 늘리기…\tCtrl+Shift+E");
         User32.AppendMenuW(menu, Win.MF_STRING, 31, "새 캔버스…\tCtrl+N");
         User32.AppendMenuW(menu, Win.MF_STRING, 40, "이미지 이어 붙이기…");
@@ -32,17 +32,16 @@ internal sealed unsafe partial class EditorWindow
         _toolbar.HoverIndex = -1;
         Invalidate();
         CanvasSpec? result;
-        bool join, photo;
+        bool join;
         _pickingImages = true;
         try
         {
-            result = CanvasDialog.Show(Handle, Editing == null ? _committed : _work, create, out join, out photo,
+            result = CanvasDialog.Show(Handle, Editing == null ? _committed : _work, create, out join,
                 resize, _items.Any(a => a is MosaicAnnotation or PatchAnnotation));
         }
         finally { _pickingImages = false; }
         if (_closing || _doc != previous) return;
         if (join) { JoinFiles?.Invoke(); return; }
-        if (photo) { OpenPhotoTools(); return; }
         if (result is not { } spec) return;
         try
         {

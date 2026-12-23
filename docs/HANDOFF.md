@@ -1,14 +1,20 @@
 # LunaCapture 인수인계
 
 - 문서 갱신일: 2026-12-23 (한국 시간)
-- 코드 기준 버전: **1.4.10** (`src/LunaCapture/LunaCapture.csproj`)
+- 코드 기준 버전: **1.4.11** (`src/LunaCapture/LunaCapture.csproj`)
 - 1.2.15 공개 릴리스는 1.2.10 이후의 변경 사항을 모은다. 1.2.11~1.2.14의 작업 이력은 아래에 유지하고, 사용자용 CHANGELOG는 1.2.15 한 항목으로 통합했다.
 - 저장소: <https://github.com/Yeohyundong/LunaCapture> / 기본 브랜치 `main`
 - 시작할 때 Git 상태·현재 버전·요청 범위를 다시 확인한다. 아래 배포 결과는 이전 작업에서 확인한 사실이며 실시간 원격 조회 결과가 아니다.
 
+## 1.4.11 편집 창 상단으로 옮긴 배경 제거와 화질 개선
+
+- `Editor/Toolbar.cs` 첫 줄에서 그림 삽입과 화면 고정 사이에 배경 제거와 화질 개선을 각각 배치했다. 좁은 창에서는 아이콘에 마우스를 올리면 기능 이름이 나온다. 캔버스 대화상자에서는 두 기능을 제거했다.
+- 이미지 전체, 선택 영역, 삽입한 그림의 우클릭 메뉴도 같은 두 명령을 제공한다. 배경 제거는 적용 여부를 확인하고 화질 개선은 2배 또는 4배를 고른다. `Toolbar.TestLayout`과 `PhotoTools.SelfTest.cs`에서 단축키 표시 유무에 따른 버튼 배치와 기능별 대화상자를 검사한다.
+- [1.4.11 검수 기록](QA-1.4.11.md)에 툴바와 팝업 검수, Image Lab 결과와의 비교, 배포용 ZIP과 업데이트 복구 검사 결과를 정리했다. 우클릭 메뉴는 코드만 확인했다.
+
 ## 1.4.10 배경 제거와 화질 개선
 
-- 편집 창에서 캔버스 메뉴나 우클릭으로 배경 제거(BiRefNet Lite)와 화질 개선(Real-ESR General x4v3의 2배, 4배 출력)을 연다. `Editor/PhotoDialog.cs`와 `Editor/EditorWindow.Photo.cs`가 대상과 적용 범위를 정한다. 전체 확대에서는 주석을 비례 조정하고 모자이크나 덮기 표시가 있으면 합성 후 확대한다. 영역은 잘라서 합성하고 삽입 그림은 배치를 유지한다. `CanvasHistory`는 다시 실행할 때 처리 결과를 그대로 사용한다.
+- 1.4.10 배포판에서는 캔버스 메뉴나 우클릭으로 배경 제거(BiRefNet Lite)와 화질 개선(Real-ESR General x4v3의 2배, 4배 출력)을 연다. `Editor/PhotoDialog.cs`와 `Editor/EditorWindow.Photo.cs`가 대상과 적용 범위를 정한다. 전체 확대에서는 주석을 비례 조정하고 모자이크나 덮기 표시가 있으면 합성 후 확대한다. 영역은 잘라서 합성하고 삽입 그림은 배치를 유지한다. `CanvasHistory`는 다시 실행할 때 처리 결과를 그대로 사용한다.
 - 실행 파일에는 모델을 넣지 않는다. `Imaging/PhotoModels.cs`가 사용자가 적용을 누른 뒤에만 GitHub에서 ONNX Runtime 1.31.1 x64 ZIP, Hugging Face에서 필요한 ONNX 모델을 받는다. 길이와 SHA-256을 확인한 뒤 `%LOCALAPPDATA%\LunaCapture\Models`에 설치한다. 두 기능의 다운로드 합계는 약 269MB, 압축 해제 후 보관 용량은 약 203MB다. 앱 제거 시 내용이 확인되는 파일만 정리한다.
 - `Imaging/PhotoWorker.cs`는 별도 프로세스에서 CPU로 처리한다. 원본과 결과는 파이프로만 전달한다. `Imaging/AiPixels.cs`, `Imaging/ModelInference.cs`는 Image Lab과 같은 처리 코드다. [BiRefNet Lite 변환본](https://huggingface.co/AssetFurnace/birefnet-lite-onnx)은 MIT, [Real-ESR General 변환본](https://huggingface.co/Heliosoph/realesrgan-onnx)은 BSD-3-Clause로 표시된다. 라이선스와 런타임 고지문은 `Imaging/Notices`에서 실행 파일에 포함시킨다.
 - `--history-selftest`의 `Editor/PhotoTools.SelfTest.cs`는 다운로드 없이 처리 결과를 대입해 100~200% 배율, 선택 범위, 가림과 주석, 실행 취소와 다시 실행을 점검한다. 실제 모델 검증은 별도 격리 폴더에서 최초 다운로드, 재사용, 처리 취소 및 Image Lab과의 픽셀 비교를 진행한다.

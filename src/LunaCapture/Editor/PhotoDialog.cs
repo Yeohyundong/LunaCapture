@@ -5,10 +5,16 @@ using LunaCapture.Recording;
 
 namespace LunaCapture.Editor;
 
-internal sealed partial class PhotoDialog(string target,int width,int height,bool region,bool layer,bool mask,
+// 툴바와 우클릭 메뉴에서 같은 명령을 사용한다.
+internal enum PhotoTool { Cutout = 43, Enhance = 44 }
+
+internal sealed partial class PhotoDialog(PhotoTool tool,string target,int width,int height,bool region,bool layer,bool mask,
     Func<int,PixelImage> source) : PanelWindow
 {
-    int _scale=1;
+    int _scale=tool==PhotoTool.Enhance ? 2 : 1;
+    bool Enhance => tool==PhotoTool.Enhance;
+    string Title => Enhance ? "화질 개선" : "배경 제거";
+    int PanelHeight => Enhance ? H : H-56;
     volatile string _status="";
     Task<PixelImage>? _job;
     CancellationTokenSource? _cancel;
@@ -17,13 +23,13 @@ internal sealed partial class PhotoDialog(string target,int width,int height,boo
     const int W=462,H=304;
     bool Fits=>CanvasSpec.Fits(width*_scale,height*_scale);
 
-    internal static PixelImage? Show(nint owner,string target,int width,int height,bool region,bool layer,bool mask,
+    internal static PixelImage? Show(nint owner,PhotoTool tool,string target,int width,int height,bool region,bool layer,bool mask,
         Func<int,PixelImage> source)
     {
-        var panel=new PhotoDialog(target,width,height,region,layer,mask,source);
+        var panel=new PhotoDialog(tool,target,width,height,region,layer,mask,source);
         try
         {
-            bool ok=LunaPopup.RunModal(panel,owner,h=>panel.PlacePanel(h,"배경 제거 / 화질 개선",W,H));
+            bool ok=LunaPopup.RunModal(panel,owner,h=>panel.PlacePanel(h,panel.Title,W,panel.PanelHeight));
             return ok ? panel._result : null;
         }
         finally {panel.CancelJob();}
@@ -100,16 +106,21 @@ internal sealed partial class PhotoDialog(string target,int width,int height,boo
         using var label=new GdiFont(UiFonts.Medium,Px(14),false);
         using var hint=new GdiFont(UiFonts.Medium,Px(13),false);
         RECT Box(int x,int y,int w,int h)=>new(Px(x),Px(y),Px(x+w),Px(y+h));
-        g.Text(target,title,TextMain,Px(22),Px(20));
-        string size=$"{width} × {height}   →   {width*_scale} × {height*_scale} px";
+        g.Text(Title,title,TextMain,Px(22),Px(20));
+        string size=$"{target}    {width} × {height} px";
         g.Text(size,hint,TextSub,Width-Px(22)-g.MeasureWidth(size,hint),Px(24));
-        if(_job==null)
+        if(Enhance)
         {
-            Segmented(g,"method",Px(22),Px(60),Px(38),["배경 제거","화질 개선 2배","화질 개선 4배"],
-                _scale==1?0:_scale==2?1:2,label,i=>{_scale=1<<i;_failed=false;Invalidate();},Px(136));
+            g.Text("확대 배율",label,TextMain,Px(22),Px(70));
+            if(_job==null)
+                Segmented(g,"scale",Px(94),Px(60),Px(38),["2배","4배"],_scale==2?0:1,label,
+                    i=>{_scale=i==0?2:4;_failed=false;Invalidate();},Px(70));
+            else g.Text($"{_scale}배",label,TextMain,Px(100),Px(70));
+            string result=$"{width*_scale} × {height*_scale} px";
+            g.Text(result,label,TextMain,Width-Px(22)-g.MeasureWidth(result,label),Px(70));
         }
-        else g.Text(_scale==1?"배경 제거":$"화질 개선 {_scale}배",title,TextMain,Px(22),Px(68));
-        void Line(string s,int y,uint color=TextSub)=>g.Text(s,hint,color,Px(22),Px(y));
+        int offset=PanelHeight-H;
+        void Line(string s,int y,uint color=TextSub)=>g.Text(s,hint,color,Px(22),Px(y+offset));
         Line(_scale==1?"배경을 투명하게 만들어요. PNG로 저장하면 투명도가 유지돼요.":
             "작은 글자나 숫자가 달라질 수 있어요. 결과를 확인해 주세요.",118,TextMain);
         Line(region?"선택한 부분만 남기고 그 위에 그린 표시도 사진에 합쳐요.":
@@ -123,20 +134,23 @@ internal sealed partial class PhotoDialog(string target,int width,int height,boo
             Line(_status,182,0xFFFFBB92);
             if(bytes>0)Line($"다시 시도하면 약 {Math.Ceiling(bytes/1000000d)}MB를 받아요.",203);
         }
-        else if(!Fits)Line("결과가 너무 커요. 배율을 낮추거나 작은 영역을 선택해 주세요.",190,0xFFFFBB92);
+        else if(!Fits)Line(_scale==4 && CanvasSpec.Fits(width*2,height*2)
+            ?"4배로 키우기에는 이미지가 너무 커요. 2배를 선택해 주세요."
+            :"이미지가 너무 커요. 작은 영역을 선택해 다시 시도해 주세요.",190,0xFFFFBB92);
         else
         {
             Line(_scale==1?"BiRefNet Lite":"Real-ESR General",182,0xFFBEAEFF);
             Line(bytes>0?$"처음에 약 {Math.Ceiling(bytes/1000000d)}MB를 받아요. 사진은 이 PC에서만 처리해요.":
                 "다운로드 없이 이 PC에서 처리해요.",203);
         }
-        g.FillRect(PanelBorder,0,Px(236),Width,1);
+        g.FillRect(PanelBorder,0,Px(PanelHeight-68),Width,1);
+        int bottom=PanelHeight-54;
         if(_job==null)
         {
-            Button(g,"cancel",Box(194,250,82,36),"취소",label,Destroy);
-            Button(g,"start",Box(284,250,156,36),bytes>0?
-                "다운로드 후 적용":_failed?"다시 시도":"적용",label,Start,primary:Fits,enabled:Fits);
+            Button(g,"cancel",Box(194,bottom,82,36),"취소",label,Destroy);
+            Button(g,"start",Box(284,bottom,156,36),bytes>0?
+                "다운로드 후 적용":_failed?"다시 시도":Enhance?$"{_scale}배로 확대":"배경 제거",label,Start,primary:Fits,enabled:Fits);
         }
-        else Button(g,"cancel",Box(322,250,118,36),"처리 취소",label,Destroy);
+        else Button(g,"cancel",Box(322,bottom,118,36),"처리 취소",label,Destroy);
     }
 }

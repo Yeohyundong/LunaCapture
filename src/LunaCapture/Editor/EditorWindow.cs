@@ -914,6 +914,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             case ItemKind.Canvas: OpenCanvas(create: false); break;
             case ItemKind.OpenImage: OpenImageFile(); break;
             case ItemKind.InsertImage: PickImages(); break;
+            case ItemKind.Photo: OpenPhotoTool((PhotoTool)item.Value); break;
             case ItemKind.Color: OpenColorPalette(); break;
             case ItemKind.Thickness:
                 if (SetMaskThickness(item.Value)) break;
@@ -2365,6 +2366,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             _toolbar.PanelVisible = PanelShown;
             _toolbar.CopyTarget = CopyTarget;
             _toolbar.SaveRegion = RegionRect() != null;
+            _toolbar.ImageSelected = _selected is ImageAnnotation;
             if ((uint)_toolbar.HoverIndex < _toolbar.Items.Count && _toolbar.Items[_toolbar.HoverIndex].Kind == ItemKind.Done)
                 _toolbar.DoneTip = CompletionTip();
             _toolbar.Draw(g, _clientW);

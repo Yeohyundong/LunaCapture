@@ -2,7 +2,7 @@
 
 namespace LunaCapture.Editor;
 
-internal enum ItemKind { Tool, Options, Styles, Favorite, Painter, Arrange, Duplicate, Line, InsertImage, Color, ShapeColor, Thickness, FontSize, MaskView, Undo, Redo, Zoom, Canvas, Pin, OpenImage, History, Copy, SaveAs, OpenFolder, Settings, Done }
+internal enum ItemKind { Tool, Options, Styles, Favorite, Painter, Arrange, Duplicate, Line, InsertImage, Photo, Color, ShapeColor, Thickness, FontSize, MaskView, Undo, Redo, Zoom, Canvas, Pin, OpenImage, History, Copy, SaveAs, OpenFolder, Settings, Done }
 
 internal struct ToolbarItem
 {
@@ -60,7 +60,7 @@ internal sealed partial class Toolbar : IDisposable
     public Func<string?>? RepeatKey;
     public bool PanelVisible;
     public OutputTarget CopyTarget;
-    public bool SaveRegion;
+    public bool SaveRegion, ImageSelected;
     public string DoneTip = "";
     string CopyLabel => CopyTarget switch
     {
@@ -128,7 +128,7 @@ internal sealed partial class Toolbar : IDisposable
         if (scale != _s) SetDrawingScale(scale);
         MainHeight = ToolRowHeight;
         Height = MainHeight + S(44);
-        bool compact = width < S(1180);
+        bool compact = width < S(1320);
         bool tight = width < S(990);
         int top = S(4), bottom = MainHeight - S(4), gap = S(2), x = S(8);
         void Add(ItemKind kind, int value, int w, string tip, string? key = null)
@@ -139,17 +139,24 @@ internal sealed partial class Toolbar : IDisposable
         }
 
         // 도구와 파일 작업은 선택 대상에 따라 이동하지 않는다.
-        int button = tight || (!compact && width < S(1250)) ? 29 : width < S(1340) ? 35 : width < S(1450) ? 40 : 44;
+        int button = tight ? 29 : width < S(1340) ? 35 : width < S(1450) ? 40 : 44;
         _actionIcons = width >= S(1530);
-        int regular = _actionIcons ? 76 : tight ? 40 : 54;
-        int wide = _actionIcons ? 108 : tight ? 74 : 82;
-        int actions = width - S(8) - 3 * S(regular) - 4 * S(wide) - gap * 6;
+        bool shortActions = width < S(1100);
+        int regular = _actionIcons ? 76 : shortActions ? 40 : 54;
+        int wide = _actionIcons ? 108 : shortActions ? 74 : 82;
+        int folderWidth = width < S(920) ? 34 : wide;
+        int actions = width - S(8) - 3 * S(regular) - 3 * S(wide) - S(folderWidth) - gap * 6;
         int side = _showKeys ? 45 : 32;
         int views = 4*S(side) + S(58) + S(10) + 4*gap;
         int leftEnd = compact ? actions : actions - S(12) - views;
         int insertWidth = _showKeys ? 46 : 40;
         int pinWidth = _showKeys ? 46 : 34;
-        int free = leftEnd - x - S(8) - S(insertWidth) - S(pinWidth) - 12*gap - S(2);
+        // 첫 줄에는 도구, 그림 삽입, 사진 처리 두 개와 고정을 항상 남긴다.
+        int free = leftEnd - x - S(8) - S(insertWidth) - S(pinWidth) - (Tools.Length + 4)*gap - S(8);
+        int room = free - Tools.Length*S(26);
+        int labeled = showKeys ? 62 : 70;
+        int photoWidth = !showKeys && room >= 2*S(96) ? 96 : room >= 2*S(labeled) ? labeled : 30;
+        free -= 2*S(photoWidth);
         while (button > 18 && S(button)*Tools.Length > free) button--;
         foreach (var tool in Tools)
         {
@@ -157,13 +164,15 @@ internal sealed partial class Toolbar : IDisposable
             Add(ItemKind.Tool, (int)tool.Tool, button, tool.Tip, tool.Key);
         }
         Add(ItemKind.InsertImage, 0, insertWidth, "현재 이미지 위에 그림 추가하기", "Ctrl+I");
+        Add(ItemKind.Photo, (int)PhotoTool.Cutout, photoWidth, "배경 제거");
+        Add(ItemKind.Photo, (int)PhotoTool.Enhance, photoWidth, "화질 개선");
         Add(ItemKind.Pin, 0, pinWidth, "사진을 다른 창 위에 고정하기", "Ctrl+P");
         x = actions;
         Add(ItemKind.OpenImage, 0, wide, "다른 이미지로 새 편집 시작하기", "Ctrl+O");
         Add(ItemKind.History, 0, regular, "캡처 기록 패널 열기/닫기");
         Add(ItemKind.Copy, 0, wide, "복사하기", "Ctrl+C");
         Add(ItemKind.SaveAs, 0, wide, "다른 이름으로 저장하기", "Ctrl+S");
-        Add(ItemKind.OpenFolder, 0, wide, "캡처 사진 저장 폴더 열기");
+        Add(ItemKind.OpenFolder, 0, folderWidth, "캡처 사진 저장 폴더 열기");
         Add(ItemKind.Settings, 0, regular, "설정 열기");
         Add(ItemKind.Done, 0, regular, "편집 창 닫기", "Enter");
 
@@ -257,7 +266,7 @@ internal sealed partial class Toolbar : IDisposable
         _statusLeft = x + S(8);
         x = (compact ? viewLeft : width) - S(canvasWidth) - S(10);
         _statusRight = x - S(6);
-        Add(ItemKind.Canvas, 0, canvasWidth, "크기 변경 (Ctrl+R), 배경 제거, 화질 개선, 여백 늘리기, 새 캔버스, 이어 붙이기");
+        Add(ItemKind.Canvas, 0, canvasWidth, "크기 변경 (Ctrl+R), 여백 늘리기, 새 캔버스, 이어 붙이기");
     }
 
     public int HitTest(int x, int y)
@@ -295,7 +304,7 @@ internal sealed partial class Toolbar : IDisposable
             foreach (bool showKeys in new[] { false, true })
             foreach (Tool context in Enum.GetValues<Tool>())
             foreach (int count in context == Tool.Objects ? new[] { 0, 2, 3 } : new[] { 0, 1 })
-            foreach (int width in new[] { 640, 768, 819, 820, 960, 989, 990, 1024, 1179, 1180, 1200, 1249, 1250, 1280, 1339, 1340, 1449, 1450, 1529, 1530, 1600, 1920 })
+            foreach (int width in new[] { 640, 768, 819, 820, 919, 920, 960, 989, 990, 1024, 1099, 1100, 1179, 1180, 1200, 1249, 1250, 1280, 1319, 1320, 1339, 1340, 1449, 1450, 1529, 1530, 1600, 1920 })
             {
                 int pixels = (int)MathF.Round(width * scale);
                 bool shapes = context == Tool.Rect;
@@ -328,6 +337,19 @@ internal sealed partial class Toolbar : IDisposable
                 var open = toolbar.Items.Single(x => x.Kind == ItemKind.OpenImage);
                 var insert = toolbar.Items.Single(x => x.Kind == ItemKind.InsertImage);
                 var pin = toolbar.Items.Single(x => x.Kind == ItemKind.Pin);
+                int previous = insert.Bounds.Right;
+                foreach (var tool in new[] { PhotoTool.Cutout, PhotoTool.Enhance })
+                {
+                    var photo = toolbar.Items.Single(t => t.Kind == ItemKind.Photo && t.Value == (int)tool);
+                    var b = photo.Bounds;
+                    var label = showKeys ? toolbar._preset! : toolbar._label!;
+                    if (b.Left < previous || b.Right > pin.Bounds.Left || b.Bottom > toolbar.MainHeight ||
+                        b.Width < toolbar.S(30) || width >= 1000 && b.Width == toolbar.S(30) ||
+                        b.Width > toolbar.S(30) && measure.MeasureWidth(photo.Tip, label) +
+                            (b.Width >= toolbar.S(96) ? toolbar.S(18) + toolbar.S(6) : 0) > b.Width)
+                        throw new Exception($"사진 도구 배치 오류 {tool} {width} / {scale} / {showKeys}");
+                    previous = b.Right;
+                }
                 if (pin.Key != "Ctrl+P" || pin.Bounds.Left < insert.Bounds.Right || pin.Bounds.Right > open.Bounds.Left)
                     throw new Exception($"화면 고정 버튼 위치 오류 {width} / {scale}");
                 if (open.Bounds.Width < toolbar.S(74) || insert.Bounds.Width < toolbar.S(40) ||
@@ -455,7 +477,7 @@ internal sealed partial class Toolbar : IDisposable
     string Hint(ToolbarItem item) => AvailableKey(item) is { } key ? $"{item.Tip} ({key})" : item.Tip;
 
     bool FileTipVisible => HoverIndex >= 0 && HoverIndex < Items.Count &&
-        Items[HoverIndex].Kind is ItemKind.OpenImage or ItemKind.InsertImage or ItemKind.Copy or ItemKind.SaveAs or ItemKind.Done;
+        Items[HoverIndex].Kind is ItemKind.OpenImage or ItemKind.InsertImage or ItemKind.Photo or ItemKind.Copy or ItemKind.SaveAs or ItemKind.Done;
 
     // 폭에 따라 상태 문구가 생략돼도 열기와 삽입의 차이를 같은 위치에 안내한다.
     public void DrawFileTip(Gfx g, int width)
@@ -464,6 +486,10 @@ internal sealed partial class Toolbar : IDisposable
         var item = _statusBelow ? default : Items[HoverIndex];
         string tip = _statusBelow ? Status : _hoverTip ?? item.Kind switch
         {
+            ItemKind.Photo when ImageSelected => "선택한 그림에만 " + item.Tip + " 적용하기",
+            ItemKind.Photo when SaveRegion => item.Tip + " 후 선택한 영역만 남기기",
+            ItemKind.Photo when item.Value == (int)PhotoTool.Cutout => "배경 제거\n사진의 배경을 투명하게 만들어요.",
+            ItemKind.Photo => "화질 개선\n사진을 2배 또는 4배로 확대해요.",
             ItemKind.Copy or ItemKind.SaveAs or ItemKind.Done when AvailableKey(item) == null => item.Tip,
             ItemKind.Copy => CopyTarget switch
             {
@@ -535,6 +561,18 @@ internal sealed partial class Toolbar : IDisposable
             case ItemKind.Pin:
                 Icons.Draw(g,IconKind.Pin,cx,cy,S(18),fg);
                 break;
+            case ItemKind.Photo:
+            {
+                var photoIcon = it.Value == (int)PhotoTool.Cutout ? IconKind.Cutout : IconKind.Enhance;
+                if (b.Width == S(30)) Icons.Draw(g, photoIcon, cx, cy, S(19), fg);
+                else if (_showKeys)
+                {
+                    Icons.Draw(g, photoIcon, cx, b.Top + S(16), S(18), fg);
+                    g.CenterText(it.Tip, _preset!, fg, b.Left, b.Bottom - S(22), b.Width, S(18));
+                }
+                else Icons.Label(g, b, b.Width >= S(96) ? photoIcon : IconKind.None, S(18), S(6), it.Tip, _label!, fg);
+                break;
+            }
             case ItemKind.Canvas:
                 g.FillRoundRect(hover ? 0xFF555569 : 0xFF41414F, b.Left, b.Top, b.Width, b.Height, S(6));
                 CenterText(g, "캔버스", _label!, fg, b);
@@ -629,6 +667,9 @@ internal sealed partial class Toolbar : IDisposable
             case ItemKind.Undo:
             case ItemKind.Redo:
                 Icons.Draw(g, it.Kind == ItemKind.Undo ? IconKind.Undo : IconKind.Redo, cx, cy, S(16), fg);
+                break;
+            case ItemKind.OpenFolder when b.Width < S(60):
+                Icons.Draw(g, IconKind.Folder, cx, cy, S(17), fg);
                 break;
 
             default:
