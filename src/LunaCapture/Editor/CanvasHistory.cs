@@ -13,6 +13,11 @@ internal sealed class CanvasHistory(CanvasHistory? previous, int width, int heig
 
     // 크기 변경도 중간 비트맵을 쌓지 않는다. 합쳐야 하는 경우에만 변경 전 주석을 참조한다.
     readonly IReadOnlyList<Annotation>? _bake;
+    // 다시 실행할 때 모델을 다시 돌리지 않도록 편집기에 적용한 픽셀을 그대로 참조한다.
+    readonly PixelImage? _processed;
+    bool IsTranslation => _bake == null && _processed == null;
+    public CanvasHistory(PixelImage processed)
+        : this(null,processed.Width,processed.Height,0,0,0) => _processed=processed;
     public CanvasHistory(CanvasHistory? previous, int width, int height, IReadOnlyList<Annotation> bake)
         : this(previous,width,height,0,0,0) => _bake = bake;
 
@@ -30,13 +35,13 @@ internal sealed class CanvasHistory(CanvasHistory? previous, int width, int heig
         for (CanvasHistory? step = this; step != null;)
         {
             steps.Push(step);
-            if (step._bake == null)
-                while (step._previous is { _bake: null } previous) step = previous;
+            if (step.IsTranslation)
+                while (step._previous is { IsTranslation: true } previous) step = previous;
             step = step._previous;
         }
         var result = original;
         foreach (var step in steps)
-            result = step._bake != null ? step.Resize(result) : step.Translate(result);
+            result = step._processed ?? (step._bake != null ? step.Resize(result) : step.Translate(result));
         return result;
     }
 
@@ -45,7 +50,7 @@ internal sealed class CanvasHistory(CanvasHistory? previous, int width, int heig
         var image = new PixelImage(_width, _height);
         // 가장 최근 단계부터 거슬러 올라가며 남아 있는 영역의 바깥 띠만 채운다.
         int x = 0, y = 0, l = 0, t = 0, r = _width, b = _height;
-        for (CanvasHistory? step = this; step != null && step._bake == null; step = step._previous)
+        for (CanvasHistory? step = this; step != null && step.IsTranslation; step = step._previous)
         {
             x += step._left;
             y += step._top;

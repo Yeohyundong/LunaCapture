@@ -69,6 +69,7 @@ internal sealed unsafe partial class EditorWindow
             s.ImageFolder = dir;
             s.ShowToolbarShortcuts = false;
             TestPinAndResize(dir);
+            TestPhotoTools(dir);
             var barTest = Start(new PhotoOutput("toolbar.png"));
             barTest.OnResize(1180, 720);
             int plainHeight = barTest._toolbar.Height;

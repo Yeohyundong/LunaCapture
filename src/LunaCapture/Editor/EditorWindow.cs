@@ -25,7 +25,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     readonly Action _onClosed;
     readonly List<Annotation> _items = new();
     // 되돌리기: 바뀌기 직전의 주석 목록 전체를 복사해 둔다(주석 수가 적어 가볍다). 옮기기·수정·삭제도 모두 되돌릴 수 있다.
-    // 원본 그림은 자르거나 여백을 늘릴 때만 바뀌고 그림 자체는 고치지 않으므로, 참조만 들고 있어도 된다.
+    // 원본과 처리한 그림의 픽셀은 제자리에서 고치지 않으므로 참조만 보관한다.
     CanvasHistory? _canvasHistory;
     readonly record struct EditState(CanvasHistory? Canvas, List<Annotation> Items);
     readonly Stack<EditState> _undo = new(), _redo = new();

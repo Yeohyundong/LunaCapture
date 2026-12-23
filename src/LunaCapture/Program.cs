@@ -9,6 +9,7 @@ internal static unsafe class Program
     [STAThread]
     static void Main(string[] args)
     {
+        if(args is ["--photo-worker"]) { Environment.ExitCode=LunaCapture.Imaging.PhotoWorker.Execute(); return; }
         if (args.Length == 2 && args[0] == "--feedback-selftest") { LunaCapture.Services.FeedbackSelfTest.Run(args[1]); return; }
         if (args.Length == 2 && args[0] == "--recording-selftest")
         {
@@ -195,6 +196,7 @@ internal static unsafe class Program
             log.AppendLine("자동 저장·클립보드 복사·기록 8조합 · 편집 완료 · 파일 열기 · 이전 설정 및 보관 중단 검사 통과");
             LunaCapture.Editor.EmojiSelfTest.Run();
             LunaCapture.Editor.EditorWindow.TestOutputs(bubbleTestDirectory);
+            log.AppendLine("배경 제거와 화질 개선의 버튼 배치, 결과 적용, 주석과 가림 복원 검사 통과");
             log.AppendLine("화면 고정, 클릭 통과와 복구, 영역 고정, 이미지 크기 변경, 실행 취소와 투명도 검사 통과");
             log.AppendLine("축소 화면 재사용, 객체 이동, 여백과 자르기 복원, 연속 문서 전환 검사 통과");
             log.AppendLine("스타일 저장, 서식 복사, 여러 도형 적용과 실행 취소 검사 통과");

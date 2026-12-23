@@ -1,4 +1,5 @@
 using System.Text.Json;
+using LunaCapture.Imaging;
 
 namespace LunaCapture.Services;
 
@@ -22,7 +23,7 @@ internal sealed class UninstallPlan
         _files.Where(f => f.Group == RemoveData.History).ToHashSet()
             .SetEquals(other._files.Where(f => f.Group == RemoveData.History));
 
-    public static UninstallPlan Inspect() => Inspect(Installer.InstallDir, AppSettings.FilePath, HistoryStore.Dir, Log.Path, UpdateInstaller.CacheRoot);
+    public static UninstallPlan Inspect() => Inspect(Installer.InstallDir, AppSettings.FilePath, HistoryStore.Dir, Log.Path, UpdateInstaller.CacheRoot, PhotoModels.Folder);
 
     internal static bool PlainDirectory(string directory)
     {
@@ -31,7 +32,7 @@ internal sealed class UninstallPlan
         return true;
     }
 
-    internal static UninstallPlan Inspect(string install, string settings, string history, string log, string? cache = null)
+    internal static UninstallPlan Inspect(string install, string settings, string history, string log, string? cache = null, string? models = null)
     {
         var plan = new UninstallPlan { _executable = Path.GetFullPath(Path.Combine(install, "LunaCapture.exe")) };
         HashSet<string> exports = new(StringComparer.OrdinalIgnoreCase);
@@ -60,6 +61,16 @@ internal sealed class UninstallPlan
                 foreach (string file in Directory.EnumerateFiles(dir))
                     if (UpdateService.IsCacheFile(Path.GetFileName(file))) Add(file, RemoveData.None);
             }
+        }
+        if (models != null && PlainDirectory(models))
+        {
+            try
+            {
+                foreach (string file in PhotoModels.InstalledFiles(models))
+                    Add(Path.Combine(models, file), RemoveData.None);
+                plan._stages.Add(models);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { plan.Skipped = true; }
         }
         Add(settings, RemoveData.Settings);
         Add(log, RemoveData.Log);

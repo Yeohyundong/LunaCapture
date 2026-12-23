@@ -60,7 +60,7 @@ internal sealed unsafe partial class LunaPopup
             g.Text(value, face, color, right - Px(12) - g.MeasureWidth(value, face), y - g.LineHeight(face) / 2);
         for (int i = -1; i < Options.Length; i++)
         {
-            var (group, label) = i < 0 ? (RemoveData.None, "프로그램  ·  필수") : Options[i];
+            var (group, label) = i < 0 ? (RemoveData.None, "프로그램과 받은 모델") : Options[i];
             if (group == RemoveData.History) label += $"  {plan.Records}개";
             int index = i, y = top + Px((i + 1) * 39), cy = y + Px(18);
             var rect = new RECT(left, y, right, y + Px(36));

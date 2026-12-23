@@ -56,6 +56,14 @@ internal static class UninstallSelfTest
             Check(UninstallPlan.Inspect(dir, settings, dir, log, cache).Clean(RemoveData.None) == 0);
             Check(!File.Exists(update) && File.Exists(unknown) && File.Exists(user) && File.Exists(exe));
 
+            string models = Directory.CreateDirectory(Path.Combine(dir, "Models")).FullName;
+            string custom = Save(Path.Combine(models, "birefnet-lite-1024.onnx"));
+            string note = Path.Combine(models, "BiRefNet-LICENSE.txt");
+            using (var stream = Imaging.PhotoModels.Notice(Path.GetFileName(note)))
+            using (var output = File.Create(note)) stream.CopyTo(output);
+            Check(UninstallPlan.Inspect(dir, settings, dir, log, models: models).Clean(RemoveData.None) == 0);
+            Check(!File.Exists(note) && File.ReadAllText(custom) == "test");
+
             // 확인 뒤 추가·변경되거나 사용 중인 파일은 지우지 않는다.
             string recent = Record("20261219_123456_003");
             Check(!plan.SameHistory(UninstallPlan.Inspect(dir, settings, dir, log)));

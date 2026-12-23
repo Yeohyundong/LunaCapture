@@ -14,9 +14,10 @@ internal sealed unsafe partial class CanvasDialog
         g.Text(_thumbnail == null ? "새 캔버스" : "캔버스", title, TextMain, Px(24), Px(22));
         if (_thumbnail != null)
         {
-            Segmented(g, "mode", Px(111), Px(16), Px(34), ["여백 늘리기", "새 캔버스", "크기 변경"], _resize ? 2 : _new ? 1 : 0,
-                label, i => { FocusField(); _new = i == 1; _resize = i == 2; }, Px(100));
-            Button(g, "join", Box(440,16,163,34), "이미지 이어 붙이기…", label, () => { _join = true; Destroy(); });
+            Segmented(g, "mode", Px(99), Px(16), Px(34), ["여백 늘리기", "새 캔버스", "크기 변경"], _resize ? 2 : _new ? 1 : 0,
+                label, i => { FocusField(); _new = i == 1; _resize = i == 2; }, Px(84));
+            Button(g, "join", Box(369,16,89,34), "이어 붙이기", label, () => { _join = true; Destroy(); });
+            Button(g, "photo", Box(466,16,144,34), "배경 제거 / 화질 개선", label, () => { _photo = true; Destroy(); });
         }
         AddItem("close", Box(620, 15, 36, 36), Destroy);
         Icons.Draw(g, IconKind.Close, Px(638), Px(33), Px(14), IsHover("close") ? TextMain : TextSub);

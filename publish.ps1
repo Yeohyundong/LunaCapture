@@ -39,6 +39,7 @@ Copy-Item build\publish\LunaCapture.exe $pkg -Force
 Copy-Item build/maintenance/LunaCapture.Maintenance.exe $pkg -Force
 Copy-Item build\publish\Fonts\*.txt $pkg -Force
 Copy-Item src/LunaCapture/Emoji/NotoEmoji-LICENSE.txt $pkg -Force
+Copy-Item src/LunaCapture/Imaging/Notices/*.txt $pkg -Force
 Copy-Item -LiteralPath CHANGELOG.json -Destination (Join-Path $pkg 'CHANGELOG.json') -Force
 (Get-Content 'tools\사용법.txt' -Raw -Encoding UTF8).Replace('{VERSION}', $version) |
     Set-Content (Join-Path $pkg '사용법.txt') -Encoding UTF8

@@ -257,7 +257,7 @@ internal sealed partial class Toolbar : IDisposable
         _statusLeft = x + S(8);
         x = (compact ? viewLeft : width) - S(canvasWidth) - S(10);
         _statusRight = x - S(6);
-        Add(ItemKind.Canvas, 0, canvasWidth, "크기 변경 (Ctrl+R), 여백 늘리기, 새 캔버스, 이미지 이어 붙이기");
+        Add(ItemKind.Canvas, 0, canvasWidth, "크기 변경 (Ctrl+R), 배경 제거, 화질 개선, 여백 늘리기, 새 캔버스, 이어 붙이기");
     }
 
     public int HitTest(int x, int y)
