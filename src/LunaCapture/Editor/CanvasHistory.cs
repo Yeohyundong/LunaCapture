@@ -15,11 +15,21 @@ internal sealed class CanvasHistory(CanvasHistory? previous, int width, int heig
     readonly IReadOnlyList<Annotation>? _bake;
     // 다시 실행할 때 모델을 다시 돌리지 않도록 편집기에 적용한 픽셀을 그대로 참조한다.
     readonly PixelImage? _processed;
+    // 화질 개선은 저장할 픽셀 수만 늘린다. 자르기와 여백 변경도 같은 표시 기준을 쓴다.
+    public float PreviewScale { get; } = previous?.PreviewScale ?? 1f;
     bool IsTranslation => _bake == null && _processed == null;
-    public CanvasHistory(PixelImage processed)
-        : this(null,processed.Width,processed.Height,0,0,0) => _processed=processed;
+    public CanvasHistory(PixelImage processed, float previewScale)
+        : this(null,processed.Width,processed.Height,0,0,0)
+    {
+        _processed=processed;
+        PreviewScale=previewScale;
+    }
     public CanvasHistory(CanvasHistory? previous, int width, int height, IReadOnlyList<Annotation> bake)
-        : this(previous,width,height,0,0,0) => _bake = bake;
+        : this(previous,width,height,0,0,0)
+    {
+        _bake = bake;
+        PreviewScale = 1f;
+    }
 
     public PixelImage Resize(PixelImage original)
     {

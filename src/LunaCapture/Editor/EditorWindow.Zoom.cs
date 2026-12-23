@@ -6,12 +6,17 @@ internal sealed unsafe partial class EditorWindow
 {
     bool _manualZoom;
     float _fitZoom = 1;
+    // 실제 이미지 좌표와 화면에 표시하는 배율을 분리한다.
+    float PreviewScale => _canvasHistory?.PreviewScale ?? 1f;
+    float ViewZoom => _zoom / PreviewScale;
+    readonly record struct ViewPosition(float Zoom, int X, int Y);
+    ViewPosition? ManualView => _manualZoom ? new(ViewZoom, _imgX, _imgY) : null;
     POINT? _panOrigin;
     int _panX, _panY;
 
     bool OnCanvas(int x, int y) => x >= 0 && x < _clientW - PanelWidth && y >= _toolbar.Height && y < _clientH;
     bool ViewBusy => _dragging || _opacityDrag != null || _maskStrengthDraft != null ||
-        _emojiDrag.HasValue || _panel?.IsScrolling == true || _panOrigin != null;
+        _emojiDrag.HasValue || _panel?.IsScrolling == true || _panOrigin != null || _photoJob != null;
 
     void ZoomStep(int step)
     {
@@ -29,8 +34,8 @@ internal sealed unsafe partial class EditorWindow
     void ZoomAt(int x, int y, float steps)
     {
         if (ViewBusy || steps == 0) return;
-        float next = Math.Clamp(_zoom * MathF.Pow(1.25f, steps), Math.Min(_fitZoom, 0.1f), 16f);
-        if (MathF.Abs(next - _fitZoom) < 0.0001f) { ZoomStep(0); return; }
+        float next = Math.Clamp(_zoom * MathF.Pow(1.25f, steps), Math.Min(_fitZoom, 0.1f * PreviewScale), 16f * PreviewScale);
+        if (MathF.Abs(next - _fitZoom) < 0.0001f * PreviewScale) { ZoomStep(0); return; }
         if (next == _zoom) return;
         var anchor = ToImage(x, y);
         _manualZoom = true;

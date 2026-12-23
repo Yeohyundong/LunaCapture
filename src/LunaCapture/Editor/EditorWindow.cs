@@ -27,7 +27,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     // 되돌리기: 바뀌기 직전의 주석 목록 전체를 복사해 둔다(주석 수가 적어 가볍다). 옮기기·수정·삭제도 모두 되돌릴 수 있다.
     // 원본과 처리한 그림의 픽셀은 제자리에서 고치지 않으므로 참조만 보관한다.
     CanvasHistory? _canvasHistory;
-    readonly record struct EditState(CanvasHistory? Canvas, List<Annotation> Items);
+    readonly record struct EditState(CanvasHistory? Canvas, List<Annotation> Items, ViewPosition? View);
     readonly Stack<EditState> _undo = new(), _redo = new();
 
     // 선택 (그려 둔 주석을 클릭해서 옮기거나 고치기)
@@ -162,6 +162,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     /// </summary>
     bool SwitchTo(EditorDocument doc, Func<bool>? verifyJoinSources = null, string? status = null)
     {
+        if (_photoJob != null) return false;
         if (MovingObjects || _dragging && (_active is ArrowAnnotation || MovingLineHandle)) OnMouseUp();
         FinishSizeInput(true);
         if (!FinishNumberEdit(true)) return false;
@@ -336,6 +337,19 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
     protected override nint WndProc(uint msg, nint wParam, nint lParam)
     {
+        if (_photoJob != null)
+        {
+            // 처리 중에는 입력 원본을 고정하고 창 이동, 크기 조절과 취소만 허용한다.
+            if (msg == Win.WM_KEYDOWN && wParam == Win.VK_ESCAPE ||
+                msg == Win.WM_LBUTTONDOWN && HitPhotoCancel(Win.LoWord(lParam), Win.HiWord(lParam)))
+            {
+                CancelPhoto();
+                return 0;
+            }
+            if (msg is >= Win.WM_MOUSEMOVE and <= 0x020E or Win.WM_KEYDOWN or Win.WM_CHAR or Win.WM_IME_COMPOSITION ||
+                msg == 0x0104 && Win.IsKeyDown(Win.VK_CONTROL)) return 0;
+            if (msg == Win.WM_CLOSE) CancelPhoto(notify: false);
+        }
         switch (msg)
         {
             case Win.WM_DROPFILES:
@@ -458,7 +472,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 return 0;
             case 0x0104 when Win.IsKeyDown(Win.VK_CONTROL) && (int)wParam is 'C' or 'V': // WM_SYSKEYDOWN
             case Win.WM_KEYDOWN:
-                if ((int)wParam == MaskViewKey && ShowMaskViewControl && ((long)lParam & (1L << 30)) != 0) return 0;
+                if (((int)wParam == Win.VK_ESCAPE || (int)wParam == MaskViewKey && ShowMaskViewControl)
+                    && ((long)lParam & (1L << 30)) != 0) return 0;
                 OnKeyDown((int)wParam, Win.IsKeyDown(Win.VK_CONTROL), Win.IsKeyDown(Win.VK_SHIFT), ((long)lParam & (1L << 30)) != 0, Win.IsKeyDown(0x12));
                 return 0;
 
@@ -482,6 +497,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 return 0;
 
             case Win.WM_TIMER:
+                if (wParam == (nint)PhotoTimer) { TickPhoto(); return 0; }
                 if (wParam == (nint)StatusTimer)
                 {
                     User32.KillTimer(Handle, StatusTimer);
@@ -498,6 +514,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 return 0;
 
             case Win.WM_DESTROY:
+                CancelPhoto(notify: false);
                 Imm32.ImmAssociateContext(Handle, _imeContext);
                 User32.KillTimer(Handle, StatusTimer);
                 ReleaseResources();
@@ -825,7 +842,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         User32.GetCursorPos(&pt);
         User32.ScreenToClient(Handle, &pt);
         int id;
-        if (_panOrigin != null) id = 32646;
+        if (_photoJob != null) id = HitPhotoCancel(pt.X, pt.Y) ? Win.IDC_HAND : Win.IDC_ARROW;
+        else if (_panOrigin != null) id = 32646;
         else if (MovingLineHandle && _lineBeforeDrag != null)
             id = HandleCursor(_lineBeforeDrag, _handle);
         else if (pt.Y < _toolbar.Height)
@@ -1517,7 +1535,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     void PushUndo(List<Annotation> before)
     {
         _output.Reset();
-        _undo.Push(new(_canvasHistory, before));
+        _undo.Push(new(_canvasHistory, before, ManualView));
         _redo.Clear();
     }
 
@@ -1528,7 +1546,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         EditState current;
         try
         {
-            current = new(_canvasHistory, Snapshot());
+            current = new(_canvasHistory, Snapshot(), ManualView);
             to.EnsureCapacity(to.Count + 1);
             _items.EnsureCapacity(state.Items.Count);
             if (state.Canvas != _canvasHistory)
@@ -1566,16 +1584,18 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         {
             _marquee = null;
             _canvasHistory = state.Canvas;
-            SetBase(restored);
+            SetBase(restored, state.View);
         }
     }
 
     /// <summary>원본 그림을 바꾼다 (문서 전환·자르기·되돌리기). 크기가 다르면 그림판도 새로 만든다.</summary>
-    void SetBase(PixelImage image)
+    void SetBase(PixelImage image, ViewPosition? view = null)
     {
         EnsureCanvasSurfaces(image.Width, image.Height);
         StopPan();
-        _manualZoom = false;
+        _manualZoom = view.HasValue;
+        if (view is { } position)
+            (_zoom, _imgX, _imgY) = (position.Zoom * PreviewScale, position.X, position.Y);
         _base = image;
         _hasTransparency = image.HasTransparency();
         RebuildCommitted();
@@ -2236,7 +2256,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
     internal bool Close(bool allowDiscard = false)
     {
-        if (_closing || _pickingImages) return false;
+        if (_closing || _pickingImages || _photoJob != null) return false;
         FinishSizeInput(true);
         if (!FinishNumberEdit(true)) return false;
         _closing = true;
@@ -2287,15 +2307,15 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         int canvasW = Math.Max(1, w - PanelWidth);
         int availW = Math.Max(1, canvasW - pad * 2), availH = Math.Max(1, h - _toolbar.Height - pad * 2);
         _panel?.Layout(new RECT(canvasW, _toolbar.Height, w, h));
-        _fitZoom = MathF.Min(1f, MathF.Min((float)availW / _base.Width, (float)availH / _base.Height));
+        _fitZoom = MathF.Min(PreviewScale, MathF.Min((float)availW / _base.Width, (float)availH / _base.Height));
+        if (!_manualZoom) _zoom = _fitZoom;
+        _dispW = Math.Max(1, (int)MathF.Round(_base.Width * _zoom));
+        _dispH = Math.Max(1, (int)MathF.Round(_base.Height * _zoom));
         if (_manualZoom)
         {
             ClampView();
             return;
         }
-        _zoom = _fitZoom;
-        _dispW = Math.Max(1, (int)MathF.Round(_base.Width * _zoom));
-        _dispH = Math.Max(1, (int)MathF.Round(_base.Height * _zoom));
         _imgX = (canvasW - _dispW) / 2;
         // 속성 줄을 제외한 편집 영역의 가운데에 맞춘다.
         _imgY = Math.Max(_toolbar.Height + pad, _toolbar.Height + (h - _toolbar.Height - _dispH) / 2);
@@ -2308,6 +2328,15 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         if (_back == null || _committed == null || _work == null) { User32.EndPaint(Handle, &ps); return; }
 
         nint dc = _back.Dc;
+        // 진행 표시만 회전할 때는 큰 이미지를 매번 다시 그리지 않는다.
+        if (_photoJob != null && _photoMessage != null && ps.rcPaint.Equals(_spinnerRect))
+        {
+            using (var spinner = new Gfx(dc)) DrawPhotoSpinner(spinner);
+            var r = _spinnerRect;
+            Gdi32.BitBlt(hdc, r.Left, r.Top, r.Width, r.Height, dc, r.Left, r.Top, Win.SRCCOPY);
+            User32.EndPaint(Handle, &ps);
+            return;
+        }
         using (var g = new Gfx(dc))
         {
             g.FillRect(CanvasBg, 0, 0, _clientW, _clientH);
@@ -2336,7 +2365,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             _toolbar.EditingNumber = _numberEditing != null;
             _toolbar.ShapeIndex = ShapeIndex;
             _toolbar.LineStyle = LineStyle;
-            _toolbar.ZoomPercent = Math.Max(1, (int)MathF.Round(_zoom * 100));
+            _toolbar.ZoomPercent = Math.Max(1, (int)MathF.Round(ViewZoom * 100));
             var target = _selected ?? Editing;
             _toolbar.CurrentColor = target is TextAnnotation or ArrowAnnotation or NumberAnnotation or PenAnnotation { Highlighter: false }
                 ? target.Color : _color;
@@ -2371,7 +2400,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 _toolbar.DoneTip = CompletionTip();
             _toolbar.Draw(g, _clientW);
             if (HasStrip) DrawStrip(g);
-            if (!HasStrip) _toolbar.DrawFileTip(g, _clientW);
+            if (_photoJob is { } job) DrawPhotoProgress(g, job);
+            else if (!HasStrip || _toolbar.HoveringPhoto) _toolbar.DrawFileTip(g, _clientW);
         }
 
         var pr = ps.rcPaint;

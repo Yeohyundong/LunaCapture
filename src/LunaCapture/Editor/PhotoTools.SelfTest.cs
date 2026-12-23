@@ -14,7 +14,7 @@ internal sealed partial class PhotoDialog
 
     static void TestTool(string dir,PhotoTool tool,GdiSurface surface)
     {
-        var dialog=new PhotoDialog(tool,"선택 영역",1920,1080,true,false,false,_=>throw new InvalidOperationException());
+        var dialog=new PhotoDialog(tool,"선택 영역",1920,1080,true,false,false);
         try
         {
             dialog.PlacePanel(0,dialog.Title,W,dialog.PanelHeight);
@@ -61,13 +61,13 @@ internal sealed partial class PhotoDialog
                 }
             }
             dialog.WndProc(Win.WM_KEYDOWN,Win.VK_ESCAPE,0);
-            if(dialog.Handle!=0 || dialog._result!=null)throw new InvalidOperationException("이미지 처리 취소");
-            var large=new PhotoDialog(tool,"전체 이미지",3840,2160,false,false,false,_=>throw new InvalidOperationException());
+            if(dialog.Handle!=0 || dialog._result!=0)throw new InvalidOperationException("이미지 처리 취소");
+            var large=new PhotoDialog(tool,"전체 이미지",3840,2160,false,false,false);
             if(!large.Fits)throw new InvalidOperationException("4K 이미지 기본값");
             if(tool==PhotoTool.Enhance)
             {
                 large._scale=4;
-                if(large.Fits)throw new InvalidOperationException("이미지 확대 크기 제한");
+                if(large.Fits)throw new InvalidOperationException("화질 개선 크기 제한");
             }
         }
         finally {dialog.Destroy();}
@@ -108,14 +108,19 @@ internal sealed unsafe partial class EditorWindow
         var up=new CanvasSpec(true,240,160,0,0,0xFFAC7916).Build(null);
         var shape=new RectAnnotation { A=new(12,8),B=new(40,24),Width=2,Color=0xFFFF0000 };
         var doc=new EditorDocument {Original=original,Items=[shape],Save=(_,_,_,_)=>throw new InvalidOperationException()};
-        var w=new EditorWindow(doc,"",()=>{},output:new EditorOutput {Confirm=(_,_,_,_)=>false});
+        PixelImage? copied=null;
+        var w=new EditorWindow(doc,"",()=>{},output:new EditorOutput {
+            Confirm=(_,_,_,_)=>false, SetClipboard=(_,image,_)=>{copied=image;return true;}, Sequence=()=>12
+        });
         try
         {
             w.OnResize(960,640);
-            w.ApplyPhoto(cut,null,false);
+            var initial=w.PhotoView();
+            w.ApplyPhoto(cut,null,null,1,false);
             Check(w._base==cut && w.Composite().Bgra[3]==128 && w._items.Count==1 && w.HasEdits,"투명도와 주석 유지");
-            w.ApplyPhoto(up,null,false);
-            Check(w._base==up && w._items[0] is RectAnnotation { A.X:24, B.Y:48, Width:4 },"확대 결과와 표시 위치");
+            w.ApplyPhoto(up,null,null,2,false);
+            Check(w.PhotoView()==initial && w.Composite().Width==240,"2배 개선 후 표시 크기와 출력 해상도");
+            Check(w._base==up && w._items[0] is RectAnnotation { A.X:24, B.Y:48, Width:4 },"개선 결과와 표시 위치");
             w.ExpandCanvas(new(false,260,180,10,10,0));
             var expanded=w.Composite();
             for(int i=0;i<3;i++)w.Undo();
@@ -129,13 +134,15 @@ internal sealed unsafe partial class EditorWindow
             w.Undo();
             w._marquee=new RectF(10,10,30,20);
             var region=new PixelImage(60,40);
-            w.ApplyPhoto(region,null,true);
+            var originalView=w.PhotoView();
+            w.ApplyPhoto(region,null,w.RegionRect(),2,true);
             Check(w._base==region && w._items.Count==0 && w._marquee==null,"영역만 남기기");
+            Check(w.PhotoView()==(originalView.X+5,originalView.Y+5,15,10,originalView.Zoom),"선택 영역 표시 위치와 크기");
             w.Undo();
-            Check(w._base==up && w._items.Count==1,"영역 처리 취소");
+            Check(w._base==up && w._items.Count==1 && w.PhotoView()==originalView,"영역 처리 취소");
             var layer=new ImageAnnotation {Image=original,A=new(5,10),B=new(65,50)};
             w.Commit(layer);
-            w.ApplyPhoto(cut,layer,false);
+            w.ApplyPhoto(cut,layer,null,1,false);
             Check(w._base==up && w._items[^1] is ImageAnnotation {A.X:5,B.X:65} item && item.Image==cut,"삽입 그림만 처리");
             w.Undo();
             Check(((ImageAnnotation)w._items[^1]).Image==original,"그림 처리 취소");
@@ -144,11 +151,42 @@ internal sealed unsafe partial class EditorWindow
             w.Commit(new MosaicAnnotation { A=new(4,4),B=new(60,52) });
             var masked=w.Composite();
             var safe=new PixelImage(480,320);
-            w.ApplyPhoto(safe,null,false);
+            w.ApplyPhoto(safe,null,null,2,true);
             Check(w._items.Count==0 && w._base==safe,"가림 합성 결과 보존");
             w.Undo();
             Check(w.Composite().Bgra.SequenceEqual(masked.Bgra),"가림 복원");
+
+            // 작은 이미지를 확대하고 화면을 옮긴 뒤에도 같은 위치에서 비교할 수 있어야 한다.
+            var plain=new EditorDocument {Original=original,Save=(_,_,_,_)=>throw new InvalidOperationException()};
+            var v=new EditorWindow(plain,"",()=>{},output:w._output);
+            try
+            {
+                v.OnResize(1180,720);
+                var fit=v.PhotoView();
+                v.ZoomAt(v._imgX+30,v._imgY+15,3);
+                v._imgX+=34; v._imgY-=19;
+                var manual=v.PhotoView();
+                var improved=new CanvasSpec(true,480,320,0,0,0xFF552288).Build(null);
+                v.ApplyPhoto(improved,null,null,4,false);
+                Check(v.PhotoView()==manual && manual!=fit,"4배 개선 후 수동 배율과 이동 위치");
+                v.OnKeyDown('C',true,false);
+                Check(copied is {Width:480,Height:320},"화질 개선 후 복사 해상도");
+                v.Undo();
+                Check(v.PhotoView()==manual && v._base==original,"4배 개선 취소 후 화면");
+                v.Redo();
+                Check(v.PhotoView()==manual && v._base==improved,"4배 개선 다시 실행 후 화면");
+                v.ZoomStep(0);
+                Check(v.PhotoView()==fit,"화면 맞춤 시 원래 표시 크기");
+                v.ResizeImage(new CanvasSpec(false,200,160,0,0,0){Resize=true});
+                Check(v._dispW==200 && v._dispH==160 && v.PreviewScale==1,"일반 크기 변경과 분리");
+                v.Undo();
+                Check(v.PhotoView()==fit && v._base==improved,"크기 변경 취소 후 표시 배율");
+            }
+            finally {v.Destroy();}
         }
         finally {w.Destroy();}
     }
+
+    (int X, int Y, int Width, int Height, float Zoom) PhotoView() =>
+        (_imgX, _imgY, _dispW, _dispH, ViewZoom);
 }

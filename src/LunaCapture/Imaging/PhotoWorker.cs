@@ -43,7 +43,7 @@ internal static class PhotoWorker
                 int step=reader.ReadInt32();
                 if(step==-1)break;
                 if(step is <0 or >100)throw new InvalidOperationException("잘못된 처리 응답");
-                status(scale==1?"배경을 제거하고 있어요.":$"이미지를 확대하고 있어요.   {step}%");
+                status(scale==1?"지우는 중":$"화질 개선 중   {step}%");
             }
             var image=new PixelImage(source.Width*scale,source.Height*scale);
             await reader.BaseStream.ReadExactlyAsync(image.Bgra,token);

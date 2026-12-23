@@ -153,9 +153,7 @@ internal sealed partial class Toolbar : IDisposable
         int pinWidth = _showKeys ? 46 : 34;
         // 첫 줄에는 도구, 그림 삽입, 사진 처리 두 개와 고정을 항상 남긴다.
         int free = leftEnd - x - S(8) - S(insertWidth) - S(pinWidth) - (Tools.Length + 4)*gap - S(8);
-        int room = free - Tools.Length*S(26);
-        int labeled = showKeys ? 62 : 70;
-        int photoWidth = !showKeys && room >= 2*S(96) ? 96 : room >= 2*S(labeled) ? labeled : 30;
+        int photoWidth = Math.Clamp(button, 30, 40);
         free -= 2*S(photoWidth);
         while (button > 18 && S(button)*Tools.Length > free) button--;
         foreach (var tool in Tools)
@@ -342,11 +340,9 @@ internal sealed partial class Toolbar : IDisposable
                 {
                     var photo = toolbar.Items.Single(t => t.Kind == ItemKind.Photo && t.Value == (int)tool);
                     var b = photo.Bounds;
-                    var label = showKeys ? toolbar._preset! : toolbar._label!;
                     if (b.Left < previous || b.Right > pin.Bounds.Left || b.Bottom > toolbar.MainHeight ||
-                        b.Width < toolbar.S(30) || width >= 1000 && b.Width == toolbar.S(30) ||
-                        b.Width > toolbar.S(30) && measure.MeasureWidth(photo.Tip, label) +
-                            (b.Width >= toolbar.S(96) ? toolbar.S(18) + toolbar.S(6) : 0) > b.Width)
+                        b.Width < toolbar.S(30) || b.Width > toolbar.S(40) ||
+                        photo.Tip != (tool == PhotoTool.Cutout ? "배경 제거" : "화질 개선"))
                         throw new Exception($"사진 도구 배치 오류 {tool} {width} / {scale} / {showKeys}");
                     previous = b.Right;
                 }
@@ -476,6 +472,7 @@ internal sealed partial class Toolbar : IDisposable
 
     string Hint(ToolbarItem item) => AvailableKey(item) is { } key ? $"{item.Tip} ({key})" : item.Tip;
 
+    public bool HoveringPhoto => (uint)HoverIndex < Items.Count && Items[HoverIndex].Kind == ItemKind.Photo;
     bool FileTipVisible => HoverIndex >= 0 && HoverIndex < Items.Count &&
         Items[HoverIndex].Kind is ItemKind.OpenImage or ItemKind.InsertImage or ItemKind.Photo or ItemKind.Copy or ItemKind.SaveAs or ItemKind.Done;
 
@@ -489,7 +486,7 @@ internal sealed partial class Toolbar : IDisposable
             ItemKind.Photo when ImageSelected => "선택한 그림에만 " + item.Tip + " 적용하기",
             ItemKind.Photo when SaveRegion => item.Tip + " 후 선택한 영역만 남기기",
             ItemKind.Photo when item.Value == (int)PhotoTool.Cutout => "배경 제거\n사진의 배경을 투명하게 만들어요.",
-            ItemKind.Photo => "화질 개선\n사진을 2배 또는 4배로 확대해요.",
+            ItemKind.Photo => "화질 개선\n화면에 보이는 크기를 유지하면서 사진을 더 선명하게 만들어요.",
             ItemKind.Copy or ItemKind.SaveAs or ItemKind.Done when AvailableKey(item) == null => item.Tip,
             ItemKind.Copy => CopyTarget switch
             {
@@ -564,13 +561,7 @@ internal sealed partial class Toolbar : IDisposable
             case ItemKind.Photo:
             {
                 var photoIcon = it.Value == (int)PhotoTool.Cutout ? IconKind.Cutout : IconKind.Enhance;
-                if (b.Width == S(30)) Icons.Draw(g, photoIcon, cx, cy, S(19), fg);
-                else if (_showKeys)
-                {
-                    Icons.Draw(g, photoIcon, cx, b.Top + S(16), S(18), fg);
-                    g.CenterText(it.Tip, _preset!, fg, b.Left, b.Bottom - S(22), b.Width, S(18));
-                }
-                else Icons.Label(g, b, b.Width >= S(96) ? photoIcon : IconKind.None, S(18), S(6), it.Tip, _label!, fg);
+                Icons.Draw(g, photoIcon, cx, _showKeys ? b.Top + S(16) : cy, S(19), fg);
                 break;
             }
             case ItemKind.Canvas:

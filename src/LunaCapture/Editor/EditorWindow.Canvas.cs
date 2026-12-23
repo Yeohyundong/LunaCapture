@@ -61,34 +61,41 @@ internal sealed unsafe partial class EditorWindow
         }
     }
 
-    void ResizeImage(CanvasSpec spec, PixelImage? processed=null)
+    void ResizeImage(CanvasSpec spec)
     {
         if (!CanvasSpec.Fits(spec.Width,spec.Height) || spec.Width == _base.Width && spec.Height == _base.Height) return;
         CommitText();
         var before = Snapshot();
         bool flatten = spec.Flatten || before.Any(a => a is MosaicAnnotation or PatchAnnotation);
-        var history = processed==null ? new CanvasHistory(_canvasHistory,spec.Width,spec.Height,flatten ? before : [])
-            : new CanvasHistory(processed);
-        var image = processed ?? history.Resize(_base);
-        var next = new List<Annotation>();
-        if (!flatten && before.Count > 0)
+        var history = new CanvasHistory(_canvasHistory,spec.Width,spec.Height,flatten ? before : []);
+        ReplaceCanvas(history.Resize(_base), history, before, flatten, null);
+        ShowOutputStatus($"{spec.Width} × {spec.Height}px로 바꿨어요. Ctrl+Z로 되돌릴 수 있어요.");
+    }
+
+    void ReplaceCanvas(PixelImage image, CanvasHistory history, List<Annotation> before, bool flatten, ViewPosition? view)
+    {
+        List<Annotation>? next = flatten ? [] : null;
+        if (!flatten && before.Count > 0 && (image.Width != _base.Width || image.Height != _base.Height))
         {
+            next = new(before.Count);
             using var g = MeasureGfx();
-            float sx = spec.Width / (float)_base.Width, sy = spec.Height / (float)_base.Height;
+            float sx = image.Width / (float)_base.Width, sy = image.Height / (float)_base.Height;
             foreach (var item in before)
                 next.Add(ObjectScale.Apply(item,default,sx,g,sy));
         }
         _undo.EnsureCapacity(_undo.Count+1);
-        EnsureCanvasSurfaces(spec.Width,spec.Height);
+        EnsureCanvasSurfaces(image.Width,image.Height);
         PushUndo(before);
-        _items.Clear();
-        _items.AddRange(next);
+        if (next != null)
+        {
+            _items.Clear();
+            _items.AddRange(next);
+        }
         ClearSelection();
         _marquee = null;
         _canvasHistory = history;
         RestoreMaskView();
-        SetBase(image);
-        ShowOutputStatus($"{spec.Width} × {spec.Height}px로 바꿨어요. Ctrl+Z로 되돌릴 수 있어요.");
+        SetBase(image, view);
     }
 
     void ExpandCanvas(CanvasSpec spec)
