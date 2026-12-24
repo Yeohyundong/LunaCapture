@@ -1,4 +1,4 @@
-Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes
 Add-Type @'
 using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
 public static class W {
@@ -18,29 +18,20 @@ $out = "$env:RUNNER_TEMP\saved"; mkdir $env:LUNA_SETTINGS_DIR, $out, shots | Out
 $json = "$env:LUNA_SETTINGS_DIR\settings.json"
 function Shot($n) { Start-Sleep 2; "[$n] " + [W]::List($app.Id); $s=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $b=[Drawing.Bitmap]::new($s.Width,$s.Height); $g=[Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(0,0,0,0,$b.Size); $b.Save("$PWD/shots/$n.png") }
 function Key($k) { [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep 2 }
-$app = Start-Process ./out/LunaCapture.exe -PassThru; Shot '1-install'
-Key '{ESC}'; Shot '2-after-decline'
-Key '{ENTER}'; Shot '3-after-prtsc'
-Get-Content $json | Select-String 'WelcomeShown|SaveAsJpg|InstallDeclined|Takeover'
-Key '{ENTER}'; Shot '4-overlay'
-[W]::Drag(200,200,700,500); Shot '5-editor'
-Key '^+s'; Shot '6-dialog'
-# file type combo -> JPG
-Key '%t'; Key '{DOWN}'; Key '{ENTER}'; Shot '7-jpg-type'
-Key '%n'; Key "$out\one"; Key '{ENTER}'; Shot '8-saved'
-Key '^+s'; Shot '9-second-dialog'
-Key '%n'; Key "$out\two.png"; Key '{ENTER}'; Shot '10-png-name-jpg-type'
-Key '^+s'; Key '%n'; Key "$out\two.png"; Key '{ENTER}'; Shot '11-overwrite'
-Key '{ESC}'; Key '{ESC}'; Shot '12-cancelled'
-Get-ChildItem $out | ForEach-Object { $h=[IO.File]::ReadAllBytes($_.FullName)[0..2] -join ','; "$($_.Name) $($_.Length) $h" }
-Get-Content $json | Select-String 'WelcomeShown|SaveAsJpg'
-"exited: $($app.HasExited)"
-if (!$app.HasExited) { Stop-Process -Id $app.Id }
-# second start: no guide
-Start-Sleep 1; $app = Start-Process ./out/LunaCapture.exe -PassThru; Shot '13-second-start'; Stop-Process -Id $app.Id
-# existing user file without the new field
-Set-Content $json "{`"InstallDeclinedVersion`":`"1.4.13`",`"PrintScreenTakeover`":true}"
-Start-Sleep 1; $app = Start-Process ./out/LunaCapture.exe -PassThru; Shot '14-existing-user'; Stop-Process -Id $app.Id
-# shortcut declined
-Set-Content $json "{`"InstallDeclinedVersion`":`"1.4.13`",`"PrintScreenTakeover`":false,`"WelcomeShown`":false}"
-Start-Sleep 1; $app = Start-Process ./out/LunaCapture.exe -PassThru; Shot '15-no-shortcut'; Stop-Process -Id $app.Id
+
+$A=[Windows.Automation.AutomationElement]; $T=[Windows.Automation.TreeScope]
+function Find($id) { for($i=0;$i -lt 10;$i++){ foreach($w in $A::RootElement.FindAll($T::Children,[Windows.Automation.PropertyCondition]::new($A::ProcessIdProperty,$app.Id))) { $e=$w.FindFirst($T::Subtree,[Windows.Automation.PropertyCondition]::new($A::AutomationIdProperty,$id)); if($e){return $e} }; Start-Sleep -m 500 } ; Write-Host "not found $id" }
+function Name { $h=Find 'FileNameControlHost'; $e=$h.FindFirst($T::Subtree,[Windows.Automation.PropertyCondition]::new($A::ControlTypeProperty,[Windows.Automation.ControlType]::Edit)); $e.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern) }
+function Type($n) { $c=Find 'FileTypeControlHost'; $c.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Expand(); Start-Sleep 1
+  $it=$c.FindAll($T::Subtree,[Windows.Automation.PropertyCondition]::new($A::ControlTypeProperty,[Windows.Automation.ControlType]::ListItem)); $it[$n].GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select(); $c.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse(); Start-Sleep 1; "type: " + $it[$n].Current.Name }
+function Files { Get-ChildItem $out | ForEach-Object { $h=[IO.File]::ReadAllBytes($_.FullName)[0..2] -join ','; "   $($_.Name) $($_.Length) $h" }; Get-Content $json | Select-String 'SaveAsJpg' -Raw }
+Set-Content $json '{"InstallDeclinedVersion":"1.4.13","PrintScreenTakeover":true,"WelcomeShown":false}'
+$app = Start-Process ./out/LunaCapture.exe -PassThru; Shot '1-guide'; Key '{ENTER}'
+[W]::Drag(200,200,700,500); Shot '2-editor'
+Key '^+s'; "default name: " + (Name).Current.Value; Type 1; "name after JPG: " + (Name).Current.Value; Shot '3-jpg'
+(Name).SetValue("$out\one"); Key '{ENTER}'; Shot '4-saved'; Files
+Key '^+s'; "next default: " + (Name).Current.Value; (Name).SetValue("$out\two.png"); Key '{ENTER}'; Shot '5-png-name-jpg-type'; Files
+Key '^+s'; (Name).SetValue("$out\two.png"); Key '{ENTER}'; Shot '6-overwrite-asked'; Key '{ESC}'; Shot '7-back-to-dialog'; "name: " + (Name).Current.Value; Key '{ESC}'; Shot '8-cancelled'
+Key '^+s'; Type 0; "name after PNG: " + (Name).Current.Value; (Name).SetValue("$out\three"); Key '{ENTER}'; Shot '9-png'; Files
+Key '^+s'; (Name).SetValue("$out\four.jpg"); Key '{ENTER}'; Shot '10-typed-jpg'; Files
+"exited: $($app.HasExited)"; Stop-Process -Id $app.Id

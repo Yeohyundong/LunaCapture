@@ -5,25 +5,6 @@ on:
 permissions:
   contents: read
 jobs:
-  selftest:
-    runs-on: windows-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { persist-credentials: false, fetch-depth: 0 }
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
-        with: { dotnet-version: '10.0.x' }
-      - shell: pwsh
-        run: ./publish.ps1
-      - shell: pwsh
-        run: |
-          foreach ($kind in 'history','update','feedback','gif','recording') {
-            $env:LUNA_SETTINGS_DIR = Join-Path $env:RUNNER_TEMP "$kind-s"; $env:LUNA_HISTORY_DIR = Join-Path $env:RUNNER_TEMP "$kind-h"
-            $r = Join-Path $env:RUNNER_TEMP "$kind.txt"
-            $t = Start-Process ./build/publish/LunaCapture.exe -ArgumentList "--$kind-selftest",$r -Wait -PassThru -WindowStyle Hidden
-            if (Test-Path $r) { Get-Content $r }
-            if ($t.ExitCode -ne 0 -or !(Test-Path $r)) { throw "$kind failed" }
-          }
   flow:
     runs-on: windows-latest
     timeout-minutes: 15
