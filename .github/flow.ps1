@@ -1,3 +1,4 @@
+$ErrorActionPreference = "Continue"
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type @'
 using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
@@ -33,15 +34,15 @@ function Key($k) { [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep 2 }
 
 function Name { [W]::Name($app.Id) }
 function SetName($n) { [W]::SetName($app.Id, $n) }
-function Type($n) { "type: " + [W]::SetType($app.Id, $n); Start-Sleep 1 }
+function SetKind($n) { "type: " + [W]::SetType($app.Id, $n); Start-Sleep 1 }
 function Files { Get-ChildItem $out | ForEach-Object { $h=[IO.File]::ReadAllBytes($_.FullName)[0..2] -join ','; "   $($_.Name) $($_.Length) $h" }; Get-Content $json | Select-String 'SaveAsJpg' -Raw }
 Set-Content $json '{"InstallDeclinedVersion":"1.4.13","PrintScreenTakeover":true,"WelcomeShown":false}'
 $app = Start-Process ./out/LunaCapture.exe -PassThru; Shot '1-guide'; Key '{ENTER}'
 [W]::Drag(200,200,700,500); Shot '2-editor'
-Key '^+s'; "default name: " + (Name); Type 1; "name after JPG: " + (Name); Shot '3-jpg'
+Key '^+s'; "default name: " + (Name); SetKind 1; "name after JPG: " + (Name); Shot '3-jpg'
 SetName "$out\one"; Key '{ENTER}'; Shot '4-saved'; Files
 Key '^+s'; "next default: " + (Name); SetName "$out\two.png"; Key '{ENTER}'; Shot '5-png-name-jpg-type'; Files
 Key '^+s'; SetName "$out\two.png"; Key '{ENTER}'; Shot '6-overwrite-asked'; Key '{ESC}'; Shot '7-back-to-dialog'; "name: " + (Name); Key '{ESC}'; Shot '8-cancelled'
-Key '^+s'; Type 0; "name after PNG: " + (Name); SetName "$out\three"; Key '{ENTER}'; Shot '9-png'; Files
+Key '^+s'; SetKind 0; "name after PNG: " + (Name); SetName "$out\three"; Key '{ENTER}'; Shot '9-png'; Files
 Key '^+s'; SetName "$out\four.jpg"; Key '{ENTER}'; Shot '10-typed-jpg'; Files
 "exited: $($app.HasExited)"; Stop-Process -Id $app.Id
