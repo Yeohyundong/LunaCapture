@@ -60,8 +60,16 @@ internal sealed unsafe class FeedbackWindow : ValuePanel
         Label(g, "답장받을 이메일 (선택)", 20, 340, 13);
         Label(g, "작성 내용·선택 이메일·앱 버전만 전달돼요. 사진·로그는 보내지 않아요.", 20, 406, 11);
         Label(g, _status, 20, 430, 12, _sent ? 0xFF8DE0B2 : 0xFFD6D0ED);
+        Button(g, "privacy", "개인정보 처리방침", 20, 460, 150, OpenPrivacy);
         Button(g, "cancel", "닫기", 300, 460, 90, CloseForm);
         Button(g, "send", _sent ? "확인" : _sending != null ? "전송 중…" : "보내기", 400, 460, 110, Send);
+    }
+
+    void OpenPrivacy()
+    {
+        if (Shell32.ShellExecuteW(0, "open", ReleaseChannel.PrivacyUrl, null, null, Win.SW_SHOW) > 32) return;
+        _status = "브라우저를 열지 못했어요. 잠시 뒤 다시 눌러주세요.";
+        Invalidate();
     }
 
     void CloseForm()

@@ -1,4 +1,8 @@
 const json = (status, body) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+export const RETENTION_SECONDS = 365 * 86400;
+export async function purgeExpired(db, now = Math.floor(Date.now() / 1000)) {
+  await db.prepare('DELETE FROM feedback WHERE created < ?').bind(now - RETENTION_SECONDS).run();
+}
 export function validate(body) {
   if (!body || typeof body.content !== 'string' || !body.content.trim() || body.content.length > 4000) return false;
   if (body.replyTo != null && body.replyTo !== '' && (typeof body.replyTo !== 'string' || body.replyTo.length > 254 || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(body.replyTo))) return false;
@@ -45,6 +49,7 @@ export async function handleFeedback(request, env) {
     const saved = await env.DB.prepare('SELECT content, reply_to, version FROM feedback WHERE id = ?').bind(body.requestId).first();
     if (!saved || saved.content !== content || saved.reply_to !== reply || saved.version !== body.version) return json(409, { ok: false });
     try { await env.DB.prepare('DELETE FROM feedback_limits WHERE expires < ?').bind(now - 86400).run(); } catch {}
+    try { await purgeExpired(env.DB, now); } catch {}
     return json(200, { ok: true });
   } catch { return json(503, { ok: false }); }
 }

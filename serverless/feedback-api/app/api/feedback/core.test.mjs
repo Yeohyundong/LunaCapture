@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
-import { handleFeedback, validate } from './core.mjs';
+import { handleFeedback, purgeExpired, RETENTION_SECONDS, validate } from './core.mjs';
 function database() {
   const db = new DatabaseSync(':memory:');
   db.exec(readFileSync(new URL('../../../drizzle/0000_wandering_moonstone.sql', import.meta.url), 'utf8').replaceAll('--> statement-breakpoint', ''));
@@ -34,4 +34,15 @@ test('failed persistence never acknowledges success; invalid requests rejected',
   assert.equal((await handleFeedback(request(payload()),{DB:{prepare(){throw Error('offline');}}})).status,503);
   assert.equal((await handleFeedback(request(payload(),{origin:'https://untrusted.example'}),{DB:database()})).status,403);
   assert.equal((await handleFeedback(request({content:'x'.repeat(40000)}),{DB:database()})).status,400);
+});
+test('feedback older than one year is purged, newer feedback stays',async()=>{
+  const env={DB:database()}, now=Math.floor(Date.now()/1000);
+  const add=(id,created)=>env.DB.prepare('INSERT INTO feedback (id, content, reply_to, version, created) VALUES (?, ?, ?, ?, ?)').bind(id,'x',null,'1.2.2',created).run();
+  const ids=async()=>(await env.DB.prepare('SELECT group_concat(id) AS ids FROM (SELECT id FROM feedback ORDER BY id)').bind().first()).ids;
+  await add('old',now-RETENTION_SECONDS-60); await add('recent',now-RETENTION_SECONDS+3600);
+  await purgeExpired(env.DB,now);
+  assert.equal(await ids(),'recent');
+  await add('old',now-RETENTION_SECONDS-60);
+  assert.equal((await handleFeedback(request(payload()),env)).status,200);
+  assert.equal(await ids(),`${payload().requestId},recent`);
 });
