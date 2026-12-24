@@ -1,0 +1,47 @@
+name: Temporary store check
+on:
+  push:
+    branches: [claude/project-thread-vjd3sr]
+permissions:
+  contents: read
+jobs:
+  store:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with: { dotnet-version: '10.0.x' }
+      - shell: pwsh
+        run: ./publish.ps1
+      - shell: pwsh
+        run: |
+          foreach ($kind in 'history','update','feedback') {
+            $t = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid()); New-Item -ItemType Directory $t | Out-Null
+            $env:LUNA_SETTINGS_DIR = "$t/s"; $env:LUNA_HISTORY_DIR = "$t/h"
+            $p = Start-Process ./build/publish/LunaCapture.exe -ArgumentList "--$kind-selftest","$t/r.txt" -PassThru -WindowStyle Hidden
+            if (!$p.WaitForExit(240000)) { throw "$kind timeout" }
+            if ($p.ExitCode -ne 0 -or !(Test-Path "$t/r.txt")) { throw "$kind failed" }
+            "ok $kind"
+          }
+      - shell: powershell
+        run: ./store/pack.ps1 -Test
+      - uses: actions/upload-artifact@v4
+        with: { name: LunaCapture-store-test, path: "build/store/LunaCapture*" }
+      - shell: powershell
+        run: ./.github/tmp/store-test.ps1
+      - name: Certification kit
+        if: always()
+        continue-on-error: true
+        shell: powershell
+        timeout-minutes: 15
+        run: |
+          $kit = "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe"
+          if (!(Test-Path $kit)) { 'no kit'; exit 0 }
+          $msix = (Get-ChildItem build/store/*.msix).FullName
+          & $kit reset | Out-Host
+          & $kit test -appxpackagepath $msix -reportoutputpath "$env:RUNNER_TEMP\wack.xml" | Out-Host
+          $x = [xml](Get-Content "$env:RUNNER_TEMP\wack.xml" -Raw)
+          "OVERALL $($x.REPORT.OVERALL_RESULT)"
+          $x.SelectNodes('//TEST') | ForEach-Object { "WACK $($_.RESULT.InnerText) | $($_.NAME) | optional=$($_.OPTIONAL) | $(($_.SelectNodes('.//MESSAGE') | ForEach-Object { $_.TEXT }) -join ' // ')" }

@@ -26,7 +26,7 @@ internal sealed unsafe partial class TrayApp
     PendingUpdate? _repairSource;
     Editor.UpdateFailureWindow? _failureWindow;
     bool AutomaticChecks => Installer.IsRunningInstalled && Settings.AutoUpdate;
-    string UpdateMenuText => _updateHelper != null ? "업데이트 적용 중…" :
+    string UpdateMenuText => StorePackage.IsPackaged ? "스토어에서 업데이트 확인" : _updateHelper != null ? "업데이트 적용 중…" :
         _updateCheck != null ? "업데이트 확인 중…" :
         _updateError != null ? "업데이트 실패 · 다시 시도 / 복구" :
         _pendingUpdate != null ? $"업데이트 {_pendingUpdate.Version} · " +
@@ -35,6 +35,7 @@ internal sealed unsafe partial class TrayApp
 
     void StartUpdates(bool skip)
     {
+        if (StorePackage.IsPackaged) return; // Store가 업데이트한다.
         User32.SetTimer(Handle, UpdateTimer, _updateInterval, 0);
         _ = Task.Run(() => UpdateService.CleanCache(UpdateInstaller.CacheRoot));
         _nextUpdateCheck = skip ? DateTimeOffset.UtcNow.AddDays(1) : DateTimeOffset.UtcNow;
@@ -43,6 +44,12 @@ internal sealed unsafe partial class TrayApp
 
     void BeginUpdateCheck(bool manual)
     {
+        if (StorePackage.IsPackaged)
+        {
+            if (manual && !StorePackage.OpenUpdates())
+                Notify("스토어를 열지 못했어요", "Microsoft Store의 라이브러리에서 업데이트를 확인해 주세요.", Win.NIIF_WARNING);
+            return;
+        }
         if (manual && _updateError != null) { ShowUpdateFailure(); return; }
         bool runningInstalled = Installer.IsRunningInstalled;
         if (!runningInstalled && !manual) return;

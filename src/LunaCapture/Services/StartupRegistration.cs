@@ -2,7 +2,10 @@ using Microsoft.Win32;
 
 namespace LunaCapture.Services;
 
-/// <summary>"Windows 시작 시 자동 실행" — 현재 사용자 Run 레지스트리 키에 등록/해제한다 (관리자 권한 불필요).</summary>
+/// <summary>
+/// "Windows 시작 시 자동 실행" — 현재 사용자 Run 레지스트리 키에 등록/해제한다 (관리자 권한 불필요).
+/// Store판은 레지스트리 변경이 앱 안에만 남으므로 패키지의 시작 작업을 쓴다.
+/// </summary>
 internal static class StartupRegistration
 {
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -15,6 +18,7 @@ internal static class StartupRegistration
     {
         get
         {
+            if (StorePackage.IsPackaged) return StorePackage.StartupEnabled;
             using var key = Registry.CurrentUser.OpenSubKey(RunKey);
             return key?.GetValue(ValueName) is string v && string.Equals(v, Command(Environment.ProcessPath ?? ""), StringComparison.OrdinalIgnoreCase);
         }
@@ -33,6 +37,7 @@ internal static class StartupRegistration
     /// <param name="exePath">등록할 exe (기본: 지금 실행 중인 exe)</param>
     public static void Set(bool enabled, string? exePath = null)
     {
+        if (StorePackage.IsPackaged) { StorePackage.SetStartup(enabled); return; }
         using var key = Registry.CurrentUser.CreateSubKey(RunKey);
         if (enabled) key.SetValue(ValueName, Command(exePath ?? Environment.ProcessPath ?? ""));
         else key.DeleteValue(ValueName, throwOnMissingValue: false);
