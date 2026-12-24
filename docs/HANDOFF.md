@@ -6,6 +6,13 @@
 - 저장소: <https://github.com/Yeohyundong/LunaCapture> / 기본 브랜치 `main`
 - 시작할 때 Git 상태·현재 버전·요청 범위를 다시 확인한다. 아래 배포 결과는 이전 작업에서 확인한 사실이며 실시간 원격 조회 결과가 아니다.
 
+## 다음 버전 (아직 배포하지 않음): 첫 실행 안내와 JPG 저장
+
+- `Capture/WelcomeWindow.cs`는 캡처, 녹화, 기록을 여는 방법과 저장 위치를 알려 준다. `TrayApp.Welcome.cs`가 새 사용자에게 한 번만 열고, PrtSc 우선 사용을 묻는 창이 뜨면 답한 뒤에 연다. 캡처 단축키를 쓸 수 없으면 달 아이콘으로 캡처하는 방법과 [단축키 정하기]를 보인다. 트레이의 [사용 안내]로 다시 연다.
+- `AppSettings.WelcomeShown`은 설정 파일이 없던 새 사용자만 false다. 이 항목이 없는 기존 설정 파일은 null로 읽혀 업데이트한 사용자에게는 안내가 뜨지 않는다.
+- 다른 이름으로 저장할 때 PNG와 JPG를 고른다. `Services/ImageSaveFormat.cs`가 확장자로 형식을 정하고 `AppSettings.SaveAsJpg`에 마지막 형식을 남긴다. 자동 저장과 기록은 PNG를 유지한다.
+- `Graphics/JpegEncoder.cs`는 색 정보를 줄이지 않는(4:4:4) 품질 92의 baseline JPG를 쓴다. GDI+의 JPG는 색 글자가 번져 사용하지 않는다. 투명한 부분은 흰색에 합친다. `Services/ImageSaveSelfTest.cs`가 history 검사에서 Windows 디코더로 다시 읽어 비교한다.
+
 ## 1.4.13 원본과 수정본을 따로 남기는 기록
 
 - 영역만 남기기, 크기, 여백, 배경, 화질처럼 이미지 자체를 바꾸면 원본 기록과 파일을 유지하고 수정본을 새 기록으로 추가한다. 도형과 글자만 추가하면 기존 기록에 저장한다. 저장 규칙과 보관 개수 계산은 아래 저장 위치 항목의 `EditedFrom` 설명을 따른다.

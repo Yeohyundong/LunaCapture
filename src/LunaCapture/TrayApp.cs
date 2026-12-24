@@ -16,7 +16,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
 
     const uint CmdRegion = 100, CmdRepeat = 101, CmdRecord = 103,
         CmdOpenImageFolder = 110, CmdOpenVideoFolder = 111,
-        CmdSettings = 120, CmdHistory = 150, CmdOpenEditor = 151, CmdOpenFile = 152, CmdNewCanvas = 153, CmdJoinFiles = 154, CmdExit = 199;
+        CmdSettings = 120, CmdHistory = 150, CmdOpenEditor = 151, CmdOpenFile = 152, CmdNewCanvas = 153, CmdJoinFiles = 154, CmdWelcome = 158, CmdExit = 199;
 
     static AppSettings Settings => AppSettings.Current;
     static string SaveFolder => Settings.ImageFolderOrDefault;
@@ -94,6 +94,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
                 _settingsWindow?.Destroy();
                 _hotkeySettings?.Destroy();
                 _prompt?.Destroy();
+                _welcome?.Destroy();
                 try { _editor?.Close(); } catch (Exception ex) { Log.Error(ex); }
                 // Explicit Exit/uninstall must stay closed, even when a helper is waiting.
                 if (!_applyingUpdate) CancelUpdateHelper();
@@ -121,6 +122,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
     void StartCapture(CaptureMode mode)
     {
         if (CaptureBlocked) return;
+        _welcome?.Destroy();
         _busy = true;
         try
         {
@@ -303,6 +305,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
 
         User32.AppendMenuW(menu, Win.MF_STRING, CmdCheckUpdate, UpdateMenuText);
         User32.AppendMenuW(menu, Win.MF_STRING, CmdUpdateHistory, "업데이트 내역");
+        User32.AppendMenuW(menu, Win.MF_STRING, CmdWelcome, "사용 안내");
         User32.AppendMenuW(menu, Win.MF_STRING, CmdFeedback, "이거 고쳐주세요! ✉");
         User32.AppendMenuW(menu, Win.MF_STRING, CmdSettings, "설정");
 
@@ -322,6 +325,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
             case CmdCheckUpdate: BeginUpdateCheck(true); break;
             case CmdUpdateHistory: ShowUpdateNotes(); break;
             case CmdFeedback: OpenFeedback(); break;
+            case CmdWelcome: OpenWelcome(); break;
             case CmdSettings: OpenSettings(fromEditor: false); break;
             case CmdRegion: StartCapture(CaptureMode.Image); break;
             case CmdRepeat: RepeatCapture(); break;

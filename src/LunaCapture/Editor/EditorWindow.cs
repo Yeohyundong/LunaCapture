@@ -2197,13 +2197,14 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             }
             _output.Save(image, path, complete);
             string saved = region ? "선택한 영역을 저장했어요." : "전체 이미지를 저장했어요.";
+            if (ImageSaveFormat.IsJpg(path) && image.HasTransparency()) saved = "저장했어요. 투명한 부분은 흰색으로 채웠어요.";
             string file = Path.GetFileName(path);
             ShowOutputStatus(file.Length <= 36 ? $"{saved} ({file})" : saved);
         }
         catch (Exception ex)
         {
             Log.Error(ex);
-            _output.Error(Handle, "PNG를 저장하지 못했어요. 다른 위치나 이름으로 다시 시도해 주세요.\n" + ex.Message);
+            _output.Error(Handle, "이미지를 저장하지 못했어요. 다른 위치나 이름으로 다시 시도해 주세요.\n" + ex.Message);
         }
     }
 

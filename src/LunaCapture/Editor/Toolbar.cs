@@ -499,8 +499,8 @@ internal sealed partial class Toolbar : IDisposable
                 _ => "전체 이미지 복사하기 (Ctrl+C)"
             },
             ItemKind.SaveAs => SaveRegion
-                ? "선택한 영역만 저장하기 (Ctrl+S)\n전체 이미지를 저장하려면 Ctrl+Shift+S를 누르세요."
-                : "전체 이미지 저장하기 (Ctrl+S)",
+                ? "선택한 영역만 PNG나 JPG로 저장하기 (Ctrl+S)\n전체 이미지를 저장하려면 Ctrl+Shift+S를 누르세요."
+                : "전체 이미지를 PNG나 JPG로 저장하기 (Ctrl+S)",
             ItemKind.Done when DoneTip.Length > 0 => DoneTip,
             _ => Hint(item)
         };
