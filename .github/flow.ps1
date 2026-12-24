@@ -21,7 +21,11 @@ public static class W {
   static IntPtr NameBox(int pid) { return Child(pid,"Edit",h=>GetDlgCtrlID(h)==1001); }
   public static string Name(int pid) { var b=new StringBuilder(500); SendS(NameBox(pid),0xD,(IntPtr)500,b); return b.ToString(); }
   public static void SetName(int pid,string n) { SendT(NameBox(pid),0xC,IntPtr.Zero,n); }
-  public static string SetType(int pid,int i) { var c=Child(pid,"ComboBox",h=>{ if((int)Send(h,0x146,IntPtr.Zero,IntPtr.Zero)!=2) return false; var x=new StringBuilder(200); SendS(h,0x148,IntPtr.Zero,x); return x.ToString().Contains("PNG"); }); if(c==IntPtr.Zero) return "no combo"; Send(c,0x14E,(IntPtr)i,IntPtr.Zero); Send(GetParent(c),0x111,(IntPtr)((1<<16)|GetDlgCtrlID(c)),c); var b=new StringBuilder(200); SendS(c,0x148,(IntPtr)i,b); return b.ToString(); }
+  [StructLayout(LayoutKind.Sequential)] struct R { public int L,T,Rr,B; }
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R r);
+  static IntPtr Combo(int pid) { return Child(pid,"ComboBox",h=>{ if((int)Send(h,0x146,IntPtr.Zero,IntPtr.Zero)!=2) return false; var x=new StringBuilder(200); SendS(h,0x148,IntPtr.Zero,x); return x.ToString().Contains("PNG"); }); }
+  public static string Kind(int pid) { var c=Combo(pid); return "kind " + (int)Send(c,0x147,IntPtr.Zero,IntPtr.Zero); }
+  public static void ClickCombo(int pid) { R r; GetWindowRect(Combo(pid),out r); SetCursorPos((r.L+r.Rr)/2,(r.T+r.B)/2); System.Threading.Thread.Sleep(200); mouse_event(2,0,0,0,IntPtr.Zero); mouse_event(4,0,0,0,IntPtr.Zero); }
   public static string List(int want) { var r = new List<string>(); EnumWindows((h,l)=>{ uint pid; GetWindowThreadProcessId(h, out pid); if (pid==want && IsWindowVisible(h)) { var s=new StringBuilder(200); GetWindowText(h,s,200); r.Add(s.ToString()); } return true; }, IntPtr.Zero); return string.Join(" | ", r); }
   public static void Drag(int a,int b,int c,int d) { SetCursorPos(a,b); System.Threading.Thread.Sleep(200); mouse_event(2,0,0,0,IntPtr.Zero); for(int i=1;i<=10;i++){ SetCursorPos(a+(c-a)*i/10,b+(d-b)*i/10); System.Threading.Thread.Sleep(30);} mouse_event(4,0,0,0,IntPtr.Zero); }
 }
@@ -33,8 +37,8 @@ function Shot($n) { Start-Sleep 2; "[$n] " + [W]::List($app.Id); $s=[Windows.For
 function Key($k) { [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep 2 }
 
 function Name { [W]::Name($app.Id) }
-function SetName($n) { [W]::SetName($app.Id, $n) }
-function SetKind($n) { "type: " + [W]::SetType($app.Id, $n); Start-Sleep 1 }
+function SetName($n) { Key "%n"; Key "^a"; Key $n }
+function SetKind($n) { [W]::ClickCombo($app.Id); Start-Sleep 1; Key $(if ($n) { "{DOWN}" } else { "{UP}" }); Key "{ENTER}"; [W]::Kind($app.Id) }
 function Files { Get-ChildItem $out | ForEach-Object { $h=[IO.File]::ReadAllBytes($_.FullName)[0..2] -join ','; "   $($_.Name) $($_.Length) $h" }; Get-Content $json | Select-String 'SaveAsJpg' -Raw }
 Set-Content $json '{"InstallDeclinedVersion":"1.4.13","PrintScreenTakeover":true,"WelcomeShown":false}'
 $app = Start-Process ./out/LunaCapture.exe -PassThru; Shot '1-guide'; Key '{ENTER}'
@@ -42,7 +46,7 @@ $app = Start-Process ./out/LunaCapture.exe -PassThru; Shot '1-guide'; Key '{ENTE
 Key '^+s'; "default name: " + (Name); SetKind 1; "name after JPG: " + (Name); Shot '3-jpg'
 SetName "$out\one"; Key '{ENTER}'; Shot '4-saved'; Files
 Key '^+s'; "next default: " + (Name); SetName "$out\two.png"; Key '{ENTER}'; Shot '5-png-name-jpg-type'; Files
-Key '^+s'; SetName "$out\two.png"; Key '{ENTER}'; Shot '6-overwrite-asked'; Key '{ESC}'; Shot '7-back-to-dialog'; "name: " + (Name); Key '{ESC}'; Shot '8-cancelled'
+Key '^+s'; [W]::Kind($app.Id); SetName "$out\two.png"; Key '{ENTER}'; Shot '6-overwrite-asked'; Key '{ESC}'; Shot '7-back-to-dialog'; "name: " + (Name); Key '{ESC}'; Shot '8-cancelled'
 Key '^+s'; SetKind 0; "name after PNG: " + (Name); SetName "$out\three"; Key '{ENTER}'; Shot '9-png'; Files
 Key '^+s'; SetName "$out\four.jpg"; Key '{ENTER}'; Shot '10-typed-jpg'; Files
 "exited: $($app.HasExited)"; Stop-Process -Id $app.Id
