@@ -31,7 +31,7 @@ foreach ($demo in 'models','welcome','editor','history','settings','feedback','c
   [M]::SetCursorPos(1900, 1060) | Out-Null
   $app = Start-Process ./bin/demo/LunaCapture.exe -PassThru
   if ($demo -eq 'models') { if (!$app.WaitForExit(240000)) { Get-Content $env:LUNA_SETTINGS_DIR/log.txt; throw 'model download' }; continue }
-  Start-Sleep 5
+  Start-Sleep $(if ($demo -in "capture","record") { 5 } else { 13 })
   if ($demo -in 'capture','record') {
     [M]::SetCursorPos(44, 278) | Out-Null; Start-Sleep -Milliseconds 400
     [M]::mouse_event(2,0,0,0,[IntPtr]::Zero); Start-Sleep -Milliseconds 200
