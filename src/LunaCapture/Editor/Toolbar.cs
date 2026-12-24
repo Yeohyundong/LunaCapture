@@ -74,6 +74,7 @@ internal sealed partial class Toolbar : IDisposable
 
     float _s = 1f, _dpi = 1f;
     GdiFont? _label, _iconT, _action, _preset;
+    GdiFont? _actionLabel; // 창 너비에 맞춰 위 글꼴 중 하나를 가리킨다.
     bool _actionIcons, _showKeys;
     int ToolRowHeight => S(_showKeys ? 62 : 46);
     public int ZoomPercent = 100;
@@ -91,7 +92,7 @@ internal sealed partial class Toolbar : IDisposable
         Dispose();
         _preset = new GdiFont(UiFonts.Medium, 12 * scale, bold: false);
         _label = new GdiFont(UiFonts.Medium, 14 * scale, bold: false);
-        _action = new GdiFont(UiFonts.Medium, 16 * scale, bold: false);
+        _actionLabel = _action = new GdiFont(UiFonts.Medium, 16 * scale, bold: false);
         _iconT = new GdiFont(UiFonts.Family, 17 * scale, bold: true);
         Height = ToolRowHeight;
     }
@@ -141,11 +142,10 @@ internal sealed partial class Toolbar : IDisposable
         // 도구와 파일 작업은 선택 대상에 따라 이동하지 않는다.
         int button = tight ? 29 : width < S(1340) ? 35 : width < S(1450) ? 40 : 44;
         _actionIcons = width >= S(1530);
-        bool shortActions = width < S(1100);
-        int regular = _actionIcons ? 76 : shortActions ? 40 : 54;
-        int wide = _actionIcons ? 108 : shortActions ? 74 : 82;
-        int folderWidth = width < S(920) ? 34 : wide;
-        int actions = width - S(8) - 3 * S(regular) - 3 * S(wide) - S(folderWidth) - gap * 6;
+        // 오른쪽 위 버튼 일곱 개는 항상 같은 너비다. 좁은 창에서는 글자도 함께 줄인다.
+        int actionWidth = _actionIcons ? 102 : width < S(920) ? 56 : width < S(1100) ? 64 : 76;
+        _actionLabel = width < S(920) ? _preset : width < S(1100) ? _label : _action;
+        int actions = width - S(8) - 7 * S(actionWidth) - gap * 6;
         int side = _showKeys ? 45 : 32;
         int views = 4*S(side) + S(58) + S(10) + 4*gap;
         int leftEnd = compact ? actions : actions - S(12) - views;
@@ -166,13 +166,13 @@ internal sealed partial class Toolbar : IDisposable
         Add(ItemKind.Photo, (int)PhotoTool.Enhance, photoWidth, "화질 개선");
         Add(ItemKind.Pin, 0, pinWidth, "사진을 다른 창 위에 고정하기", "Ctrl+P");
         x = actions;
-        Add(ItemKind.OpenImage, 0, wide, "다른 이미지로 새 편집 시작하기", "Ctrl+O");
-        Add(ItemKind.History, 0, regular, "캡처 기록 패널 열기/닫기");
-        Add(ItemKind.Copy, 0, wide, "복사하기", "Ctrl+C");
-        Add(ItemKind.SaveAs, 0, wide, "다른 이름으로 저장하기", "Ctrl+S");
-        Add(ItemKind.OpenFolder, 0, folderWidth, "캡처 사진 저장 폴더 열기");
-        Add(ItemKind.Settings, 0, regular, "설정 열기");
-        Add(ItemKind.Done, 0, regular, "편집 창 닫기", "Enter");
+        Add(ItemKind.OpenImage, 0, actionWidth, "다른 이미지로 새 편집 시작하기", "Ctrl+O");
+        Add(ItemKind.History, 0, actionWidth, "캡처 기록 패널 열기/닫기");
+        Add(ItemKind.Copy, 0, actionWidth, "복사하기", "Ctrl+C");
+        Add(ItemKind.SaveAs, 0, actionWidth, "다른 이름으로 저장하기", "Ctrl+S");
+        Add(ItemKind.OpenFolder, 0, actionWidth, "캡처 사진 저장 폴더 열기");
+        Add(ItemKind.Settings, 0, actionWidth, "설정 열기");
+        Add(ItemKind.Done, 0, actionWidth, "편집 창 닫기", "Enter");
 
         // 폭이 좁아지면 되돌리기와 확대 도구만 속성 줄 오른쪽으로 옮긴다.
         if (compact)
@@ -325,12 +325,16 @@ internal sealed partial class Toolbar : IDisposable
                 toolbar.Typing = false;
                 if (toolbar.Height != toolbar.S(showKeys ? 62 : 46) + toolbar.S(44))
                     throw new Exception($"툴바 기본 폭 줄바꿈 {width} / {scale}");
-                foreach (var item in toolbar.Items.Where(x => x.Kind is ItemKind.Copy or ItemKind.SaveAs))
+                var actionItems = toolbar.Items.Where(x => x.Kind is ItemKind.OpenImage or ItemKind.History or ItemKind.Copy or
+                    ItemKind.SaveAs or ItemKind.OpenFolder or ItemKind.Settings or ItemKind.Done).ToArray();
+                if (actionItems.Length != 7 || actionItems.Any(x => x.Bounds.Width != actionItems[0].Bounds.Width || x.Bounds.Height != actionItems[0].Bounds.Height))
+                    throw new Exception($"오른쪽 위 버튼 크기 불일치 {width} / {scale} / {showKeys}");
+                foreach (var item in actionItems)
                 {
                     int space = item.Bounds.Width - (toolbar._actionIcons ? toolbar.S(16) + toolbar.S(8) : 0);
-                    foreach (string label in new[] { "객체 복사", "영역 복사", "복사", "영역 저장", "저장" })
-                        if (measure.MeasureWidth(label, toolbar._action!) > space)
-                            throw new Exception($"출력 버튼 글자 잘림 {label} {width} / {scale}");
+                    foreach (string label in new[] { "파일 열기", "객체 복사", "영역 복사", "영역 저장", "저장 폴더" })
+                        if (measure.MeasureWidth(label, toolbar._actionLabel!) > space)
+                            throw new Exception($"오른쪽 위 버튼 글자 잘림 {label} {width} / {scale}");
                 }
                 var open = toolbar.Items.Single(x => x.Kind == ItemKind.OpenImage);
                 var insert = toolbar.Items.Single(x => x.Kind == ItemKind.InsertImage);
@@ -348,7 +352,7 @@ internal sealed partial class Toolbar : IDisposable
                 }
                 if (pin.Key != "Ctrl+P" || pin.Bounds.Left < insert.Bounds.Right || pin.Bounds.Right > open.Bounds.Left)
                     throw new Exception($"화면 고정 버튼 위치 오류 {width} / {scale}");
-                if (open.Bounds.Width < toolbar.S(74) || insert.Bounds.Width < toolbar.S(40) ||
+                if (insert.Bounds.Width < toolbar.S(40) ||
                     (insert.Bounds.Bottom > open.Bounds.Top && insert.Bounds.Right >= open.Bounds.Left) ||
                     open.Key != "Ctrl+O" || insert.Key != "Ctrl+I")
                     throw new Exception($"파일 열기와 그림 삽입 버튼 확인 필요 {width} / {scale}");
@@ -659,9 +663,6 @@ internal sealed partial class Toolbar : IDisposable
             case ItemKind.Redo:
                 Icons.Draw(g, it.Kind == ItemKind.Undo ? IconKind.Undo : IconKind.Redo, cx, cy, S(16), fg);
                 break;
-            case ItemKind.OpenFolder when b.Width < S(60):
-                Icons.Draw(g, IconKind.Folder, cx, cy, S(17), fg);
-                break;
 
             default:
                 var (text, icon) = it.Kind switch
@@ -682,7 +683,7 @@ internal sealed partial class Toolbar : IDisposable
                     break;
                 }
                 if (it.Kind == ItemKind.Done) fg = 0xFFFFFFFF;
-                Icons.Label(g, b, _actionIcons ? icon : IconKind.None, S(16), S(8), text, _action!, fg);
+                Icons.Label(g, b, _actionIcons ? icon : IconKind.None, S(16), S(8), text, _actionLabel!, fg);
                 break;
         }
     }
@@ -799,6 +800,6 @@ internal sealed partial class Toolbar : IDisposable
     public void Dispose()
     {
         _label?.Dispose(); _iconT?.Dispose(); _action?.Dispose(); _preset?.Dispose();
-        _label = _iconT = _action = _preset = null;
+        _label = _iconT = _action = _preset = _actionLabel = null;
     }
 }
