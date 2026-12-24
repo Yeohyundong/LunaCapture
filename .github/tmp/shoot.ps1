@@ -24,8 +24,8 @@ foreach ($demo in 'models','welcome','editor','history','settings','feedback','c
   Copy-Item .github/tmp/settings.json $env:LUNA_SETTINGS_DIR -Force
   $env:DEMO = $demo
   [M]::SetCursorPos(1900, 1060) | Out-Null
-  $app = Start-Process ./out/LunaCapture.exe -PassThru
-  if ($demo -eq 'models') { if (!$app.WaitForExit(240000)) { throw 'model download' }; continue }
+  $app = Start-Process ./bin/demo/LunaCapture.exe -PassThru
+  if ($demo -eq 'models') { if (!$app.WaitForExit(240000)) { Get-Content $env:LUNA_SETTINGS_DIR/log.txt; throw 'model download' }; continue }
   Start-Sleep 5
   if ($demo -in 'capture','record') {
     [M]::SetCursorPos(780, 360) | Out-Null; Start-Sleep -Milliseconds 400

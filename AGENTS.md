@@ -1,6 +1,6 @@
 # LunaCapture 에이전트 작업 규칙
 
-먼저 [인수인계](docs/HANDOFF.md), [README](README.md), [변경 이력](CHANGELOG.json)을 읽고 실제 코드·Git 상태를 확인한다. 과거 배포 결과를 현재 원격 상태로 단정하지 않는다.
+먼저 [인수인계](docs/HANDOFF.md), [사용법](docs/USAGE.md), [개발과 배포](docs/DEVELOPMENT.md), [변경 이력](CHANGELOG.json)을 읽고 실제 코드·Git 상태를 확인한다. 과거 배포 결과를 현재 원격 상태로 단정하지 않는다.
 
 ## 프로젝트 원칙
 
@@ -51,7 +51,7 @@ $env:LUNA_HISTORY_DIR = Join-Path $testRoot 'history'
 
 1. `src/LunaCapture/LunaCapture.csproj`의 Version과 `CHANGELOG.json`의 버전·날짜·짧은 사용자용 변경 내역.
 2. `docs/HANDOFF.md`의 기준 버전·갱신일, 최근 기능, 소스 위치·검증·제약. 동작이 바뀌면 기존 설명도 수정한다.
-3. 조작·단축키·설치·운영 변경 시 `README.md`, `tools/사용법.txt`, `serverless/README.md` 중 관련 문서. 구조·작업 규칙 변경 시 이 `AGENTS.md`도 수정한다.
+3. 조작·단축키·설치·운영 변경 시 `docs/USAGE.md`, `docs/DEVELOPMENT.md`, `tools/사용법.txt`, `serverless/README.md` 중 관련 문서. `README.md`는 처음 보는 사람을 위한 소개로 짧게 유지한다. 구조·작업 규칙 변경 시 이 `AGENTS.md`도 수정한다.
 4. `./publish.ps1`로 루트 EXE·dist·버전별 배포 폴더/ZIP을 갱신하고 배포 실행 파일을 검증한다. 실행 중이라 갱신할 수 없는 산출물은 보고한다.
 5. 커밋·푸시 요청 시 문서를 함께 포함한다. main의 버전 변경 푸시 후 Release 워크플로의 빌드·테스트·게시 완료와 최신 Release 자산을 확인한다. 게시한 버전을 덮어쓰지 않는다.
 

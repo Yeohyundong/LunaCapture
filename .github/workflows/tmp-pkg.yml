@@ -1,0 +1,34 @@
+name: Temporary release checks
+on:
+  push:
+    branches: [claude/project-thread-vjd3sr]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with: { dotnet-version: '10.0.x' }
+      - shell: pwsh
+        run: ./publish.ps1
+      - shell: pwsh
+        run: |
+          foreach ($kind in 'history','update','feedback','gif','recording') {
+            $t = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid()); New-Item -ItemType Directory $t | Out-Null
+            $env:LUNA_SETTINGS_DIR = "$t/s"; $env:LUNA_HISTORY_DIR = "$t/h"
+            $p = Start-Process ./build/publish/LunaCapture.exe -ArgumentList "--$kind-selftest","$t/r.txt" -PassThru -WindowStyle Hidden
+            if (!$p.WaitForExit(240000)) { throw "$kind timeout" }
+            if ($p.ExitCode -ne 0 -or !(Test-Path "$t/r.txt")) { throw "$kind failed $($p.ExitCode)" }
+            "== $kind"; Get-Content "$t/r.txt"
+          }
+      - shell: pwsh
+        run: |
+          $v = ([xml](Get-Content src/LunaCapture/LunaCapture.csproj -Raw)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          ./tools/test-update.ps1 -Version $v
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [IO.Compression.ZipFile]::OpenRead((Resolve-Path "배포/LunaCapture-$v.zip")).Entries | ForEach-Object { "$($_.Length) $($_.FullName)" }
+          foreach ($f in 'LunaCapture.exe','LunaCapture.Maintenance.exe') { (Get-Item "배포/LunaCapture-$v/$f").VersionInfo.FileVersion }
