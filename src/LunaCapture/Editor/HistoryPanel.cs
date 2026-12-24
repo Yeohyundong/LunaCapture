@@ -243,9 +243,9 @@ internal sealed unsafe class HistoryPanel : IDisposable
                     g.FillRoundRect(e.Kind == "gif" ? 0xFFE5484D : 0xFF0090FF, infoRight - bw, ty, bw, bh, Px(4));
                     g.CenterText(badge, _badge!, 0xFFFFFFFF, infoRight - bw, ty, bw, bh);
                 }
-                else if (e.Items.Count > 0)
+                else if (e.EditedFrom != null || e.Items.Count > 0)
                 {
-                    string n = $"편집 {e.Items.Count}";
+                    string n = e.EditedFrom != null ? "수정본" : $"편집 {e.Items.Count}";
                     g.Text(n, _small!, TextSub, infoRight - g.MeasureWidth(n, _small!), ty);
                 }
             }

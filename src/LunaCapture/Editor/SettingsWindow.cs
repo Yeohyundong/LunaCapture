@@ -368,7 +368,7 @@ internal sealed class SettingsWindow : ValuePanel
         if (Settings.HistoryMax == limit) return;
         bool reduce = limit < Settings.HistoryMax;
         if (reduce && !HistoryDeleteButton.Confirm(Handle, $"최근 {limit}개를 남기고 이전 기록을 지울까요?",
-                HistoryStore.Summarize(HistoryStore.LoadAll().Skip(limit)))) return;
+                HistoryStore.Summarize(HistoryStore.Overflow(HistoryStore.LoadAll(), limit)))) return;
         if (!Save(Settings.HistoryMax, v => Settings.HistoryMax = v, limit)) return;
         if (reduce) HistoryStore.TrimToMax();
         _action(SettingAction.HistoryChanged);

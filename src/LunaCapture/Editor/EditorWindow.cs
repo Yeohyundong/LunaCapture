@@ -231,6 +231,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         var settings = AppSettings.Current;
         if (!settings.AutoSaveImage && !settings.KeepHistory && (!settings.AutoCopyImage || _output.Copied))
             return ConfirmDiscard();
+        string? previousId = _doc.HistoryId;
         try { _doc.Save(Composite(), _base, Snapshot(), _output.Copied); }
         catch (Exception ex)
         {
@@ -246,7 +247,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         _redo.Clear();
         try
         {
-            if (_doc.HistoryId != null) _panel?.RefreshThumb(_doc.HistoryId);
+            if (_panel != null) _panel.CurrentId = _doc.HistoryId;
+            if (previousId != null && previousId == _doc.HistoryId) _panel?.RefreshThumb(previousId);
             else _panel?.Load();
         }
         catch (Exception ex) { Log.Error(ex); }
