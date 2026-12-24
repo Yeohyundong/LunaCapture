@@ -6,8 +6,10 @@ namespace LunaCapture.Services;
 
 /// <summary>사진 한 장의 자동 출력. 캡처 직후와 편집 완료 시 각각 현재 설정을 적용한다.</summary>
 internal sealed class PhotoOutput(string? fileName = null, string? openedFileName = null,
-    string? savedPath = null, string? historyId = null)
+    string? savedPath = null, string? historyId = null, bool editedVersion = false)
 {
+    bool _editedVersion = editedVersion, _separateFile;
+
     public string? HistoryId { get; private set; } = historyId;
     public string? SavedPath { get; private set; } = savedPath;
     public string? SuggestedName => openedFileName != null ? EditableImageFile.CopyName(openedFileName) :
@@ -37,9 +39,12 @@ internal sealed class PhotoOutput(string? fileName = null, string? openedFileNam
     }
 
     public Result Write(PixelImage image, PixelImage original, List<Annotation> items,
-        Func<PixelImage, bool> copy, bool originalChanged = false, bool skipCopy = false)
+        Func<PixelImage, bool> copy, bool originalChanged = false, bool skipCopy = false,
+        PixelImage? first = null)
     {
         var settings = AppSettings.Current;
+        // 이미지 자체를 처음 바꿨다면 원본 기록과 파일은 그대로 두고 수정본을 따로 만든다.
+        bool separate = originalChanged && settings.KeepHistory && !_editedVersion;
         bool copied = false, recorded = false;
         string? path = null, error = null;
         void Failed(string reason) => error = error == null ? reason : error + " " + reason;
@@ -59,6 +64,11 @@ internal sealed class PhotoOutput(string? fileName = null, string? openedFileNam
                 else if (SavedPath == null)
                     path = EditableImageFile.SaveNew(image, settings.ImageFolderOrDefault,
                         fileName ?? CaptureFileName.Create(null, DateTime.Now, "png"));
+                else if (separate && !_separateFile)
+                {
+                    path = EditableImageFile.SaveCopy(image, Path.GetDirectoryName(SavedPath)!, Path.GetFileName(SavedPath));
+                    _separateFile = true;
+                }
                 else
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(SavedPath)!);
@@ -72,7 +82,16 @@ internal sealed class PhotoOutput(string? fileName = null, string? openedFileNam
         if (settings.KeepHistory)
         {
             // 삭제되거나 밀려난 기록은 다시 추가하지 않는다.
-            if (HistoryId != null)
+            if (separate)
+            {
+                if (HistoryId == null && first != null)
+                    HistoryId = HistoryStore.AddImage(first, null);
+                string? edited = HistoryId != null && !HistoryStore.Exists(HistoryId) ? null
+                    : HistoryStore.AddImage(original, path, image, items, editedFrom: HistoryId);
+                recorded = edited != null;
+                if (recorded) (HistoryId, _editedVersion) = (edited, true);
+            }
+            else if (HistoryId != null)
                 recorded = HistoryStore.UpdateImage(HistoryId, image, items, path, originalChanged ? original : null);
             else
             {

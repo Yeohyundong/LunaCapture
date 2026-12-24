@@ -71,7 +71,12 @@ internal static partial class HistoryStore
     {
         if (Max <= 0 || days <= 0 || !RetentionOptions.Contains(days)) return [];
         var period = HistoryPeriod.Older(today, days);
-        return entries.Where(e => e.Created != default && e.Id != editing && period.Contains(e.Created)).ToList();
+        var all = entries.ToList();
+        var expired = all.Where(e => e.Created != default && e.Id != editing && period.Contains(e.Created)).ToList();
+        // 수정본이 남아 있는 동안에는 그 원본도 남긴다.
+        var originals = all.Except(expired).Select(e => e.EditedFrom).ToHashSet();
+        expired.RemoveAll(e => originals.Contains(e.Id));
+        return expired;
     }
 
     public static HistoryRemoval Remove(IEnumerable<HistoryEntry> entries)

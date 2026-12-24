@@ -206,6 +206,36 @@ internal sealed unsafe partial class EditorWindow
             s.AutoSaveImage = true;
             Check(!old.HasEdits && old.Close(), "수정하지 않은 빈 캔버스는 자동 저장 생략");
 
+            // 기록 목록에서 다른 이미지로 바꿔도 자르기 전 원본과 수정본이 따로 남는다.
+            s.HistoryMax = 100;
+            var source = new PhotoOutput("list.png");
+            source.Write(original, original, [], Copy);
+            string sourceId = source.HistoryId!;
+            EditorDocument listed = null!;
+            listed = new()
+            {
+                Original = original, HistoryId = sourceId,
+                Save = (image, changed, items, skip) =>
+                {
+                    var result = source.Write(image, changed, items, Copy, !ReferenceEquals(original, changed), skip, original);
+                    if (!result.Recorded) throw new IOException(result.Status);
+                    listed.HistoryId = source.HistoryId;
+                }
+            };
+            w?.Destroy();
+            var list = w = new EditorWindow(listed, "", () => { }, _ => null, output: io);
+            list.OnResize(1180, 720);
+            list.Commit(Box());
+            list._marquee = new RectF(10, 10, 100, 80);
+            list.CropToRegion();
+            var nextDoc = Doc(new());
+            Check(list.SwitchTo(nextDoc) && list._doc == nextDoc && listed.HistoryId != sourceId, "자른 뒤 이미지 전환");
+            var versions = HistoryStore.LoadAll();
+            Check(versions.Single(i => i.Id == sourceId) is { EditedFrom: null, Width: 240, Items.Count: 0 } &&
+                versions.Single(i => i.Id == listed.HistoryId) is { Width: 100, Height: 80, Items.Count: 1 } edited && edited.EditedFrom == sourceId &&
+                HistoryStore.LoadOriginal(sourceId)!.Bgra.SequenceEqual(original.Bgra) &&
+                list._panel!.EntryAt(0)?.Id == listed.HistoryId, "목록의 원본과 수정본");
+
             var lineEditor = Start(new PhotoOutput("line.png"));
             lineEditor.OnResize(1180, 720);
             lineEditor._marquee = null;
