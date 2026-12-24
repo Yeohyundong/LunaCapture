@@ -1,6 +1,6 @@
 # LunaCapture 1.4.13 검수 기록
 
-2026-12-24 한국 시간. 직전 배포판은 1.4.12이다. GitHub Actions의 `windows-latest`(Windows x64)에서 `publish.ps1`로 Native AOT 빌드한 파일을 검사했다. 공개한 파일은 배포 작업이 같은 소스로 다시 빌드한다.
+2026-12-24 한국 시간. 직전 배포판은 1.4.12이다. GitHub Actions의 `windows-latest`(Windows x64)에서 `publish.ps1`로 Native AOT 빌드한 파일을 검사했다. 공개한 파일은 배포 작업이 같은 소스로 다시 빌드했다. 공개된 ZIP과 EXE를 내려받아 체크섬과 버전을 확인했고, 저장소 루트의 `LunaCapture.exe`는 그 파일이다.
 
 ## 자동 검사
 
