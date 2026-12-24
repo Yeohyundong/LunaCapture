@@ -35,4 +35,16 @@ $run | Stop-Process; Start-Sleep 2
 Remove-AppxPackage $p.PackageFullName
 Start-Sleep 2
 State 'after store app removed'
+# 처음 쓰는 사람
+Remove-Item $set, $loc, $prog -Recurse -Force; Remove-Item $r
+function State($when) { "--- $when"; "real settings=$(Test-Path $set) local=$(Test-Path $loc)"; $c = "$env:LOCALAPPDATA\Packages\$($p.PackageFamilyName)\LocalCache"; if (Test-Path $c) { Get-ChildItem $c -Recurse -File | ForEach-Object { "  private " + $_.FullName.Substring($c.Length) } } else { 'no private folder' } }
+Add-AppxPackage $msix; State 'fresh install'
+Start-Process "shell:AppsFolder\$($p.PackageFamilyName)!LunaCapture"; Start-Sleep 8
+Get-Process LunaCapture | ForEach-Object { $_.Path; [W]::Of($_.Id); Stop-Process -Id $_.Id }
+Start-Sleep 1
+Invoke-CommandInDesktopPackage -PackageFamilyName $p.PackageFamilyName -AppId LunaCapture -Command $exe -Args "--store-selftest $r"
+foreach ($i in 1..60) { if (Test-Path $r) { break }; Start-Sleep 2 }
+Start-Sleep 1; Get-Content $r; if ((Get-Content $r -Raw) -match '^FAIL') { $bad = $true }
+State 'fresh after selftest'
+Remove-AppxPackage $p.PackageFullName; Start-Sleep 2; State 'fresh after removal'
 if ($bad) { throw 'store selftest failed' }

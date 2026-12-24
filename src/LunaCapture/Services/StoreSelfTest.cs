@@ -9,6 +9,7 @@ internal static class StoreSelfTest
     public static void Run(string output)
     {
         void Check(bool condition, string name) { if (!condition) throw new Exception(name); }
+        Interop.GdiPlus.Startup();
         try
         {
             Check(StorePackage.IsPackaged, "package identity");
