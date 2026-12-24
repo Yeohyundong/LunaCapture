@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Reflection;
 using System.Security.Cryptography;
+using LunaCapture.Services;
 
 namespace LunaCapture.Imaging;
 
@@ -39,10 +40,10 @@ internal static class PhotoModels
     internal static string Folder => Path.Combine(Path.GetDirectoryName(Log.Path)!, "Models");
     internal static readonly Asset Cutout=new("birefnet-lite-1024.onnx",180666557,
         "a97176abb6fe55525b11113bf5bead5a9b5866b2c0d4ac058186cabb86cadfff",
-        "https://huggingface.co/AssetFurnace/birefnet-lite-onnx/resolve/main/birefnet-lite-1024.onnx");
+        ReleaseChannel.ModelUrl+"birefnet-lite-1024.onnx");
     internal static readonly Asset Enhance=new("realesr-general-x4v3.onnx",4871181,
         "09b757accd747d7e423c1d352b3e8f23e77cc5742d04bae958d4eb8082b76fa4",
-        "https://huggingface.co/Heliosoph/realesrgan-onnx/resolve/main/realesr-general-x4v3.onnx");
+        ReleaseChannel.ModelUrl+"realesr-general-x4v3.onnx");
     internal static readonly Asset Engine=new("onnxruntime-1.31.1.dll",17253728,
         "cb2fa518b18356617f6f9f460c012501da2819ec7e5c1d80bd8f5de20492db0c",
         "https://github.com/microsoft/onnxruntime/releases/download/v1.31.1/onnxruntime-win-x64-1.31.1.zip");

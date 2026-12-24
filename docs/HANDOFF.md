@@ -1,17 +1,21 @@
 # LunaCapture 인수인계
 
-- 문서 갱신일: 2026-12-24 (한국 시간)
-- 코드 기준 버전: **1.4.13** (`src/LunaCapture/LunaCapture.csproj`)
+- 문서 갱신일: 2026-12-25 (한국 시간)
+- 코드 기준 버전: **1.4.14** (`src/LunaCapture/LunaCapture.csproj`)
 - 1.2.15 공개 릴리스는 1.2.10 이후의 변경 사항을 모은다. 1.2.11~1.2.14의 작업 이력은 아래에 유지하고, 사용자용 CHANGELOG는 1.2.15 한 항목으로 통합했다.
 - 저장소: <https://github.com/Yeohyundong/LunaCapture> / 기본 브랜치 `main`
 - 시작할 때 Git 상태·현재 버전·요청 범위를 다시 확인한다. 아래 배포 결과는 이전 작업에서 확인한 사실이며 실시간 원격 조회 결과가 아니다.
 
-## 다음 버전 (아직 배포하지 않음): 첫 실행 안내와 JPG 저장
+## 1.4.14 첫 실행 안내, JPG 저장, 오류 기록 복사
 
+- `FeedbackWindow`의 [오류 기록 복사]는 `Services/ErrorReport.cs`가 만든 최근 기록(최대 3,000자)을 클립보드에만 넣는다. 사용자 폴더와 계정 이름을 가리며 자동으로 전송하지 않는다. feedback 검사에서 가림과 길이를 확인한다.
+- AI 모델은 우리 저장소의 `models-1` Release에서 받는다(`ReleaseChannel.ModelUrl`). 원본 파일과 크기, SHA-256이 같다. 이 Release는 시험판 표시를 유지해야 앱의 최신 버전 확인에 섞이지 않는다. 배포한 앱이 쓰므로 지우거나 바꾸지 않는다.
+- README는 처음 보는 사람을 위한 소개다. 기능별 설명은 `docs/USAGE.md`, 빌드와 배포는 `docs/DEVELOPMENT.md`에 적는다.
 - `Capture/WelcomeWindow.cs`는 캡처, 녹화, 기록을 여는 방법과 저장 위치를 알려 준다. `TrayApp.Welcome.cs`가 새 사용자에게 한 번만 열고, PrtSc 우선 사용을 묻는 창이 뜨면 답한 뒤에 연다. 캡처 단축키를 쓸 수 없으면 달 아이콘으로 캡처하는 방법과 [단축키 정하기]를 보인다. 트레이의 [사용 안내]로 다시 연다.
 - `AppSettings.WelcomeShown`은 설정 파일이 없던 새 사용자만 false다. 이 항목이 없는 기존 설정 파일은 null로 읽혀 업데이트한 사용자에게는 안내가 뜨지 않는다.
 - 다른 이름으로 저장할 때 PNG와 JPG를 고른다. `Services/ImageSaveFormat.cs`가 확장자로 형식을 정하고 `AppSettings.SaveAsJpg`에 마지막 형식을 남긴다. 자동 저장과 기록은 PNG를 유지한다.
 - `Graphics/JpegEncoder.cs`는 색 정보를 줄이지 않는(4:4:4) 품질 92의 baseline JPG를 쓴다. GDI+의 JPG는 색 글자가 번져 사용하지 않는다. 투명한 부분은 흰색에 합친다. `Services/ImageSaveSelfTest.cs`가 history 검사에서 Windows 디코더로 다시 읽어 비교한다.
+- [1.4.14 검수 기록](QA-1.4.14.md)에 검사 결과와 확인하지 못한 범위를 정리했다.
 
 ## 1.4.13 원본과 수정본을 따로 남기는 기록
 
@@ -36,7 +40,7 @@
 ## 1.4.10 배경 제거와 화질 개선
 
 - 1.4.10 배포판에서는 캔버스 메뉴나 우클릭으로 배경 제거(BiRefNet Lite)와 화질 개선(Real-ESR General x4v3의 2배, 4배 출력)을 연다. `Editor/PhotoDialog.cs`와 `Editor/EditorWindow.Photo.cs`가 대상과 적용 범위를 정한다. 전체 확대에서는 주석을 비례 조정하고 모자이크나 덮기 표시가 있으면 합성 후 확대한다. 영역은 잘라서 합성하고 삽입 그림은 배치를 유지한다. `CanvasHistory`는 다시 실행할 때 처리 결과를 그대로 사용한다.
-- 실행 파일에는 모델을 넣지 않는다. `Imaging/PhotoModels.cs`가 사용자가 적용을 누른 뒤에만 GitHub에서 ONNX Runtime 1.31.1 x64 ZIP, Hugging Face에서 필요한 ONNX 모델을 받는다. 길이와 SHA-256을 확인한 뒤 `%LOCALAPPDATA%\LunaCapture\Models`에 설치한다. 두 기능의 다운로드 합계는 약 269MB, 압축 해제 후 보관 용량은 약 203MB다. 앱 제거 시 내용이 확인되는 파일만 정리한다.
+- 실행 파일에는 모델을 넣지 않는다. `Imaging/PhotoModels.cs`가 사용자가 적용을 누른 뒤에만 GitHub에서 ONNX Runtime 1.31.1 x64 ZIP과 필요한 ONNX 모델을 받는다. 길이와 SHA-256을 확인한 뒤 `%LOCALAPPDATA%\LunaCapture\Models`에 설치한다. 두 기능의 다운로드 합계는 약 269MB, 압축 해제 후 보관 용량은 약 203MB다. 앱 제거 시 내용이 확인되는 파일만 정리한다.
 - `Imaging/PhotoWorker.cs`는 별도 프로세스에서 CPU로 처리한다. 원본과 결과는 파이프로만 전달한다. `Imaging/AiPixels.cs`, `Imaging/ModelInference.cs`는 Image Lab과 같은 처리 코드다. [BiRefNet Lite 변환본](https://huggingface.co/AssetFurnace/birefnet-lite-onnx)은 MIT, [Real-ESR General 변환본](https://huggingface.co/Heliosoph/realesrgan-onnx)은 BSD-3-Clause로 표시된다. 라이선스와 런타임 고지문은 `Imaging/Notices`에서 실행 파일에 포함시킨다.
 - `--history-selftest`의 `Editor/PhotoTools.SelfTest.cs`는 다운로드 없이 처리 결과를 대입해 100~200% 배율, 선택 범위, 가림과 주석, 실행 취소와 다시 실행을 점검한다. 실제 모델 검증은 별도 격리 폴더에서 최초 다운로드, 재사용, 처리 취소 및 Image Lab과의 픽셀 비교를 진행한다.
 - [1.4.10 검수 기록](QA-1.4.10.md)에 실제 모델 실행, 모의 입력과 업데이트 검사 범위를 정리했다.
@@ -46,7 +50,9 @@
 | 문서 | 용도 |
 | --- | --- |
 | [AGENTS.md](../AGENTS.md) | 작업 규칙·데이터 보호·매 버전 문서 갱신 의무 |
-| [README.md](../README.md) | 앱 개요·설치·업데이트·개발·자동 배포 |
+| [README.md](../README.md) | 처음 보는 사람을 위한 소개와 설치 방법 |
+| [USAGE.md](USAGE.md) | 기능별 자세한 동작, 설치와 업데이트, 앱 제거 |
+| [DEVELOPMENT.md](DEVELOPMENT.md) | 빌드와 자동 배포, AI 모델 보관 |
 | [사용법](../tools/사용법.txt) | 사용자 조작·단축키 |
 | [CHANGELOG.json](../CHANGELOG.json) | 과거부터 현재까지 확인 가능한 버전별 변경 사항 |
 | [서버 안내](../serverless/README.md) | 피드백 접수·관리자·서버 수정과 재배포 |

@@ -33,6 +33,17 @@ internal static unsafe class ClipboardService
         return SetData(owner, Win.CF_HDROP, mem, objects);
     }
 
+    public static bool SetText(nint owner, string text)
+    {
+        nint mem = Kernel32.GlobalAlloc(Win.GMEM_MOVEABLE | 0x0040 /* GMEM_ZEROINIT */, (nuint)((text.Length + 1) * 2));
+        if (mem == 0) return false;
+        char* dst = (char*)Kernel32.GlobalLock(mem);
+        if (dst == null) { Kernel32.GlobalFree(mem); return false; }
+        text.CopyTo(new Span<char>(dst, text.Length));
+        Kernel32.GlobalUnlock(mem);
+        return SetData(owner, 13 /* CF_UNICODETEXT */, mem);
+    }
+
     static bool SetData(nint owner, uint format, nint mem, byte[]? objects = null)
     {
         nint objectMemory = 0;
