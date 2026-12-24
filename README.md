@@ -201,3 +201,9 @@ GitHub Actions의 수동 실행도 지원합니다. 설치본은 버전 번호�
 테스트를 수동 실행할 때는 `LUNA_SETTINGS_DIR`·`LUNA_HISTORY_DIR`를 임시 폴더로 지정하여 실제 사용자 데이터와 분리하세요. 배포 실행 파일에 `--history-selftest 결과파일`, `--update-selftest 결과파일`을 전달할 수 있습니다.
 
 인증서 기반 코드 서명은 아직 적용하지 않았습니다. ZIP 해시 검증은 전송·파일 무결성 확인이며 Windows의 실행 파일 게시자 서명과는 별개입니다.
+
+## 라이선스와 개인정보
+
+LunaCapture 코드는 [MIT 라이선스](LICENSE)로 공개합니다. 함께 사용하는 글꼴, 이모지, 실행 엔진과 AI 모델에는 각각의 라이선스가 적용됩니다. [오픈소스 고지](THIRD-PARTY-NOTICES.md)에서 확인할 수 있습니다.
+
+앱이 저장하고 전송하는 정보는 [개인정보 처리방침](PRIVACY.md)에 정리했습니다.

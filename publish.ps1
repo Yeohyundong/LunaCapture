@@ -22,7 +22,7 @@ if ($LASTEXITCODE -ne 0) { throw '업데이트 도우미 빌드 실패' }
 
 # 프로젝트 루트에서도 최신 앱을 바로 실행할 수 있도록 복사
 Copy-Item build\publish\LunaCapture.exe .\LunaCapture.exe -Force
-Copy-Item build\publish\Fonts\*.txt .\ -Force
+Copy-Item build\publish\Fonts\*.txt licenses\ -Force
 
 # dist: 개발용 최신 결과물
 New-Item -ItemType Directory -Force dist | Out-Null
@@ -39,6 +39,8 @@ Copy-Item build\publish\LunaCapture.exe $pkg -Force
 Copy-Item build/maintenance/LunaCapture.Maintenance.exe $pkg -Force
 Copy-Item build\publish\Fonts\*.txt $pkg -Force
 Copy-Item src/LunaCapture/Emoji/NotoEmoji-LICENSE.txt $pkg -Force
+Copy-Item -LiteralPath LICENSE -Destination (Join-Path $pkg 'LICENSE.txt') -Force
+Copy-Item -LiteralPath THIRD-PARTY-NOTICES.md -Destination $pkg -Force
 Copy-Item src/LunaCapture/Imaging/Notices/*.txt $pkg -Force
 Copy-Item -LiteralPath CHANGELOG.json -Destination (Join-Path $pkg 'CHANGELOG.json') -Force
 (Get-Content 'tools\사용법.txt' -Raw -Encoding UTF8).Replace('{VERSION}', $version) |

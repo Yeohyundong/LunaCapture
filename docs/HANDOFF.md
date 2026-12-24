@@ -496,6 +496,7 @@ foreach ($kind in @('history', 'update', 'feedback')) {
 
 - 앱의 ‘이거 고쳐주세요!’에서 익명 접수, 답장 이메일 선택. 실패 시 입력 유지, 같은 요청 재전송 중복 방지. 최대 4,000자이며 이미지·로그·설정은 전송하지 않는다.
 - Sites 서버리스 API와 비공개 D1을 사용한다. 공개 피드백 조회 API는 없다. 관리자는 ChatGPT 로그인과 매 요청 서버 권한 검증을 거친다. 메일 알림은 보내지 않는다.
+- 피드백은 1년 보관한다. `purgeExpired`가 새 접수와 관리자 화면 열기 때 지난 항목을 지운다. 관리자 삭제는 `POST /admin/delete`이며 소유자 확인과 `Sec-Fetch-Site: same-origin`을 요구한다. 앱 의견 창의 처리방침 링크는 `ReleaseChannel.PrivacyUrl`이다.
 - `serverless/feedback-api/`는 배포 소스 사본이다. 실제 Sites 소스 저장소는 별도이므로 이 GitHub에 푸시해도 서버는 배포되지 않는다. 기존 Sites 프로젝트를 열어 수정·게시하고 사본도 동기화한다. 관리자 설정·제한·테스트는 [서버 안내](../serverless/README.md)를 따른다.
 - 접수 확인은 관리자 페이지 또는 Sites DB 도구(overview→feedback, 최대 25건/페이지)를 사용한다. 실제 내용·이메일을 문서에 옮기지 않는다. 과거의 ‘새 요청 없음’을 현재 결과로 재사용하지 않는다.
 
