@@ -5,7 +5,7 @@ using LunaCapture.Services;
 namespace LunaCapture.Editor;
 
 /// <summary>
-/// 영역 선택 도구: 영역을 잡고 복사 · 저장 · 오려내기 · 자르기 · 강조. 그리고 Ctrl+V 붙여넣기.
+/// 영역 선택 도구: 영역을 잡고 복사 · 저장 · 오려내기 · 영역만 남기기 · 강조. 그리고 Ctrl+V 붙여넣기.
 /// 영역은 주석이 아니라 잠깐 쓰는 표시라서 되돌리기 기록에 남지 않는다 (영역으로 한 동작은 남는다).
 /// </summary>
 internal sealed unsafe partial class EditorWindow
@@ -21,7 +21,7 @@ internal sealed unsafe partial class EditorWindow
         ("복사", "선택 영역만 클립보드에 복사 (Ctrl+C)"),
         ("저장", "선택 영역만 파일로 저장 (Ctrl+S)"),
         ("오려내기", "선택한 영역 오려내기 (Ctrl+X)"),
-        ("자르기", "선택 영역만 남기고 나머지는 잘라내기"),
+        ("영역만 남기기", "선택 영역만 남기고 바깥은 잘라내기"),
         ("강조", "선택 영역만 밝게, 나머지는 어둡게"),
         ("그림 삽입", "선택 영역에 맞춰 그림 삽입 (Ctrl+I)"),
     ];
@@ -151,7 +151,7 @@ internal sealed unsafe partial class EditorWindow
         User32.AppendMenuW(menu, Win.MF_STRING, 2, "저장…\tCtrl+S");
         User32.AppendMenuW(menu, Win.MF_STRING, 3, "오려내기\tCtrl+X");
         User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
-        User32.AppendMenuW(menu, Win.MF_STRING, 4, "자르기 (이 영역만 남기기)");
+        User32.AppendMenuW(menu, Win.MF_STRING, 4, "영역만 남기기");
         User32.AppendMenuW(menu, Win.MF_STRING, 5, "강조 (나머지 어둡게)");
         User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
         User32.AppendMenuW(menu, Win.MF_STRING, 8, "선택 영역 화면에 고정\tCtrl+P");
@@ -253,7 +253,7 @@ internal sealed unsafe partial class EditorWindow
         ShowStatus("오려냈어요. 원하는 위치로 끌어 옮기세요.");
     }
 
-    /// <summary>자르기: 영역만 남긴다. 그려 둔 주석도 같이 옮겨져서 계속 고칠 수 있다.</summary>
+    /// <summary>영역만 남기기: 영역만 남긴다. 그려 둔 주석도 같이 옮겨져서 계속 고칠 수 있다.</summary>
     void CropToRegion()
     {
         if (RegionRect() is not { } r) return;
