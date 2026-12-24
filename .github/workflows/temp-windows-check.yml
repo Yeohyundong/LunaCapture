@@ -1,0 +1,44 @@
+name: Temporary Windows check
+on:
+  push:
+    branches: [claude/project-thread-sqas1o]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '10.0.x'
+      - name: Native AOT publish
+        shell: pwsh
+        run: ./publish.ps1
+      - name: Self tests
+        shell: pwsh
+        run: |
+          $failed = @()
+          foreach ($kind in 'history','update','feedback','gif','recording') {
+            $root = Join-Path $env:RUNNER_TEMP ("qa-" + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $root | Out-Null
+            $env:LUNA_SETTINGS_DIR = Join-Path $root 'settings'
+            $env:LUNA_HISTORY_DIR = Join-Path $root 'history'
+            $report = Join-Path $root "$kind-results.txt"
+            $p = Start-Process -FilePath ./build/publish/LunaCapture.exe -ArgumentList "--$kind-selftest", $report -PassThru -WindowStyle Hidden
+            $null = $p.Handle
+            if (!$p.WaitForExit(300000)) { $p.Kill(); Write-Output "$kind TIMEOUT"; $failed += $kind }
+            elseif ($p.ExitCode -ne 0 -or !(Test-Path $report)) { Write-Output "$kind FAILED exit $($p.ExitCode)"; $failed += $kind }
+            else { Write-Output "$kind OK" }
+            if (Test-Path $report) { Get-Content $report }
+            Get-ChildItem $root -Recurse -Filter *.log | ForEach-Object { Get-Content $_ -Tail 60 }
+          }
+          if ($failed) { throw "failed: $failed" }
+      - name: Update package check
+        if: always()
+        shell: pwsh
+        run: ./tools/test-update.ps1 -Version 1.4.12
