@@ -10,7 +10,8 @@ internal static class PhotoModels
 {
     internal sealed record Asset(string Name, long Size, string Hash, string Url)
     {
-        public string FilePath => Path.Combine(Folder,Name);
+        // Store판은 실행 엔진을 패키지에 넣고 모델만 내려받는다.
+        public string FilePath => StorePackage.Bundled(Name) ?? Path.Combine(Folder,Name);
         volatile bool _invalid;
         public bool Present => !_invalid && new FileInfo(FilePath) is { Exists:true } file && file.Length==Size;
 

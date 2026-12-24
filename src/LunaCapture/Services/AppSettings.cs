@@ -42,6 +42,9 @@ internal sealed class AppSettings
     // 구버전에서도 0은 끔으로 읽힌다. 보관을 다시 켤 때만 이전 개수를 복원한다.
     public int PausedHistoryMax { get; set; } = 100;
 
+    /// <summary>Store판에서 예전 설치본을 제거하라고 안내했는지.</summary>
+    public bool OldInstallNoticeShown { get; set; }
+
     /// <summary>"설치 없이 실행"을 고른 버전 (그 버전에서는 다시 묻지 않음).</summary>
     public string? InstallDeclinedVersion { get; set; }
 

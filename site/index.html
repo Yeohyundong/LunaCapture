@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LunaCapture</title>
+<meta name="description" content="화면을 캡처하고 번호, 화살표, 말풍선으로 바로 설명을 넣는 Windows용 무료 앱">
+<meta name="claude:search" content="LunaCapture 소개 홈페이지. 화면을 캡처하고 번호, 화살표, 말풍선, 모자이크를 넣는 Windows용 무료 앱을 설명하고 내려받는 곳으로 안내한다. 라벤더색 바탕에 앱 화면을 크게 보여 준다. 캡처 프로그램 소개 페이지, 랜딩 페이지.">
+<meta property="og:title" content="LunaCapture">
+<meta property="og:description" content="캡처하고 바로 설명을 넣는 Windows용 무료 앱">
+<link rel="icon" href="icon.png">
+<style>
+@font-face{font-family:Luna;src:url(luna-regular.woff2) format("woff2");font-weight:400}
+@font-face{font-family:Luna;src:url(luna-bold.woff2) format("woff2");font-weight:700}
+:root{color-scheme:light dark;--sky:light-dark(#c9cffa,#272544);--bg:light-dark(#fff,#17161f);--ink:light-dark(#191724,#f3f2fa);--soft:light-dark(#514e63,#b9b6cb);--line:light-dark(#d9d8e4,#383648);--mark:#e5383b;--btn:light-dark(#191724,#f3f2fa);--btnink:light-dark(#fff,#191724)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 Luna,"Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere;overflow-x:clip}
+img{display:block;max-width:100%;height:auto}
+a{color:inherit;text-underline-offset:4px}a:focus-visible{outline:3px solid var(--mark);outline-offset:3px}
+h1,h2,h3,p,dl,dd{margin:0}
+h1{font-size:clamp(34px,5.2vw,52px);line-height:1.18;letter-spacing:-.02em}
+h2{font-size:clamp(26px,3.4vw,36px);line-height:1.3;letter-spacing:-.02em}
+.wrap{max-width:1160px;margin:auto;padding-inline:max(16px,4vw)}
+header{background:var(--sky);overflow:clip}
+nav{display:flex;align-items:center;gap:8px 22px;padding-block:18px;flex-wrap:wrap}
+nav a{text-decoration:none;padding-block:9px}nav b{display:flex;align-items:center;gap:10px;margin-right:auto;font-size:19px}
+.top{padding-block:clamp(24px,4vw,52px) 0}
+.top p{font-size:19px;max-width:34em;margin:16px 0 26px}
+.get{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}
+.btn{display:inline-block;background:var(--btn);color:var(--btnink);font-weight:700;text-decoration:none;padding:13px 24px;border-radius:8px}
+.shot{margin-top:clamp(28px,4vw,48px);margin-bottom:-1px;border-radius:10px 10px 0 0;width:100%}
+section{padding-block:clamp(48px,7vw,92px)}
+.row{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px clamp(24px,5vw,64px);align-items:center;margin-top:clamp(40px,6vw,76px)}
+.row:nth-of-type(even){grid-template-columns:minmax(0,7fr) minmax(0,5fr)}.row:nth-of-type(even)>div{order:2}
+.row p{margin-top:12px;color:var(--soft);max-width:30em}.row h3{font-size:24px;line-height:1.35}
+.row img{border-radius:8px;border:1px solid var(--line);width:100%}
+.keys{background:var(--sky)}
+dl{margin-top:28px;border-top:2px solid var(--ink)}
+dl div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:16px;padding-block:14px;border-bottom:1px solid color-mix(in srgb,var(--ink) 22%,transparent)}
+dt{font-weight:700}
+kbd{font:inherit;font-weight:700;font-size:15px;background:var(--bg);border-radius:5px;padding:3px 8px;white-space:nowrap}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:40px clamp(28px,6vw,80px)}
+.two p,.two ul{margin:14px 0 0;color:var(--soft)}.two ul{padding-left:1.1em}.two li{margin-top:6px}
+.end{background:var(--sky)}.end .get{margin-top:24px}
+footer{padding-block:28px;font-size:15px}footer .wrap{display:flex;flex-wrap:wrap;gap:4px 22px}footer a{padding-block:9px}footer span{margin-right:auto;padding-block:9px}
+@media(max-width:700px){nav a:last-child{display:none}.row,.row:nth-of-type(even){grid-template-columns:minmax(0,1fr)}.row:nth-of-type(even)>div{order:0}}
+</style>
+</head>
+<body>
+<!-- Store에 공개되면 아래 두 곳의 내려받기 주소와 문구를 Microsoft Store로 바꾼다. -->
+<header>
+  <div class="wrap">
+    <nav><b><img src="icon.png" alt="" width="32" height="32">LunaCapture</b><a href="#uses">쓰임새</a><a href="#keys">사용법</a><a href="https://github.com/Yeohyundong/LunaCapture/blob/main/docs/USAGE.md">자세한 설명</a></nav>
+    <div class="top">
+      <h1>캡처하고, 바로 설명을 넣으세요</h1>
+      <p>번호와 화살표, 말풍선으로 어디를 봐야 하는지 알려 주는 Windows용 무료 캡처 앱입니다.</p>
+      <div class="get"><a class="btn" href="https://github.com/Yeohyundong/LunaCapture/releases/latest">무료로 내려받기</a><span>Windows 10, 11 64비트. 가입과 광고가 없어요.</span></div>
+    </div>
+    <img class="shot" src="editor.webp" width="1604" height="952" alt="회의실 예약 화면을 캡처해 번호, 화살표, 말풍선을 넣고 연락처를 모자이크로 가린 편집 창">
+  </div>
+</header>
+<main>
+<section id="uses"><div class="wrap">
+  <h2>말로 설명하기 어려울 때 한 장으로 보여 주세요</h2>
+  <div class="row"><div><h3>필요한 부분만 바로 캡처</h3><p>PrtSc를 누르고 끌면 그 부분이, 창을 클릭하면 그 창이 찍힙니다. 메뉴처럼 금방 사라지는 화면은 3초, 5초, 10초 뒤에 찍을 수 있어요.</p></div><img loading="lazy" src="capture.webp" width="1240" height="660" alt="시간 고르기 부분만 밝게 선택한 캡처 화면"></div>
+  <div class="row"><div><h3>보여 줄 곳은 표시하고, 숨길 곳은 가리기</h3><p>번호와 말풍선으로 순서를 알려 주고 이름이나 전화번호는 모자이크나 블러로 가리세요. 찍은 이미지는 자동으로 복사되니 대화창에 바로 붙여넣으면 됩니다.</p></div><img loading="lazy" src="mask.webp" width="725" height="395" alt="연락처를 모자이크로 가리고 버튼에 말풍선을 단 이미지"></div>
+  <div class="row"><div><h3>어제 만든 설명도 다시 고치기</h3><p>캡처 기록에서 열면 넣어 둔 글자와 도형을 하나씩 다시 옮기고 고칠 수 있습니다. 이미지를 잘라내도 원본은 따로 남습니다.</p></div><img loading="lazy" src="history.webp" width="860" height="430" alt="지난 캡처 세 장이 보이는 캡처 기록 창"></div>
+</div></section>
+<section id="keys" class="keys"><div class="wrap">
+  <h2>이것만 알면 시작할 수 있어요</h2>
+  <dl>
+    <div><dt>화면 일부 캡처</dt><dd><kbd>PrtSc</kbd> 누르고 끌기</dd></div>
+    <div><dt>창 하나 캡처</dt><dd><kbd>PrtSc</kbd> 누르고 창 클릭</dd></div>
+    <div><dt>전체 화면 캡처</dt><dd><kbd>PrtSc</kbd> 누르고 <kbd>Enter</kbd></dd></div>
+    <div><dt>같은 위치 다시 캡처</dt><dd><kbd>Ctrl+PrtSc</kbd></dd></div>
+    <div><dt>지난 캡처 다시 열기</dt><dd><kbd>Shift+PrtSc</kbd></dd></div>
+  </dl>
+</div></section>
+<section><div class="wrap two">
+  <div><h2>캡처한 이미지는 내 PC에만</h2><p>이미지와 녹화 파일을 외부로 보내지 않고 사용 통계도 모으지 않습니다. 앱에서 의견을 직접 보낼 때만 적은 내용이 전송됩니다.</p><p><a href="https://github.com/Yeohyundong/LunaCapture/blob/main/PRIVACY.md">개인정보 처리방침</a></p></div>
+  <div><h2>필요할 때 쓰는 기능</h2><ul><li>GIF와 MP4 녹화</li><li>여러 사진을 한 장으로 이어 붙이기</li><li>사진을 다른 창 위에 고정하기</li><li>배경 제거와 화질 개선. 처음 쓸 때 파일을 내려받고 PC에서 처리해요.</li></ul></div>
+</div></section>
+<section class="end"><div class="wrap"><h2>다음 캡처부터 써 보세요</h2><div class="get"><a class="btn" href="https://github.com/Yeohyundong/LunaCapture/releases/latest">무료로 내려받기</a><a href="https://github.com/Yeohyundong/LunaCapture#설치">설치 방법</a></div></div></section>
+</main>
+<footer><div class="wrap"><span>LunaCapture</span><a href="https://github.com/Yeohyundong/LunaCapture">GitHub</a><a href="https://github.com/Yeohyundong/LunaCapture/issues">오류 신고</a><a href="https://github.com/Yeohyundong/LunaCapture/blob/main/LICENSE">MIT 라이선스</a><a href="https://github.com/Yeohyundong/LunaCapture/blob/main/THIRD-PARTY-NOTICES.md">오픈소스 고지</a></div></footer>
+</body>
+</html>

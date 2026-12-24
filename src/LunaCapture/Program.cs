@@ -11,6 +11,7 @@ internal static unsafe class Program
     {
         if(args is ["--photo-worker"]) { Environment.ExitCode=LunaCapture.Imaging.PhotoWorker.Execute(); return; }
         if (args.Length == 2 && args[0] == "--feedback-selftest") { LunaCapture.Services.FeedbackSelfTest.Run(args[1]); return; }
+        if (args.Length == 2 && args[0] == "--store-selftest") { LunaCapture.Services.StoreSelfTest.Run(args[1]); return; }
         if (args.Length == 2 && args[0] == "--recording-selftest")
         {
             // 실제 MP4 인코더처럼 UI와 분리된 MTA 스레드에서 검사한다.
@@ -643,7 +644,9 @@ internal static unsafe class Program
         const int ERROR_ALREADY_EXISTS = 183;
         if (mutex == 0 || Marshal.GetLastPInvokeError() == ERROR_ALREADY_EXISTS)
         {
-            LunaPopup.Alert(0, "LunaCapture가 이미 실행 중입니다.\n트레이 아이콘을 확인하세요.", "LunaCapture");
+            LunaPopup.Alert(0, LunaCapture.Services.StorePackage.IsPackaged && LunaCapture.Services.Installer.IsInstalled
+                ? "예전에 설치한 LunaCapture가 실행 중이에요.\n트레이에서 종료한 뒤 다시 열어 주세요."
+                : "LunaCapture가 이미 실행 중입니다.\n트레이 아이콘을 확인하세요.", "LunaCapture");
             GdiPlus.Shutdown();
             return;
         }
@@ -655,6 +658,7 @@ internal static unsafe class Program
             LunaCapture.Services.Installer.RefreshInstalledVersion();
             if (LunaCapture.Services.Installer.IsRunningInstalled)
                 LunaCapture.Services.UpdateInstaller.SignalHealthy(args, LunaCapture.Services.Installer.Version);
+            app.SuggestRemovingOldInstall();
             GC.KeepAlive(app);
             LunaCapture.Services.MemoryTrimmer.Trim(); // 시작 준비에 쓴 메모리를 돌려주고 트레이에서 가볍게 대기
 

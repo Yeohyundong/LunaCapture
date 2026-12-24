@@ -74,7 +74,7 @@ internal static unsafe partial class Installer
     /// <summary>지금 설치(또는 업데이트)를 권할지.</summary>
     public static Offer ShouldOffer()
     {
-        if (IsRunningInstalled || IsDevBuild) return Offer.None;
+        if (StorePackage.IsPackaged || IsRunningInstalled || IsDevBuild) return Offer.None;
         var installed = InstalledVersion;
         if (installed == null)
             return AppSettings.Current.InstallDeclinedVersion == Version ? Offer.None : Offer.Install;

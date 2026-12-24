@@ -11,7 +11,7 @@ LunaCapture 코드는 [MIT 라이선스](https://github.com/Yeohyundong/LunaCapt
 | [BiRefNet Lite](https://huggingface.co/AssetFurnace/birefnet-lite-onnx) | 배경 제거 모델 | MIT | `BiRefNet-LICENSE.txt` |
 | [Real-ESRGAN General](https://huggingface.co/Heliosoph/realesrgan-onnx) | 화질 개선 모델 | BSD 3-Clause | `Real-ESRGAN-LICENSE.txt` |
 
-전문 파일은 배포 ZIP에 들어 있습니다. 저장소에서는 [licenses](https://github.com/Yeohyundong/LunaCapture/tree/main/licenses), [Emoji](https://github.com/Yeohyundong/LunaCapture/tree/main/src/LunaCapture/Emoji), [Notices](https://github.com/Yeohyundong/LunaCapture/tree/main/src/LunaCapture/Imaging/Notices) 폴더에 있습니다. AI 모델과 ONNX Runtime 실행 파일은 앱에 포함되지 않으며, 사진 도구를 처음 쓸 때 내려받습니다.
+전문 파일은 배포 ZIP에 들어 있습니다. 저장소에서는 [licenses](https://github.com/Yeohyundong/LunaCapture/tree/main/licenses), [Emoji](https://github.com/Yeohyundong/LunaCapture/tree/main/src/LunaCapture/Emoji), [Notices](https://github.com/Yeohyundong/LunaCapture/tree/main/src/LunaCapture/Imaging/Notices) 폴더에 있습니다. AI 모델은 앱에 포함되지 않으며 사진 도구를 처음 쓸 때 내려받습니다. ONNX Runtime 실행 파일은 Microsoft Store판에는 포함되고 GitHub판에서는 모델과 함께 내려받습니다.
 
 피드백 서버에 사용한 라이브러리의 라이선스는 각 패키지와 `serverless/feedback-api`의 라이선스 파일을 따릅니다.
 

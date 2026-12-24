@@ -31,7 +31,8 @@ internal sealed class SettingsWindow : ValuePanel
         _updateText = updateText;
         _update = updateText();
         try { _startup = StartupRegistration.IsEnabled; }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException)
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException
+            or InvalidOperationException or TimeoutException)
         {
             // 시작 프로그램 조회가 제한된 환경에서도 캡처 설정은 사용할 수 있다.
             _startupUnavailable = true;
@@ -208,7 +209,9 @@ internal sealed class SettingsWindow : ValuePanel
         }
         else
         {
-            Row(0, "auto", "자동 업데이트", "열린 편집 창과 녹화 작업을 마친 뒤 적용해요.",
+            if (StorePackage.IsPackaged) Row(0, "store", "업데이트", "Microsoft Store가 새 버전을 설치해요. 눌러서 확인할 수 있어요.",
+                () => Open(SettingAction.CheckUpdates));
+            else Row(0, "auto", "자동 업데이트", "열린 편집 창과 녹화 작업을 마친 뒤 적용해요.",
                 () => _action(SettingAction.AutoUpdate), Settings.AutoUpdate);
             if (_startupUnavailable)
             {
@@ -376,7 +379,12 @@ internal sealed class SettingsWindow : ValuePanel
 
     void ToggleStartup()
     {
-        try { StartupRegistration.Set(!_startup); _startup = StartupRegistration.IsEnabled; }
-        catch (Exception ex) { Log.Error(ex); LunaPopup.Alert(Handle, "자동 실행 설정을 변경하지 못했어요.", "LunaCapture", warning: true); }
+        bool wanted = !_startup;
+        try { StartupRegistration.Set(wanted); _startup = StartupRegistration.IsEnabled; }
+        catch (Exception ex) { Log.Error(ex); LunaPopup.Alert(Handle, "자동 실행 설정을 변경하지 못했어요.", "LunaCapture", warning: true); return; }
+        // Windows 설정에서 끈 항목은 앱이 다시 켤 수 없다.
+        if (StorePackage.IsPackaged && wanted && !_startup && LunaPopup.Confirm(Handle,
+                "Windows 설정에서 꺼져 있어 앱에서 켤 수 없어요.\n시작 프로그램에서 LunaCapture를 켜 주세요.", "Windows 시작 시 자동 실행", "설정 열기"))
+            StorePackage.OpenStartupApps();
     }
 }
