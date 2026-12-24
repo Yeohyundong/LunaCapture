@@ -18,21 +18,27 @@ function Shot($name) {
   $g.CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$out/$name.png"); $g.Dispose(); $i.Dispose()
 }
 (New-Object -ComObject Shell.Application).MinimizeAll()
-$wall = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile','-Command',"Add-Type -AssemblyName System.Windows.Forms,System.Drawing; `$f=New-Object Windows.Forms.Form; `$f.FormBorderStyle='None'; `$f.WindowState='Maximized'; `$f.Text='wall'; `$f.BackgroundImage=[Drawing.Image]::FromFile('$PWD\.github\tmp\wide.png'); `$f.BackgroundImageLayout='Stretch'; [Windows.Forms.Application]::Run(`$f)"
-Start-Sleep 4
+function Wall($file) {
+  Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile','-Command',"Add-Type -AssemblyName System.Windows.Forms,System.Drawing; `$f=New-Object Windows.Forms.Form; `$f.FormBorderStyle='None'; `$f.WindowState='Maximized'; `$f.ShowInTaskbar=`$false; `$f.BackgroundImage=[Drawing.Image]::FromFile('$PWD\.github\tmp\$file'); `$f.BackgroundImageLayout='Stretch'; [Windows.Forms.Application]::Run(`$f)"
+  Start-Sleep 4
+}
+function Click($x, $y) { [M]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 300; [M]::mouse_event(2,0,0,0,[IntPtr]::Zero); [M]::mouse_event(4,0,0,0,[IntPtr]::Zero); Start-Sleep -Milliseconds 700 }
+$wall = Wall 'calm.png'
 foreach ($demo in 'models','welcome','editor','history','settings','feedback','capture','record') {
   Copy-Item .github/tmp/settings.json $env:LUNA_SETTINGS_DIR -Force
   $env:DEMO = $demo
+  if ($demo -eq 'capture') { Stop-Process -Id $wall.Id; $wall = Wall 'wide.png' }
   [M]::SetCursorPos(1900, 1060) | Out-Null
   $app = Start-Process ./bin/demo/LunaCapture.exe -PassThru
   if ($demo -eq 'models') { if (!$app.WaitForExit(240000)) { Get-Content $env:LUNA_SETTINGS_DIR/log.txt; throw 'model download' }; continue }
   Start-Sleep 5
   if ($demo -in 'capture','record') {
-    [M]::SetCursorPos(780, 360) | Out-Null; Start-Sleep -Milliseconds 400
+    [M]::SetCursorPos(44, 278) | Out-Null; Start-Sleep -Milliseconds 400
     [M]::mouse_event(2,0,0,0,[IntPtr]::Zero); Start-Sleep -Milliseconds 200
-    foreach ($s in 1..20) { [M]::SetCursorPos(780 + 19*$s, 360 + 6*$s) | Out-Null; Start-Sleep -Milliseconds 30 }
+    foreach ($s in 1..20) { [M]::SetCursorPos(44 + 59*$s, 278 + 16*$s) | Out-Null; Start-Sleep -Milliseconds 30 }
     Start-Sleep -Milliseconds 500
   }
+  if ($demo -eq 'feedback') { Shot 'feedback0'; Click 270 535; Shot 'feedback1'; Click 230 260; [Windows.Forms.SendKeys]::SendWait('^v'); Start-Sleep 1 }
   Shot $demo
   if ($app.HasExited) { "exited: $demo" } else { Stop-Process -Id $app.Id }
   if ($demo -in 'capture','record') { [M]::mouse_event(4,0,0,0,[IntPtr]::Zero) }

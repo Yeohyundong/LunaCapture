@@ -76,7 +76,7 @@ internal sealed unsafe class FeedbackWindow : ValuePanel
     // 자동으로 보내지 않는다. 사용자가 내용을 확인하고 직접 붙여 넣는다.
     void CopyLog()
     {
-        _status = Log.Report() is not { } report ? "남아 있는 오류 기록이 없어요."
+        _status = ErrorReport.Read() is not { } report ? "남아 있는 오류 기록이 없어요."
             : ClipboardService.SetText(Handle, report) ? "복사했어요. 내용 칸에 Ctrl+V로 붙여 넣으면 함께 보낼 수 있어요."
             : "클립보드에 복사하지 못했어요. 잠시 뒤 다시 눌러주세요.";
         Invalidate();

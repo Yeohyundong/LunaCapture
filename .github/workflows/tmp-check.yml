@@ -19,9 +19,10 @@ jobs:
           $a = 'LunaCapture.Services.MemoryTrimmer.Trim(); // 시작 준비'
           if (!$s.Contains($a)) { throw 'hook' }
           $s.Replace($a, 'app.Demo(); ' + $a) | Set-Content $p -Encoding utf8
+          $n = 'src/LunaCapture/Recording/PanelWindow.cs'; (Get-Content $n -Raw).Replace('Win.WDA_EXCLUDEFROMCAPTURE', '0') | Set-Content $n -Encoding utf8
           dotnet build src/LunaCapture/LunaCapture.csproj -c Release -o bin/demo
           if ($LASTEXITCODE) { throw 'build' }
-          git checkout -- $p; Remove-Item src/LunaCapture/Demo.cs
+          git checkout -- $p $n; Remove-Item src/LunaCapture/Demo.cs
       - shell: powershell
         run: .github/tmp/shoot.ps1
       - shell: bash

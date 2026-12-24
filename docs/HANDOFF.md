@@ -8,7 +8,7 @@
 
 ## 1.4.14 첫 실행 안내, JPG 저장, 오류 기록 복사
 
-- `FeedbackWindow`의 [오류 기록 복사]는 `Log.Report`가 만든 최근 기록(최대 3,000자)을 클립보드에만 넣는다. 사용자 폴더와 계정 이름을 가리며 자동으로 전송하지 않는다. feedback 검사에서 가림과 길이를 확인한다.
+- `FeedbackWindow`의 [오류 기록 복사]는 `Services/ErrorReport.cs`가 만든 최근 기록(최대 3,000자)을 클립보드에만 넣는다. 사용자 폴더와 계정 이름을 가리며 자동으로 전송하지 않는다. feedback 검사에서 가림과 길이를 확인한다.
 - AI 모델은 우리 저장소의 `models-1` Release에서 받는다(`ReleaseChannel.ModelUrl`). 원본 파일과 크기, SHA-256이 같다. 이 Release는 시험판 표시를 유지해야 앱의 최신 버전 확인에 섞이지 않는다. 배포한 앱이 쓰므로 지우거나 바꾸지 않는다.
 - README는 처음 보는 사람을 위한 소개다. 기능별 설명은 `docs/USAGE.md`, 빌드와 배포는 `docs/DEVELOPMENT.md`에 적는다.
 - `Capture/WelcomeWindow.cs`는 캡처, 녹화, 기록을 여는 방법과 저장 위치를 알려 준다. `TrayApp.Welcome.cs`가 새 사용자에게 한 번만 열고, PrtSc 우선 사용을 묻는 창이 뜨면 답한 뒤에 연다. 캡처 단축키를 쓸 수 없으면 달 아이콘으로 캡처하는 방법과 [단축키 정하기]를 보인다. 트레이의 [사용 안내]로 다시 연다.
