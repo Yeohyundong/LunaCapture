@@ -1,10 +1,17 @@
 # LunaCapture 인수인계
 
-- 문서 갱신일: 2026-12-23 (한국 시간)
-- 코드 기준 버전: **1.4.12** (`src/LunaCapture/LunaCapture.csproj`)
+- 문서 갱신일: 2026-12-24 (한국 시간)
+- 코드 기준 버전: **1.4.13** (`src/LunaCapture/LunaCapture.csproj`)
 - 1.2.15 공개 릴리스는 1.2.10 이후의 변경 사항을 모은다. 1.2.11~1.2.14의 작업 이력은 아래에 유지하고, 사용자용 CHANGELOG는 1.2.15 한 항목으로 통합했다.
 - 저장소: <https://github.com/Yeohyundong/LunaCapture> / 기본 브랜치 `main`
 - 시작할 때 Git 상태·현재 버전·요청 범위를 다시 확인한다. 아래 배포 결과는 이전 작업에서 확인한 사실이며 실시간 원격 조회 결과가 아니다.
+
+## 1.4.13 원본과 수정본을 따로 남기는 기록
+
+- 영역만 남기기, 크기, 여백, 배경, 화질처럼 이미지 자체를 바꾸면 원본 기록과 파일을 유지하고 수정본을 새 기록으로 추가한다. 도형과 글자만 추가하면 기존 기록에 저장한다. 저장 규칙과 보관 개수 계산은 아래 저장 위치 항목의 `EditedFrom` 설명을 따른다.
+- 영역 선택(E)의 버튼과 우클릭 메뉴에서 ‘자르기’를 ‘영역만 남기기’로 바꿨다. 동작은 같다.
+- `Toolbar`의 오른쪽 위 버튼 일곱 개는 창 너비에 따라 정한 같은 너비를 쓴다. 좁은 창에서는 `_actionLabel`이 더 작은 글꼴을 가리킨다.
+- [1.4.13 검수 기록](QA-1.4.13.md)에 자동 검사 결과와 직접 확인하지 못한 범위를 정리했다.
 
 ## 1.4.12 배경 제거 바로 실행과 화질 개선 시 화면 유지
 
@@ -427,7 +434,7 @@ M 메뉴의 적용 강도 슬라이더(이미지 픽셀 4~40, 기본 12)가 모�
 | 이미지·GIF 저장 | 기본 사진 폴더의 `LunaCapture`, 사용자 지정 가능 |
 | MP4 저장 | 기본 동영상 폴더의 `LunaCapture`, 사용자 지정 가능 |
 
-이미지 자체가 바뀐 채 저장되면(`originalChanged`) `PhotoOutput.Write`가 원본 기록과 파일을 그대로 두고 수정본 기록을 추가한다. `HistoryEntry.EditedFrom`은 원본 기록의 ID이며 이전 기록에서는 null이다. 이미 수정본이면 같은 기록과 파일을 갱신한다. 기록이 없던 이미지는 원본과 수정본을 함께 추가하고 빈 캔버스는 수정본만 추가한다. 기록 보관이 꺼져 있으면 기존처럼 같은 파일에 저장한다. `HistoryStore.Overflow`와 `Expired`는 남는 수정본의 원본을 개수에서 제외하고 유지한다. 저장 후 `EditorDocument.HistoryId`가 수정본으로 바뀐다. `PhotoOutputSelfTest`, `HistoryManagementSelfTest`, `EditorWindow.OutputSelfTest`에서 검사한다. 1.4.12 이후 변경이며 아직 배포하지 않았다.
+이미지 자체가 바뀐 채 저장되면(`originalChanged`) `PhotoOutput.Write`가 원본 기록과 파일을 그대로 두고 수정본 기록을 추가한다. `HistoryEntry.EditedFrom`은 원본 기록의 ID이며 이전 기록에서는 null이다. 이미 수정본이면 같은 기록과 파일을 갱신한다. 기록이 없던 이미지는 원본과 수정본을 함께 추가하고 빈 캔버스는 수정본만 추가한다. 기록 보관이 꺼져 있으면 기존처럼 같은 파일에 저장한다. `HistoryStore.Overflow`와 `Expired`는 남는 수정본의 원본을 개수에서 제외하고 유지한다. 저장 후 `EditorDocument.HistoryId`가 수정본으로 바뀐다. `PhotoOutputSelfTest`, `HistoryManagementSelfTest`, `EditorWindow.OutputSelfTest`에서 검사한다. 1.4.13부터 적용한다.
 
 `AnnotationJson`의 평탄한 DTO와 JSON 소스 생성기를 사용한다. 이미지 좌표·UI 좌표·줌·DPI를 구분한다. 주석 타입·필드 추가 시 Clone/Offset/Bounds/HitTest/Draw, DTO 왕복, 객체 전송, 그룹 변환, Undo를 함께 검토한다. 이전 기록을 위한 기본값을 유지한다.
 
