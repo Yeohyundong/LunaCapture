@@ -16,6 +16,8 @@ internal sealed class HistoryEntry
     public int Width { get; set; }
     public int Height { get; set; }
     public DateTime Created { get; set; }
+    /// <summary>자르기처럼 이미지 자체를 바꾼 수정본이면 원본 기록의 ID. 이전 기록과 원본은 null.</summary>
+    public string? EditedFrom { get; set; }
     /// <summary>사진: 원본 위에 그린 주석들 (다시 편집할 때 되살린다)</summary>
     public List<AnnotationDto> Items { get; set; } = [];
 }
@@ -27,6 +29,7 @@ internal sealed class HistoryStamp
     public DateTime Created { get; set; }
     public string? Kind { get; set; }
     public string? FilePath { get; set; }
+    public string? EditedFrom { get; set; }
 }
 
 [JsonSerializable(typeof(HistoryStamp))]
@@ -63,7 +66,8 @@ internal static partial class HistoryStore
     }
 
     /// <summary>사진 캡처 직후: 원본·미리보기 저장. 기록이 꺼져 있으면 null.</summary>
-    public static string? AddImage(PixelImage original, string? savedPath, PixelImage? composite = null, List<Annotation>? items = null)
+    public static string? AddImage(PixelImage original, string? savedPath, PixelImage? composite = null, List<Annotation>? items = null,
+        string? editedFrom = null)
     {
         if (Max <= 0) return null;
         try
@@ -73,7 +77,7 @@ internal static partial class HistoryStore
             Write(new HistoryEntry
             {
                 Id = id, Kind = "image", FilePath = savedPath, Width = original.Width, Height = original.Height,
-                Created = DateTime.Now, Items = items?.Select(AnnotationJson.ToDto).ToList() ?? []
+                Created = DateTime.Now, EditedFrom = editedFrom, Items = items?.Select(AnnotationJson.ToDto).ToList() ?? []
             }, composite ?? original, original, create: true);
             TrimToMax();
             return id;
@@ -81,7 +85,7 @@ internal static partial class HistoryStore
         catch (Exception ex) { Log.Error(ex); return null; }
     }
 
-    /// <summary>편집이 끝나면: 주석 목록과 미리보기(편집본)를 갱신. 자르기로 원본이 바뀌었으면 newOriginal도 저장.</summary>
+    /// <summary>편집이 끝나면: 주석 목록과 미리보기(편집본)를 갱신. 수정본을 다시 잘라 이미지가 바뀌었으면 newOriginal도 저장.</summary>
     public static bool UpdateImage(string id, PixelImage composite, IEnumerable<Annotation> items, string? savedPath, PixelImage? newOriginal = null)
     {
         try
@@ -144,7 +148,7 @@ internal static partial class HistoryStore
                 stamp = JsonSerializer.Deserialize(stream, HistoryJson.Default.HistoryStamp);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { continue; }
-            if (stamp?.Id == id) yield return new HistoryEntry { Id = id, Created = stamp.Created };
+            if (stamp?.Id == id) yield return new HistoryEntry { Id = id, Created = stamp.Created, EditedFrom = stamp.EditedFrom };
         }
     }
 
@@ -172,9 +176,31 @@ internal static partial class HistoryStore
     public static void TrimToMax()
     {
         if (Max <= 0 || !Directory.Exists(Dir)) return;
-        var ids = Directory.GetFiles(Dir, "*.json").Select(Path.GetFileNameWithoutExtension).OrderByDescending(x => x, StringComparer.Ordinal).ToList();
-        foreach (var id in ids.Where(id => id != null && ValidId(id)).Skip(Max)) Delete(id!);
+        var ids = Directory.GetFiles(Dir, "*.json").Select(f => Path.GetFileNameWithoutExtension(f)).Where(ValidId)
+            .OrderByDescending(x => x, StringComparer.Ordinal).ToList();
+        if (ids.Count <= Max) return;
+        var sources = LoadDates().ToDictionary(e => e.Id, e => e.EditedFrom);
+        foreach (var e in Overflow(ids.Select(id => new HistoryEntry { Id = id, EditedFrom = sources.GetValueOrDefault(id) }), Max))
+            Delete(e.Id);
     }
+
+    /// <summary>최신 순 목록에서 보관 개수를 넘는 기록. 남는 수정본의 원본은 개수에 넣지 않고 함께 남긴다.</summary>
+    public static List<HistoryEntry> Overflow(IEnumerable<HistoryEntry> newestFirst, int max)
+    {
+        var overflow = new List<HistoryEntry>();
+        var originals = new HashSet<string>();
+        int kept = 0;
+        foreach (var e in newestFirst)
+        {
+            if (originals.Contains(e.Id)) continue;
+            if (kept == max) { overflow.Add(e); continue; }
+            kept++;
+            if (e.EditedFrom != null) originals.Add(e.EditedFrom);
+        }
+        return overflow;
+    }
+
+    public static bool Exists(string id) => ValidId(id) && File.Exists(Json(id));
 
     // 기록 ID는 이 앱이 만드는 시각 및 중복 방지 번호만 허용한다.
     internal static bool ValidId(string id) => id.Length >= 19 && id[8] == '_' && id[15] == '_' &&

@@ -84,6 +84,46 @@ internal static class PhotoOutputSelfTest
                     Check(HistoryStore.LoadAll().Single(e => e.Id == opened.HistoryId).Items.Count == 1, "새 문서 주석");
             }
 
+            foreach (bool autoSave in new[] { true, false })
+            {
+                s.AutoSaveImage = autoSave; s.AutoCopyImage = false; s.HistoryMax = 100;
+                s.ImageFolder = Path.Combine(outputs, "separate-" + autoSave);
+                HistoryEntry Entry(string? id) => HistoryStore.LoadAll().Single(e => e.Id == id);
+                bool Same(string? id, PixelImage image) => HistoryStore.LoadOriginal(id!)!.Bgra.SequenceEqual(image.Bgra);
+                var output = new PhotoOutput("separate.png");
+                output.Write(original, original, [], _ => true);
+                output.Write(edited, original, items, _ => true);
+                string id = output.HistoryId!;
+                string? path = output.SavedPath;
+                int count = HistoryStore.LoadAll().Count;
+                var cropped = Composer.Crop(original, new RECT(0, 0, 20, 16));
+                var result = output.Write(cropped, cropped, [], _ => true, originalChanged: true, first: original);
+                Check(result.Recorded && result.Error == null && output.HistoryId != id && HistoryStore.LoadAll().Count == count + 1,
+                    "수정본을 새 기록으로 추가");
+                Check(Same(id, original) && Entry(id) is { EditedFrom: null, Items.Count: 1 } kept && kept.FilePath == path &&
+                    Same(output.HistoryId, cropped) && Entry(output.HistoryId).EditedFrom == id, "원본 기록과 수정본 분리");
+                Check(autoSave ? output.SavedPath != path && GdiPlus.LoadImage(path!)!.Bgra.SequenceEqual(edited.Bgra) &&
+                    Path.GetFileName(output.SavedPath) == "separate_편집본.png" : output.SavedPath == null, "원본 파일과 수정본 파일 분리");
+
+                // 수정본을 다시 열어 또 잘라도 같은 수정본에 저장한다.
+                var again = new PhotoOutput(savedPath: output.SavedPath, historyId: output.HistoryId, editedVersion: true);
+                var smaller = Composer.Crop(cropped, new RECT(0, 0, 10, 8));
+                Check(again.Write(smaller, smaller, [], _ => true, originalChanged: true).Recorded && again.HistoryId == output.HistoryId &&
+                    again.SavedPath == output.SavedPath && HistoryStore.LoadAll().Count == count + 1 &&
+                    Same(again.HistoryId, smaller) && Same(id, original), "수정본 반복 수정");
+
+                var file = new PhotoOutput(openedFileName: "separate-file.png");
+                file.Write(cropped, cropped, [], _ => true, originalChanged: true, first: original);
+                Check(HistoryStore.LoadAll().Count == count + 3 && Entry(file.HistoryId).EditedFrom is { } source && Same(source, original),
+                    "기록이 없던 이미지의 원본 추가");
+
+                var removed = new PhotoOutput(historyId: id);
+                HistoryStore.Delete(id);
+                Check(Same(output.HistoryId, smaller) && !removed.Write(cropped, cropped, [], _ => true, originalChanged: true).Recorded &&
+                    HistoryStore.LoadAll().Count == count + 2, "원본을 지워도 수정본 유지");
+            }
+            s.AutoSaveImage = true; s.AutoCopyImage = true;
+
             var partial = new PhotoOutput("copy-failed.png").Write(original, original, [], _ => false);
             Check(!partial.Copied && partial.Recorded && File.Exists(partial.Path) && partial.Error != null, "복사 실패 시 파일과 기록");
             var ids = HistoryStore.LoadAll().Select(e => e.Id).ToArray();
