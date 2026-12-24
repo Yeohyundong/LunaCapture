@@ -14,6 +14,10 @@ internal sealed class AppSettings
     public bool ShowToolbarShortcuts { get; set; }
     public CaptureHotkey RepeatShortcut { get; set; } = CaptureHotkey.DefaultRepeat;
     public bool OpenEditor { get; set; } = true;
+    /// <summary>처음 실행 안내를 보였는지. false = 새 사용자, null = 이 항목이 생기기 전부터 쓰던 사용자(안내하지 않음).</summary>
+    public bool? WelcomeShown { get; set; }
+    /// <summary>다른 이름으로 저장할 때 마지막으로 고른 형식이 JPG인지. 자동 저장은 항상 PNG다.</summary>
+    public bool SaveAsJpg { get; set; }
     public bool AutoSaveImage { get; set; } = true;
     public bool AutoCopyImage { get; set; } = true;
     [JsonIgnore] public bool KeepHistory => HistoryMax > 0;
@@ -124,6 +128,7 @@ internal sealed class AppSettings
         {
             if (File.Exists(FilePath))
                 Current = JsonSerializer.Deserialize(File.ReadAllText(FilePath), SettingsJson.Default.AppSettings) ?? new();
+            else Current = new() { WelcomeShown = false };
             Current.SavedRegions ??= [];
             Current.ShapePresets = (Current.ShapePresets ?? []).Where(s => s is { Valid: true })
                 .Distinct().Take(Editor.ShapePreset.Limit).ToList();
