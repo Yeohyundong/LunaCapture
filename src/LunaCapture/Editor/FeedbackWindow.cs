@@ -58,10 +58,11 @@ internal sealed unsafe class FeedbackWindow : ValuePanel
         Label(g, "불편했던 점이나 아이디어를 편하게 적어주세요.", 20, 60, 13);
         Label(g, "내용 (최대 4,000자)", 20, 82, 12);
         Label(g, "답장받을 이메일 (선택)", 20, 340, 13);
-        Label(g, "작성 내용·선택 이메일·앱 버전만 전달돼요. 사진·로그는 보내지 않아요.", 20, 406, 11);
+        Label(g, "작성 내용·선택 이메일·앱 버전만 전달돼요. 사진과 오류 기록은 자동으로 보내지 않아요.", 20, 406, 11);
         Label(g, _status, 20, 430, 12, _sent ? 0xFF8DE0B2 : 0xFFD6D0ED);
         Button(g, "privacy", "개인정보 처리방침", 20, 460, 150, OpenPrivacy);
-        Button(g, "cancel", "닫기", 300, 460, 90, CloseForm);
+        Button(g, "log", "오류 기록 복사", 178, 460, 124, CopyLog);
+        Button(g, "cancel", "닫기", 310, 460, 82, CloseForm);
         Button(g, "send", _sent ? "확인" : _sending != null ? "전송 중…" : "보내기", 400, 460, 110, Send);
     }
 
@@ -69,6 +70,15 @@ internal sealed unsafe class FeedbackWindow : ValuePanel
     {
         if (Shell32.ShellExecuteW(0, "open", ReleaseChannel.PrivacyUrl, null, null, Win.SW_SHOW) > 32) return;
         _status = "브라우저를 열지 못했어요. 잠시 뒤 다시 눌러주세요.";
+        Invalidate();
+    }
+
+    // 자동으로 보내지 않는다. 사용자가 내용을 확인하고 직접 붙여 넣는다.
+    void CopyLog()
+    {
+        _status = Log.Report() is not { } report ? "남아 있는 오류 기록이 없어요."
+            : ClipboardService.SetText(Handle, report) ? "복사했어요. 내용 칸에 Ctrl+V로 붙여 넣으면 함께 보낼 수 있어요."
+            : "클립보드에 복사하지 못했어요. 잠시 뒤 다시 눌러주세요.";
         Invalidate();
     }
 

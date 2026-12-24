@@ -42,6 +42,11 @@ internal static class FeedbackSelfTest
             Check(FeedbackClient.DraftContent == payload.Content, "draft preserved");
             Check(stub.Sent.Contains("\"requestId\":\"" + payload.RequestId), "retry identifier serialized");
         }
+        Check(Log.Report("  \n", @"C:\Users\hong", "hong") == null, "empty error report");
+        string path = @"C:\Users\hong\Pictures\a.png";
+        string report = Log.Report(string.Concat(Enumerable.Repeat($"ERROR {path} D:\\home\\hong\\b\n", 200)), @"C:\Users\hong", "hong")!;
+        Check(!report.Contains("hong") && report.Contains(@"%USERPROFILE%\Pictures\a.png"), "error report hides the account");
+        Check(report.Length < FeedbackClient.MaxContent && report.Split('\n').Skip(1).All(l => l.StartsWith("ERROR")), "error report fits feedback");
         File.WriteAllText(output, "피드백 검증 통과: 선택 이메일·4,000자·AOT JSON·전송 성공·서버 오류·빈도 제한·오프라인·실패 시 초안 유지\n");
     }
 }
