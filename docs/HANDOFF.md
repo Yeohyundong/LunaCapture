@@ -427,6 +427,8 @@ M 메뉴의 적용 강도 슬라이더(이미지 픽셀 4~40, 기본 12)가 모�
 | 이미지·GIF 저장 | 기본 사진 폴더의 `LunaCapture`, 사용자 지정 가능 |
 | MP4 저장 | 기본 동영상 폴더의 `LunaCapture`, 사용자 지정 가능 |
 
+이미지 자체가 바뀐 채 저장되면(`originalChanged`) `PhotoOutput.Write`가 원본 기록과 파일을 그대로 두고 수정본 기록을 추가한다. `HistoryEntry.EditedFrom`은 원본 기록의 ID이며 이전 기록에서는 null이다. 이미 수정본이면 같은 기록과 파일을 갱신한다. 기록이 없던 이미지는 원본과 수정본을 함께 추가하고 빈 캔버스는 수정본만 추가한다. 기록 보관이 꺼져 있으면 기존처럼 같은 파일에 저장한다. `HistoryStore.Overflow`와 `Expired`는 남는 수정본의 원본을 개수에서 제외하고 유지한다. 저장 후 `EditorDocument.HistoryId`가 수정본으로 바뀐다. `PhotoOutputSelfTest`, `HistoryManagementSelfTest`, `EditorWindow.OutputSelfTest`에서 검사한다. 1.4.12 이후 변경이며 아직 배포하지 않았다.
+
 `AnnotationJson`의 평탄한 DTO와 JSON 소스 생성기를 사용한다. 이미지 좌표·UI 좌표·줌·DPI를 구분한다. 주석 타입·필드 추가 시 Clone/Offset/Bounds/HitTest/Draw, DTO 왕복, 객체 전송, 그룹 변환, Undo를 함께 검토한다. 이전 기록을 위한 기본값을 유지한다.
 
 ## 빌드와 검증

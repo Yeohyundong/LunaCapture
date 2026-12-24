@@ -10,7 +10,7 @@ internal sealed class EditorDocument
 {
     public required PixelImage Original { get; init; }
     public List<Annotation> Items { get; init; } = [];
-    public string? HistoryId { get; init; }
+    public string? HistoryId { get; set; }
     public string? OpenedFileName { get; init; }
     public bool BlankCanvas { get; init; }
     public bool PendingCapture { get; init; }

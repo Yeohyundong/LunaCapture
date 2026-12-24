@@ -32,6 +32,14 @@ internal static class HistoryManagementSelfTest
                 Check(roundtrip.HistoryRetentionDays == days, "기간 설정 복원");
             }
 
+            // 최신 순: 수정본, 다른 캡처, 원본
+            HistoryEntry[] pair = [new() { Id = "c", EditedFrom = "a", Created = today }, new() { Id = "b", Created = today.AddDays(-20) },
+                new() { Id = "a", Created = today.AddDays(-30) }];
+            Check(HistoryStore.Overflow(pair, 2).Count == 0 && HistoryStore.Overflow(pair, 1).Single().Id == "b" &&
+                HistoryStore.Overflow(pair[1..], 1).Single().Id == "a", "보관 개수에서 수정본의 원본 유지");
+            Check(HistoryStore.Expired(pair, 7, today, null).Single().Id == "b", "자동 정리에서 수정본의 원본 유지");
+            Check(HistoryStore.Expired(pair, 7, today.AddDays(60), null).Count == 3, "수정본과 원본 함께 정리");
+
             var image = new PixelImage(32, 24);
             Array.Fill(image.Bgra, (byte)255);
             string png = Path.Combine(dir, "별도 저장.png"), gif = Path.Combine(dir, "별도 저장.gif"), mp4 = Path.Combine(dir, "별도 저장.mp4");

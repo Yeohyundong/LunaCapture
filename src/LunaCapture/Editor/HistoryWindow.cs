@@ -496,7 +496,7 @@ internal sealed unsafe partial class HistoryWindow : NativeWindow
 
                 float ty = r.Top + Px(12) + Px(150) + Px(10);
                 g.Text(When(e.Created), _body!, TextMain, r.Left + Px(12), ty);
-                string info = $"{e.Width}×{e.Height}" + (e.Kind == "image" && e.Items.Count > 0 ? $" · 편집 {e.Items.Count}개" : "");
+                string info = $"{e.Width}×{e.Height}" + (e.EditedFrom != null ? " 수정본" : "") + (e.Kind == "image" && e.Items.Count > 0 ? $" · 편집 {e.Items.Count}개" : "");
                 g.Text(info, _small!, TextSub, r.Left + Px(12), ty + Px(22));
                 HistoryDeleteButton.Draw(g, r, _s, i == _deleteHover);
 

@@ -214,7 +214,11 @@ internal sealed unsafe partial class TrayApp : NativeWindow
     EditorDocument MakeDocument(PixelImage original, List<Annotation> items, PhotoOutput output,
         string? openedFileName = null, bool pendingCapture = false, bool blankCanvas = false)
     {
-        return new EditorDocument
+        var recorded = original;
+        // 빈 캔버스는 따로 남길 원본이 없다.
+        var first = blankCanvas ? null : original;
+        EditorDocument doc = null!;
+        return doc = new EditorDocument
         {
             Original = original,
             Items = items,
@@ -227,7 +231,9 @@ internal sealed unsafe partial class TrayApp : NativeWindow
             Save = (edited, newOriginal, finalItems, skipCopy) =>
             {
                 var result = output.Write(edited, newOriginal, finalItems, AutoCopy,
-                    originalChanged: !ReferenceEquals(newOriginal, original), skipCopy: skipCopy);
+                    originalChanged: !ReferenceEquals(newOriginal, recorded), skipCopy: skipCopy, first: first);
+                if (result.Recorded) recorded = newOriginal;
+                doc.HistoryId = output.HistoryId;
                 if (result.Recorded) _history?.Reload();
                 if (result.Error == null) return;
                 if (result.RequiresAttention)
@@ -257,7 +263,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
     EditorDocument? OpenEntryAsDocument(HistoryEntry e)
     {
         var original = HistoryStore.LoadOriginal(e.Id);
-        return original == null ? null : MakeDocument(original, HistoryStore.LoadItems(e), new PhotoOutput(savedPath: e.FilePath, historyId: e.Id));
+        return original == null ? null : MakeDocument(original, HistoryStore.LoadItems(e), new PhotoOutput(savedPath: e.FilePath, historyId: e.Id, editedVersion: e.EditedFrom != null));
     }
 
     void ShowMenu()
