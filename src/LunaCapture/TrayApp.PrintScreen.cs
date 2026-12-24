@@ -29,9 +29,10 @@ internal sealed partial class TrayApp
             {
                 _prompt = null;
                 SetTakeover(takeOver);
+                WelcomeFirstRun();
             });
         }
-        else
+        else if (!WelcomeFirstRun())
         {
             string status = _hasCaptureKey ? $"{_captureShortcut}로 캡처하고 Tab으로 녹화로 전환해요." :
                 $"‘{_captureShortcut}’을 사용할 수 없어요. 트레이 → 설정에서 단축키를 바꿔 보세요.";

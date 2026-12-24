@@ -362,6 +362,7 @@ internal sealed unsafe partial class EditorWindow
             destination = Path.Combine(dir, "전체.png");
             e.OnKeyDown('S', true, true);
             Check(GdiPlus.LoadImage(destination)!.Bgra.SequenceEqual(expected.Bgra) && io.HasWholeResult, "영역 선택 중 전체 저장");
+            Services.ImageSaveSelfTest.Run(dir, expected);
             e.CopyRegion();
             Check(io.HasWholeResult, "전체 파일 저장 후 부분 복사");
             e.SwitchTo(second);

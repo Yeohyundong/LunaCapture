@@ -11,7 +11,7 @@ internal sealed class EditorOutput
 {
     public Func<nint, PixelImage, byte[]?, bool> SetClipboard { get; init; } = ClipboardService.SetObjectImage;
     public Func<uint> Sequence { get; init; } = User32.GetClipboardSequenceNumber;
-    public Func<nint, string, string?> PickFile { get; init; } = FileDialog.SavePng;
+    public Func<nint, string, string?> PickFile { get; init; } = FileDialog.SaveImage;
     public Func<nint, string, string, string, bool> Confirm { get; init; } =
         (owner, message, title, action) => LunaPopup.Confirm(owner, message, title, action, "계속 편집", danger: true);
     public Action<nint, string> Error { get; init; } =
@@ -46,7 +46,7 @@ internal sealed class EditorOutput
     public void Save(PixelImage image, string path, bool complete)
     {
         path = Path.GetFullPath(path);
-        PngEncoder.Save(image, path);
+        ImageSaveFormat.Save(image, path);
         if (complete) _saved = path;
         else
         {
