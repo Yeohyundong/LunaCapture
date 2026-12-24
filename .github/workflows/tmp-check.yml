@@ -1,0 +1,63 @@
+name: Temporary PR check
+on:
+  push:
+    branches: [claude/project-thread-vjd3sr]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with: { dotnet-version: '10.0.x' }
+      - shell: pwsh
+        run: ./publish.ps1
+      - shell: pwsh
+        run: |
+          $zip = (Get-ChildItem 배포/*.zip).FullName
+          $names = [IO.Compression.ZipFile]::OpenRead($zip).Entries.FullName
+          $names
+          foreach ($n in 'LICENSE.txt','THIRD-PARTY-NOTICES.md','Pretendard-LICENSE.txt','LunaSans-NOTICE.txt','NotoEmoji-LICENSE.txt') { if ($names -notcontains $n) { throw "missing $n" } }
+          if (Test-Path Pretendard-LICENSE.txt) { throw 'root font license came back' }
+          git status --short
+      - shell: pwsh
+        run: |
+          $env:LUNA_SETTINGS_DIR = Join-Path $env:RUNNER_TEMP 's'; $env:LUNA_HISTORY_DIR = Join-Path $env:RUNNER_TEMP 'h'
+          foreach ($kind in 'history','update','feedback') {
+            $r = Join-Path $env:RUNNER_TEMP "$kind.txt"
+            $t = Start-Process ./build/publish/LunaCapture.exe -ArgumentList "--$kind-selftest",$r -Wait -PassThru -WindowStyle Hidden
+            if ($t.ExitCode -ne 0 -or !(Test-Path $r)) { throw "$kind failed" }
+            Get-Content $r
+          }
+      - shell: pwsh
+        run: |
+          $v = ([xml](Get-Content src/LunaCapture/LunaCapture.csproj -Raw)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          ./tools/test-update.ps1 -Version $v
+  window:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with: { dotnet-version: '10.0.x' }
+      - shell: pwsh
+        run: |
+          $p = 'src/LunaCapture/Program.cs'; $s = Get-Content $p -Raw
+          $old = '_ = new LunaCapture.Capture.TakeoverPrompt("PicPick", _ => User32.PostQuitMessage(0));'
+          if (!$s.Contains($old)) { throw 'preview hook not found' }
+          $s.Replace($old, '_ = new LunaCapture.Editor.FeedbackWindow(0, () => User32.PostQuitMessage(0));') | Set-Content $p -Encoding utf8
+          dotnet build src/LunaCapture/LunaCapture.csproj -o out
+          if ($LASTEXITCODE -ne 0) { throw 'build' }
+          $app = Start-Process ./out/LunaCapture.exe -ArgumentList '--preview-prompt' -PassThru
+          Start-Sleep 5
+          if ($app.HasExited) { throw 'window closed' }
+          Add-Type -AssemblyName System.Drawing
+          $b = [Drawing.Bitmap]::new(700, 640); $g = [Drawing.Graphics]::FromImage($b)
+          $g.CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save("$PWD/feedback.png")
+          Stop-Process -Id $app.Id
+      - uses: actions/upload-artifact@v4
+        with: { name: window, path: feedback.png }
