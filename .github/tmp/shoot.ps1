@@ -20,7 +20,7 @@ function Shot($name) {
 (New-Object -ComObject Shell.Application).MinimizeAll()
 $wall = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile','-Command',"Add-Type -AssemblyName System.Windows.Forms,System.Drawing; `$f=New-Object Windows.Forms.Form; `$f.FormBorderStyle='None'; `$f.WindowState='Maximized'; `$f.Text='wall'; `$f.BackgroundImage=[Drawing.Image]::FromFile('$PWD\.github\tmp\wide.png'); `$f.BackgroundImageLayout='Stretch'; [Windows.Forms.Application]::Run(`$f)"
 Start-Sleep 4
-foreach ($demo in 'models','editor','history','settings','feedback','capture','record') {
+foreach ($demo in 'models','welcome','editor','history','settings','feedback','capture','record') {
   Copy-Item .github/tmp/settings.json $env:LUNA_SETTINGS_DIR -Force
   $env:DEMO = $demo
   [M]::SetCursorPos(1900, 1060) | Out-Null

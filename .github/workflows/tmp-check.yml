@@ -27,6 +27,6 @@ jobs:
       - shell: bash
         run: |
           git config user.name Claude; git config user.email noreply@anthropic.com
-          git checkout --orphan shots-tmp; git rm -rq --cached .; git add -f shots
+          git add -f shots
           git commit -qm "Temporary screenshots"
-          git push -f origin HEAD:refs/heads/claude/project-thread-vjd3sr-shots
+          git push origin HEAD:refs/heads/claude/project-thread-vjd3sr
