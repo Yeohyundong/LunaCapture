@@ -53,7 +53,7 @@ if ($Test) {
         -NotAfter (Get-Date).AddMonths(3) -TextExtension '2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}'
     try {
         Run signtool sign /fd SHA256 /sha1 $cert.Thumbprint $msix
-        Export-Certificate $cert -FilePath "$out/LunaCapture-test.cer" | Out-Null
+        Export-Certificate -Cert $cert -FilePath "$out/LunaCapture-test.cer" | Out-Null
     } finally { Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -DeleteKey }
 }
 Write-Host "완료: $msix"
