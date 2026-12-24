@@ -32,6 +32,8 @@ GitHub Actions의 수동 실행도 지원합니다. 설치본은 버전 번호�
 
 테스트를 수동 실행할 때는 `LUNA_SETTINGS_DIR`·`LUNA_HISTORY_DIR`를 임시 폴더로 지정하여 실제 사용자 데이터와 분리하세요. 배포 실행 파일에 `--history-selftest 결과파일`, `--update-selftest 결과파일`을 전달할 수 있습니다.
 
+Microsoft Store에 올릴 파일은 [Store판 안내](STORE.md)에 따라 만듭니다.
+
 인증서 기반 코드 서명은 아직 적용하지 않았습니다. ZIP 해시 검증은 전송·파일 무결성 확인이며 Windows의 실행 파일 게시자 서명과는 별개입니다.
 
 사진 도구의 AI 모델은 [models-1](https://github.com/Yeohyundong/LunaCapture/releases/tag/models-1) Release에 있습니다. 앱이 `releases/latest`로 새 버전을 찾으므로 이 Release는 시험판(pre-release) 표시를 유지해야 합니다. 이미 배포한 앱이 이 파일을 받으므로 지우거나 바꾸지 않습니다. 모델을 바꿀 때는 `models-2`처럼 새 Release를 만들고 `ReleaseChannel.ModelUrl`과 `PhotoModels.cs`의 크기와 해시를 함께 고칩니다.

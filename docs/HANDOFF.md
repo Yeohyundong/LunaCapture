@@ -6,6 +6,13 @@
 - 저장소: <https://github.com/Yeohyundong/LunaCapture> / 기본 브랜치 `main`
 - 시작할 때 Git 상태·현재 버전·요청 범위를 다시 확인한다. 아래 배포 결과는 이전 작업에서 확인한 사실이며 실시간 원격 조회 결과가 아니다.
 
+## Microsoft Store판 준비 (버전 변경 없음)
+
+- 1.4.14와 같은 기능의 실행 파일을 MSIX로 묶는다. 차이, 만드는 방법, 검사 결과는 [STORE.md](STORE.md)에 있다. 공개된 1.4.14 실행 파일에는 Store용 코드가 없으므로 Store판은 이 변경이 들어간 소스에서 새로 빌드한다.
+- `Services/StorePackage.cs`가 Store판인지 구분하고 `TrayApp.Store.cs`가 예전 설치본 정리를 한 번 안내한다. 자동 실행은 `StartupRegistration`이 Windows 시작 작업으로 넘긴다.
+- 아직 앱 이름을 예약하지 않아 `store/identity.json`은 시험용 값이다. Store에 제출하지 않았다.
+- 소개 글은 `store/listing.md`, 홈페이지 초안은 `site/`에 있다.
+
 ## 1.4.14 첫 실행 안내, JPG 저장, 오류 기록 복사
 
 - `FeedbackWindow`의 [오류 기록 복사]는 `Services/ErrorReport.cs`가 만든 최근 기록(최대 3,000자)을 클립보드에만 넣는다. 사용자 폴더와 계정 이름을 가리며 자동으로 전송하지 않는다. feedback 검사에서 가림과 길이를 확인한다.
@@ -53,6 +60,7 @@
 | [README.md](../README.md) | 처음 보는 사람을 위한 소개와 설치 방법 |
 | [USAGE.md](USAGE.md) | 기능별 자세한 동작, 설치와 업데이트, 앱 제거 |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | 빌드와 자동 배포, AI 모델 보관 |
+| [STORE.md](STORE.md) | Microsoft Store판의 차이, 만들기와 올리기 |
 | [사용법](../tools/사용법.txt) | 사용자 조작·단축키 |
 | [CHANGELOG.json](../CHANGELOG.json) | 과거부터 현재까지 확인 가능한 버전별 변경 사항 |
 | [서버 안내](../serverless/README.md) | 피드백 접수·관리자·서버 수정과 재배포 |
