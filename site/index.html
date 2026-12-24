@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>LunaCapture</title>
-<meta name="claude:search" content="LunaCapture 소개 홈페이지. 이미지, GIF, 동영상 캡처와 편집을 한 앱에서 하는 Windows용 무료 도구를 소개한다. 막대를 끌어 배경 제거와 화질 개선 전후를 비교하고 배경색을 바꿔 볼 수 있다. 라벤더와 노란색 바탕에 앱 화면을 크게 보여 주는 제품 소개, 랜딩 페이지.">
-<meta name="description" content="이미지, GIF, 동영상 캡처부터 편집까지 광고 없이 쓰는 Windows용 무료 올인원 캡처 앱">
+<meta name="claude:search" content="LunaCapture 소개 홈페이지. 이미지, GIF, 동영상 캡처와 편집을 한 앱에서 하는 Windows용 무료 도구를 소개한다. GIF와 동영상을 첨부 용량 제한에 맞춰 녹화하는 목표 용량 기능을 직접 눌러 볼 수 있다. 막대를 끌어 배경 제거와 화질 개선 전후를 비교하고 배경색을 바꿔 볼 수 있다. 라벤더와 노란색 바탕에 앱 화면을 크게 보여 주는 제품 소개, 랜딩 페이지.">
+<meta name="description" content="GIF와 동영상을 원하는 용량에 맞춰 녹화하고, 이미지 캡처와 편집까지 광고 없이 쓰는 Windows용 무료 올인원 캡처 앱">
 <meta property="og:title" content="LunaCapture">
-<meta property="og:description" content="이미지, GIF, 동영상 캡처부터 편집까지 광고 없이 쓰는 무료 올인원 캡처 앱">
+<meta property="og:description" content="GIF와 동영상을 원하는 용량에 맞춰 녹화하고, 이미지 캡처와 편집까지 광고 없이 쓰는 무료 올인원 캡처 앱">
 <link rel="icon" href="icon.png">
 <style>
 @font-face{font-family:Luna;src:url(luna-regular.woff2) format("woff2");font-weight:400}
@@ -35,6 +35,26 @@ nav a{text-decoration:none;padding-block:9px}nav b{display:flex;align-items:cent
 .btn{display:inline-block;background:var(--btn);color:var(--btnink);font-weight:700;text-decoration:none;padding:14px 26px;border-radius:8px}
 .stage{margin-top:clamp(28px,4vw,44px)}
 .stage img{border-radius:10px 10px 0 0;width:100%}
+.fit{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,470px);gap:36px clamp(28px,5vw,72px);align-items:center}
+.fit ol{margin:30px 0 0;padding:0;list-style:none;border-top:2px solid var(--ink)}
+.fit li{padding-block:15px;border-bottom:1px solid var(--line)}.fit li p{color:var(--soft)}
+.rec{color:#f5f5fa;font-size:15px;line-height:1.5}
+.panel{background:#212129;border:1px solid #40404d;border-radius:12px;padding:18px 20px 20px}
+.panel h3{font-size:17px;display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px}.panel h3 span{font-size:14px;font-weight:400;color:#bbbdcd}
+.row{display:grid;grid-template-columns:104px minmax(0,1fr);gap:8px;align-items:center;min-height:52px;color:#bbbdcd}
+.row>div{display:flex;gap:4px;align-items:center}.row output{color:#f5f5fa}
+.rec button{font:inherit;min-height:44px;border:0;border-radius:6px;background:#2f2f37;color:#f5f5fa;cursor:pointer;padding:0 16px}
+.rec button:hover:not(:disabled){background:#3b3b46}.rec button:disabled{color:#777987;cursor:default}
+.rec button:focus-visible{outline-color:#fff}
+.rec .row button{min-width:44px}.rec .row [aria-pressed=true],.rec .row [aria-pressed=true]:hover{background:#6d5bd9;color:#fff;font-weight:700}
+.row .val{flex:0 0 92px;text-align:center;font-weight:700;font-size:17px}
+.auto{border-top:1px solid #40404d;margin-top:8px;padding-top:4px}
+.sum{background:#1b1b20;border-radius:8px;padding:12px 14px;margin:8px 0 16px}.sum b{display:block;font-size:18px}.sum span{color:#4cc38a;font-size:14px}.sum.over span{color:#f5a524}
+.rec .go{display:block;width:100%;background:#6d5bd9;font-weight:700}.rec .go:hover{background:#5f4dcb!important}
+.live{background:#212129;border:1px solid #40404d;border-radius:12px;padding:13px 20px 14px;margin-top:12px}
+.live div{display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums}.live div b::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:#777987;margin-right:9px}.live.on div b::before{background:#e5484d}
+.track{display:block;height:8px;border-radius:4px;background:#3b3b46;margin:9px 0;overflow:hidden}.track i{display:block;height:100%;width:100%;border-radius:4px;background:#8b7cf6;transform:scaleX(0);transform-origin:left}
+.live p{color:#bbbdcd;font-size:14px}
 .three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px clamp(18px,2.6vw,34px);margin-top:44px}
 .three img{width:100%;aspect-ratio:16/10;object-fit:cover;object-position:left top;border-radius:8px;border:1px solid var(--line);margin-bottom:18px}
 .three p,.tools p{color:var(--soft);margin-top:6px}
@@ -68,7 +88,7 @@ kbd{font:inherit;font-weight:700;font-size:15px;background:var(--bg);border-radi
 .end .wrap{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:28px;align-items:center}
 footer{padding-block:24px;font-size:15px;border-top:1px solid var(--line)}footer .wrap{display:flex;flex-wrap:wrap;gap:2px 22px}footer a{padding-block:9px}footer span{margin-right:auto;padding-block:9px}
 @media(max-width:860px){.tools{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:700px){nav a:last-child{display:none}.three,.magic,.again,.start .wrap,.end .wrap{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){nav a:last-child{display:none}nav b{width:100%}.three,.magic,.fit,.again,.start .wrap,.end .wrap{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
 </head>
@@ -76,23 +96,47 @@ footer{padding-block:24px;font-size:15px;border-top:1px solid var(--line)}footer
 <!-- Store에 공개되면 내려받기 주소와 문구 두 곳을 Microsoft Store로 바꾼다. -->
 <header>
   <div class="wrap">
-    <nav><b><img src="icon.png" alt="" width="32" height="32">LunaCapture</b><a href="#capture">캡처</a><a href="#photo">사진 도구</a><a href="#edit">편집</a><a href="https://github.com/Yeohyundong/LunaCapture/blob/main/docs/USAGE.md">자세한 설명</a></nav>
+    <nav><b><img src="icon.png" alt="" width="32" height="32">LunaCapture</b><a href="#size">목표 용량</a><a href="#capture">캡처</a><a href="#photo">사진 도구</a><a href="#edit">편집</a><a href="https://github.com/Yeohyundong/LunaCapture/blob/main/docs/USAGE.md">자세한 설명</a></nav>
     <div class="top">
       <h1>캡처, 녹화, 편집까지<br>앱 하나로 끝내세요</h1>
-      <p>이미지, GIF, 동영상으로 담고 그 자리에서 바로 편집하세요. 실무에서 자주 쓰는 기능을 광고 없이 마음껏 쓸 수 있는 무료 올인원 캡처 앱입니다.</p>
+      <p>이미지, GIF, 동영상으로 담고 그 자리에서 바로 편집하세요. <b>GIF와 동영상은 원하는 파일 용량을 정해 녹화할 수 있어요.</b> 실무에서 자주 쓰는 기능을 광고 없이 마음껏 쓸 수 있는 무료 올인원 캡처 앱입니다.</p>
       <div class="get"><a class="btn" href="https://github.com/Yeohyundong/LunaCapture/releases/latest">무료로 내려받기</a><span>Windows 10, 11 64비트. 가입도 필요 없어요.</span></div>
     </div>
     <div class="stage"><img src="editor.webp" width="1604" height="952" alt="캡처한 회의실 예약 화면에 번호, 화살표, 말풍선을 넣고 연락처를 모자이크로 가린 편집 창"></div>
   </div>
 </header>
 <main>
+<section id="size"><div class="wrap fit">
+  <div>
+    <h2>첨부 용량 제한,<br>녹화 전에 맞추세요</h2>
+    <p class="lead">애써 만든 GIF가 용량 제한에 걸려 문서에 안 올라간 적 있나요? LunaCapture는 그 불편을 없애려고 만들기 시작한 앱입니다.</p>
+    <ol>
+      <li><h3>목표 용량을 고르세요</h3><p>GIF는 1MB부터 100MB, 동영상은 5MB부터 500MB까지 고를 수 있어요.</p></li>
+      <li><h3>나머지 설정은 자동으로 맞춥니다</h3><p>녹화할 길이를 고르면 용량 안에서 가장 좋은 크기와 프레임을 추천합니다.</p></li>
+      <li><h3>한도를 넘기 전에 멈춥니다</h3><p>녹화하는 동안 현재 용량과 남은 시간이 보이고, 목표에 닿으면 저절로 저장돼요.</p></li>
+    </ol>
+  </div>
+  <div class="rec" id="rec" role="group" aria-label="목표 용량 체험">
+    <div class="panel">
+      <h3>녹화 <span>1240×660</span></h3>
+      <div class="row"><span>파일 형식</span><div><button type="button" data-k="0" aria-pressed="true">GIF</button><button type="button" data-k="1" aria-pressed="false">동영상 MP4</button></div></div>
+      <div class="row"><span>목표 용량</span><div><button type="button" data-s="t-" aria-label="목표 용량 줄이기">−</button><output class="val" id="rt">10 MB</output><button type="button" data-s="t+" aria-label="목표 용량 늘리기">+</button></div></div>
+      <div class="row"><span>녹화 길이</span><div><button type="button" data-s="l-" aria-label="녹화 길이 줄이기">−</button><output class="val" id="rl">20초</output><button type="button" data-s="l+" aria-label="녹화 길이 늘리기">+</button></div></div>
+      <div class="row auto"><span>자동 추천</span><output id="ra">1240×660, 25fps</output></div>
+      <div class="sum" id="rs"><b>20초 녹화 시 예상 약 8.3MB</b><span>목표 10MB 안에 들어와요</span></div>
+      <button type="button" class="go" id="rg">녹화해 보기</button>
+    </div>
+    <div class="live" id="rv"><div><b id="rc">0초</b><span id="rz">0.0MB / 10.0MB</span></div><span class="track"><i id="ri"></i></span><p id="rm" role="status">녹화를 시작하면 용량이 여기에 표시됩니다.</p></div>
+    <p class="note" style="color:var(--soft)">앱의 계산 방식을 옮긴 체험용 예시이며 실제로 녹화하지는 않습니다. 결과는 화면 내용과 움직임에 따라 달라집니다.</p>
+  </div>
+</div></section>
 <section id="capture"><div class="wrap">
   <h2>이미지도, GIF도, 동영상도 같은 방법으로</h2>
   <p class="lead">PrtSc를 누르고 담을 곳을 끄세요. Tab을 누르면 녹화로 바뀝니다.</p>
   <div class="three">
     <div><img src="capture.webp" width="1240" height="660" alt="캡처할 부분만 밝게 선택한 화면"><h3>이미지</h3><p>드래그한 부분, 창 하나, 전체 화면을 찍습니다. 찍자마자 복사되니 대화창에 바로 붙여 넣으세요.</p></div>
-    <div><picture><source srcset="record-still.webp" media="(prefers-reduced-motion:reduce)"><img src="record.webp" width="900" height="477" alt="회의실 시간을 고르고 예약하는 과정을 담은 움직이는 예시"></picture><h3>GIF</h3><p>클릭 순서처럼 짧은 동작을 보여 줄 때 좋아요. 녹화한 뒤 필요한 구간과 화면만 남길 수 있습니다.</p></div>
-    <div><picture><source srcset="video-still.webp" media="(prefers-reduced-motion:reduce)"><img src="video.webp" width="720" height="450" alt="달리는 기차 영상을 빨간 테두리 안에서 녹화하는 예시"></picture><h3>동영상</h3><p>PC 소리나 선택한 앱의 소리, 마이크를 함께 담아 MP4로 저장합니다. 목표 용량도 정할 수 있어요.</p></div>
+    <div><picture><source srcset="record-still.webp" media="(prefers-reduced-motion:reduce)"><img src="record.webp" width="900" height="477" alt="회의실 시간을 고르고 예약하는 과정을 담은 움직이는 예시"></picture><h3>GIF</h3><p>클릭 순서처럼 짧은 동작을 보여 줄 때 좋아요. 목표 용량을 정해 녹화하고, 필요한 구간과 화면만 남길 수 있습니다.</p></div>
+    <div><picture><source srcset="video-still.webp" media="(prefers-reduced-motion:reduce)"><img src="video.webp" width="720" height="450" alt="달리는 기차 영상을 빨간 테두리 안에서 녹화하는 예시"></picture><h3>동영상</h3><p>PC 소리나 선택한 앱의 소리, 마이크를 함께 담아 MP4로 저장합니다. 목표 용량을 정하면 화질을 알아서 맞춰요.</p></div>
   </div>
 </div></section>
 <section id="photo" class="sun"><div class="wrap">
@@ -148,6 +192,61 @@ footer{padding-block:24px;font-size:15px;border-top:1px solid var(--line)}footer
   ];
   document.getElementById('tools').innerHTML=tools.map(([t,d,s])=>`<div><svg viewBox="0 0 240 150" aria-hidden="true">${s}</svg><h3>${t}</h3><p>${d}</p></div>`).join('');
   for(const r of document.querySelectorAll('.cmp input')){const f=()=>r.parentNode.style.setProperty('--x',r.value+'%');r.addEventListener('input',f);f()}
+  // 목표 용량 체험: 앱의 GifEstimator(움직임 보통)와 VideoPlanner 계산식을 그대로 쓴다. key는 예시 화면을 GIF 한 장으로 압축한 크기다.
+  {
+    const $=id=>document.getElementById(id),MB=1048576,W=1240,H=660;
+    const modes=[
+      {t:[1,2,3,5,8,10,15,20,25,30,50,100],l:[3,5,8,10,15,20,30,45,60,90,120],ti:5,li:5,
+       order:[[1,30],[1,25],[1,20],[1,15],[.75,20],[.75,15],[1,10],[.5,20],[.75,10],[.5,15],[.5,10],[.33,15],[.33,10]],key:{1:125521,.75:87515,.5:47121,.33:26335}},
+      {t:[5,8,10,15,20,25,30,50,100,200,500],l:[5,10,15,20,30,45,60,90,120,180,300,600],ti:2,li:6,
+       order:[[1,30],[.75,30],[1,24],[.75,24],[.5,30],[.5,24]]}];
+    let kind=0,now,timer=0,played=false;
+    const time=n=>n<60?n+'초':Math.floor(n/60)+'분'+(n%60?' '+n%60+'초':'');
+    const mb=n=>(n/MB).toFixed(1)+'MB';
+    const px=(n,f)=>kind?Math.round(n*f/2)*2:Math.round(n*f);
+    const plan=()=>{
+      const m=modes[kind],mbs=m.t[m.ti],sec=m.l[m.li],limit=mbs*MB;let pick,start,rate;
+      if(!kind){
+        const est=([f,p])=>m.key[f]*(1+sec*(1.4+.08*p));
+        pick=m.order.find(o=>est(o)<=limit*.9)||m.order.at(-1);start=m.key[pick[0]];rate=start*(1.4+.08*pick[1]);
+      }else{
+        const bits=Math.min(8e7,Math.max(15e4,(limit*.94-65536)*8/sec));
+        pick=m.order.find(([f,p])=>bits/(px(W,f)*px(H,f)*p)>=.05)||m.order.at(-1);start=65536;rate=bits/8;
+      }
+      return {mbs,sec,limit,pick,start,rate,total:start+rate*sec,max:Math.floor((limit-start)/rate)};
+    };
+    const show=()=>{
+      cancelAnimationFrame(timer);timer=0;now=plan();const m=modes[kind],over=now.total>now.limit,[f,p]=now.pick;
+      $('rt').textContent=now.mbs+' MB';$('rl').textContent=time(now.sec);$('ra').textContent=`${px(W,f)}×${px(H,f)}, ${p}fps`;
+      $('rs').classList.toggle('over',over);
+      $('rs').firstChild.textContent=`${time(now.sec)} 녹화 시 예상 약 ${mb(now.total)}`;
+      $('rs').lastChild.textContent=over?`목표 초과 예상, 약 ${time(now.max)}에서 자동으로 멈춰요`:`목표 ${now.mbs}MB 안에 들어와요`;
+      for(const b of $('rec').querySelectorAll('[data-k]'))b.setAttribute('aria-pressed',b.dataset.k==kind);
+      for(const b of $('rec').querySelectorAll('[data-s]')){const a=b.dataset.s[0],i=m[a+'i'];b.disabled=b.dataset.s[1]=='-'?!i:i==m[a].length-1}
+      $('rv').classList.remove('on');$('rc').textContent='0초';$('rz').textContent=`0.0MB / ${mb(now.limit)}`;$('ri').style.transform='';
+      $('rm').textContent='녹화를 시작하면 용량이 여기에 표시됩니다.';$('rg').textContent='녹화해 보기';
+    };
+    const play=()=>{
+      show();played=true;const n=now,hit=n.total>n.limit,end=hit?n.max:n.sec,t0=performance.now();
+      $('rv').classList.add('on');$('rg').textContent='다시 녹화해 보기';$('rm').textContent='녹화 중이에요.';
+      const step=t=>{
+        const k=Math.min(1,Math.max(0,(t-t0)/3600)),at=end*k,size=k==1&&hit?n.limit*.995:n.start+n.rate*at;
+        $('rc').textContent=time(Math.floor(at));$('rz').textContent=`${mb(size)} / ${mb(n.limit)}`;$('ri').style.transform=`scaleX(${size/n.limit})`;
+        if(k<1)timer=requestAnimationFrame(step);
+        else{$('rv').classList.remove('on');$('rm').textContent=hit?'목표 용량에 도달해 녹화를 멈췄어요.':`${kind?'동영상':'GIF'} 저장 완료. ${n.mbs}MB를 넘지 않았어요.`}
+      };
+      timer=requestAnimationFrame(step);
+    };
+    $('rec').addEventListener('click',e=>{
+      const b=e.target.closest('button');if(!b)return;
+      if(b.id=='rg')return play();
+      played=true;
+      if(b.dataset.k)kind=+b.dataset.k;else modes[kind][b.dataset.s[0]+'i']+=b.dataset.s[1]=='-'?-1:1;
+      show();
+    });
+    show();
+    if(!matchMedia('(prefers-reduced-motion:reduce)').matches)new IntersectionObserver((es,o)=>{if(es[0].isIntersecting){o.disconnect();if(!played)play()}},{threshold:.8}).observe($('rv'));
+  }
   const cut=document.getElementById('cut'),bs=[...document.querySelectorAll('.sw button')];
   for(const b of bs)b.addEventListener('click',()=>{for(const o of bs)o.setAttribute('aria-pressed',o===b);cut.classList.toggle('clear',!b.dataset.c);cut.style.setProperty('--fill',b.dataset.c||'#fff')});
 }
