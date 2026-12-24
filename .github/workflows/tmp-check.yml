@@ -1,0 +1,37 @@
+name: Temporary model upload
+on:
+  push:
+    branches: [claude/project-thread-vjd3sr]
+permissions:
+  contents: write
+jobs:
+  models:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - run: |
+          set -euo pipefail
+          if gh release view models-1 >/dev/null 2>&1; then echo exists; gh release view models-1; exit 0; fi
+          mkdir m; cd m
+          curl -fL --retry 3 -o birefnet-lite-1024.onnx https://huggingface.co/AssetFurnace/birefnet-lite-onnx/resolve/main/birefnet-lite-1024.onnx
+          curl -fL --retry 3 -o realesr-general-x4v3.onnx https://huggingface.co/Heliosoph/realesrgan-onnx/resolve/main/realesr-general-x4v3.onnx
+          printf '%s  %s\n' a97176abb6fe55525b11113bf5bead5a9b5866b2c0d4ac058186cabb86cadfff birefnet-lite-1024.onnx 09b757accd747d7e423c1d352b3e8f23e77cc5742d04bae958d4eb8082b76fa4 realesr-general-x4v3.onnx > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          cp ../src/LunaCapture/Imaging/Notices/{BiRefNet,Real-ESRGAN}-LICENSE.txt .
+          cat > ../notes.md <<'N'
+          LunaCapture의 배경 제거와 화질 개선이 처음 실행될 때 받는 파일입니다. 앱 설치 파일이 아니므로 직접 받을 필요가 없습니다.
+
+          | 파일 | 용도 | 원본 | 라이선스 |
+          | --- | --- | --- | --- |
+          | birefnet-lite-1024.onnx | 배경 제거 | [AssetFurnace/birefnet-lite-onnx](https://huggingface.co/AssetFurnace/birefnet-lite-onnx) | MIT |
+          | realesr-general-x4v3.onnx | 화질 개선 | [Heliosoph/realesrgan-onnx](https://huggingface.co/Heliosoph/realesrgan-onnx) | BSD 3-Clause |
+
+          원본 파일을 그대로 옮겼습니다. 앱은 받은 파일의 크기와 SHA-256을 확인한 뒤 사용합니다.
+          N
+          gh release create models-1 * --target main --prerelease --latest=false --title "사진 도구용 AI 모델" --notes-file ../notes.md
+          gh api repos/$GH_REPO/releases/latest --jq .tag_name
