@@ -15,6 +15,7 @@
 - `AppSettings.WelcomeShown`은 설정 파일이 없던 새 사용자만 false다. 이 항목이 없는 기존 설정 파일은 null로 읽혀 업데이트한 사용자에게는 안내가 뜨지 않는다.
 - 다른 이름으로 저장할 때 PNG와 JPG를 고른다. `Services/ImageSaveFormat.cs`가 확장자로 형식을 정하고 `AppSettings.SaveAsJpg`에 마지막 형식을 남긴다. 자동 저장과 기록은 PNG를 유지한다.
 - `Graphics/JpegEncoder.cs`는 색 정보를 줄이지 않는(4:4:4) 품질 92의 baseline JPG를 쓴다. GDI+의 JPG는 색 글자가 번져 사용하지 않는다. 투명한 부분은 흰색에 합친다. `Services/ImageSaveSelfTest.cs`가 history 검사에서 Windows 디코더로 다시 읽어 비교한다.
+- [1.4.14 검수 기록](QA-1.4.14.md)에 검사 결과와 확인하지 못한 범위를 정리했다.
 
 ## 1.4.13 원본과 수정본을 따로 남기는 기록
 
