@@ -5,39 +5,6 @@ on:
 permissions:
   contents: read
 jobs:
-  parent-race:
-    runs-on: windows-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
-        with:
-          dotnet-version: '10.0.x'
-      - name: Read a process right after it starts
-        shell: pwsh
-        run: |
-          mkdir race | Out-Null; cd race
-          @'
-          <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup></Project>
-          '@ | Set-Content race.csproj
-          @'
-          using System.Diagnostics;
-          if (args.Length > 0) { Thread.Sleep(1500); return; }
-          int empty = 0, thrown = 0, late = 0, ticks = 0;
-          for (int i = 0; i < 300; i++)
-          {
-              var psi = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, CreateNoWindow = true };
-              psi.ArgumentList.Add("child");
-              using var started = Process.Start(psi)!;
-              using var p = Process.GetProcessById(started.Id);
-              try { if (p.MainModule?.FileName == null) empty++; } catch (Exception ex) { if (thrown++ == 0) Console.WriteLine(ex.GetType().Name + " " + ex.Message); }
-              if (p.StartTime.Ticks != started.StartTime.Ticks) ticks++;
-              Thread.Sleep(300);
-              using var again = Process.GetProcessById(started.Id);
-              try { if (again.MainModule?.FileName == null) late++; } catch { late++; }
-          }
-          Console.WriteLine($"RACE of 300: empty={empty} thrown={thrown} start-time-differs={ticks} still-empty-after-300ms={late}");
-          '@ | Set-Content Program.cs
-          dotnet run -c Release
   check:
     runs-on: windows-latest
     timeout-minutes: 50
@@ -52,47 +19,9 @@ jobs:
       - name: Publish
         shell: pwsh
         run: ./publish.ps1
-      - name: Self tests
-        shell: pwsh
-        run: |
-          $failed = @()
-          foreach ($kind in 'history', 'update', 'feedback', 'gif', 'recording') {
-            $root = Join-Path $env:RUNNER_TEMP ("luna-$kind-" + [guid]::NewGuid().ToString('N'))
-            New-Item -ItemType Directory $root | Out-Null
-            $env:LUNA_SETTINGS_DIR = Join-Path $root 'settings'
-            $env:LUNA_HISTORY_DIR = Join-Path $root 'history'
-            $result = Join-Path $root 'results.txt'
-            $test = Start-Process ./build/publish/LunaCapture.exe -ArgumentList "--$kind-selftest", $result -Wait -PassThru -WindowStyle Hidden
-            Write-Host "== $kind exit $($test.ExitCode)"
-            if (Test-Path $result) { Get-Content $result }
-            if ($test.ExitCode -ne 0 -or !(Test-Path $result)) { $failed += $kind }
-          }
-          if ($failed) { throw "Failed: $($failed -join ', ')" }
-      - name: Update test, 25 times
-        if: success() || failure()
-        shell: pwsh
-        run: |
-          $bad = 0
-          foreach ($n in 1..25) {
-            try { ./tools/test-update.ps1 -Version 1.4.15 *> run.txt } catch { $bad++; Get-Content run.txt; Write-Host "RUN $n FAILED $_" }
-          }
-          Get-Content run.txt
-          Write-Host "RESULT $bad of 25 failed"
-          if ($bad) { throw 'update test failed' }
-      - name: Files and addresses
-        if: success() || failure()
-        shell: pwsh
-        run: |
-          Get-ChildItem 배포/LunaCapture-1.4.15 -Recurse -File | ForEach-Object { "$($_.Name) $($_.Length) $($_.VersionInfo.FileVersion)" }
-          foreach ($m in @(
-            @('https://github.com/Phhofm/models/releases/download/4xNomosWebPhoto_RealPLKSR/4xNomosWebPhoto_RealPLKSR_fp32_opset17.onnx','146669e66cd3b22a4b97b0cf83f9bb2bcf20cd4ffd51fe76f91b95a4a8002df6'),
-            @('https://github.com/Yeohyundong/LunaCapture/releases/download/models-1/birefnet-lite-1024.onnx',''),
-            @('https://github.com/Yeohyundong/LunaCapture/releases/download/models-1/realesr-general-x4v3.onnx',''))) {
-            curl.exe -sSfL -o m.onnx $m[0]; if ($LASTEXITCODE) { throw $m[0] }
-            $h = (Get-FileHash m.onnx).Hash.ToLower(); "$h $((Get-Item m.onnx).Length) $($m[0])"
-            if (!(git grep -il $h -- src)) { throw "hash not in source $h" }
-          }
       - name: Tray and pinned menus on screen
+        env:
+          GH_TOKEN: ${{ github.token }}
         if: success() || failure()
         shell: pwsh
         run: |
@@ -108,19 +37,27 @@ jobs:
           function Click($x, $y, $down, $up) { [M]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 200; [M]::mouse_event($down,0,0,0,0); [M]::mouse_event($up,0,0,0,0); Start-Sleep -Milliseconds 700 }
           function Key($k) { [M]::keybd_event($k,0,0,0); [M]::keybd_event($k,0,2,0); Start-Sleep -Milliseconds 250 }
           function Tray { $h = [M]::FindWindowW([NullString]::Value, 'LunaCapture'); Write-Host "tray $h"; [M]::SetCursorPos(500, 700) | Out-Null; [M]::PostMessageW($h, 0x8001, 0, 0x7B) | Out-Null; Start-Sleep 1 }
+          (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
+          gh release download v1.4.14 -R Yeohyundong/LunaCapture -p '*.zip' -D old; Expand-Archive old/*.zip old/x
+          $dir = "$env:LOCALAPPDATA\Programs\LunaCapture"; New-Item -ItemType Directory $dir -Force | Out-Null
+          foreach ($v in 'old', 'new') {
+            $from = if ($v -eq 'old') { (Get-ChildItem old/x -Recurse -Filter LunaCapture.exe).DirectoryName } else { '배포/LunaCapture-1.4.15' }
+            Copy-Item "$from/*" $dir -Recurse -Force
+            $root = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString('N'))
+            $env:LUNA_SETTINGS_DIR = Join-Path $root 's'; $env:LUNA_HISTORY_DIR = Join-Path $root 'h'
+            $p = Start-Process "$dir\LunaCapture.exe" -PassThru
+            Start-Sleep 6; Shot "$v-first"; Key 0x1B; Start-Sleep 2; Shot "$v-second"
+            Stop-Process -Id $p.Id; Start-Sleep 1
+            Get-ChildItem $root -Recurse -File | ForEach-Object { "$v $($_.FullName)"; if ($_.Length -lt 6000) { Get-Content $_ } }
+          }
           $root = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString('N'))
           $env:LUNA_SETTINGS_DIR = Join-Path $root 's'; $env:LUNA_HISTORY_DIR = Join-Path $root 'h'
-          $dir = "$env:LOCALAPPDATA\Programs\LunaCapture"; New-Item -ItemType Directory $dir -Force | Out-Null
-          Copy-Item 배포/LunaCapture-1.4.15/* $dir -Recurse
-          $p = Start-Process "$dir\LunaCapture.exe" -PassThru
-          Start-Sleep 5; Shot 'start'
-          Key 0x1B; Start-Sleep 1
-          Tray; Shot 'tray'
-          Key 0x1B; Start-Sleep 1; Shot 'tray-closed'
+          New-Item -ItemType Directory $env:LUNA_SETTINGS_DIR | Out-Null
+          Set-Content "$env:LUNA_SETTINGS_DIR/settings.json" '{"PrintScreenTakeover":true}'
+          $p = Start-Process "$dir\LunaCapture.exe" -PassThru; Start-Sleep 5
           Key 0x2C; Start-Sleep 2; Shot 'capture'
           Key 0x0D; Start-Sleep 3; Shot 'editor'
           [M]::keybd_event(0x11,0,0,0); Key 0x50; [M]::keybd_event(0x11,0,2,0); Start-Sleep 2; Shot 'pinned'
           Click 512 384 8 16; Shot 'pin-menu'
-          Key 0x1B; Start-Sleep 1
-          Tray; Key 0x26; Shot 'tray-last'; Key 0x0D; Start-Sleep 3
-          Write-Host "exited after Quit: $($p.HasExited)"; Shot 'after-quit'
+          Key 0x1B; Start-Sleep 1; Tray; Shot 'tray-ko'; Key 0x1B
+          Stop-Process -Id $p.Id
