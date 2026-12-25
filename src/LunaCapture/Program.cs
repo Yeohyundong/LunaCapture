@@ -557,6 +557,19 @@ internal static unsafe class Program
             GdiPlus.Shutdown();
             return;
         }
+        if (args.Length == 2 && args[0] == "--preview-feedback")
+        {
+            // 개발용: 의견 보내기 창만 ko 또는 en으로 띄워 본다
+            User32.SetProcessDpiAwarenessContext(Win.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+            GdiPlus.Startup();
+            UiFonts.LoadEmbedded();
+            LunaCapture.Services.Lang.Use(args[1]);
+            _ = new LunaCapture.Editor.FeedbackWindow(0, () => User32.PostQuitMessage(0));
+            MSG m;
+            while (User32.GetMessageW(&m, 0, 0, 0) > 0) { User32.TranslateMessage(&m); User32.DispatchMessageW(&m); }
+            GdiPlus.Shutdown();
+            return;
+        }
         if (args.Length == 2 && args[0] == "--test-shortcut")
         {
             LunaCapture.Services.Installer.TestShortcut(args[1]);

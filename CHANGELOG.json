@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.4.17",
+    "date": "2026-12-25",
+    "commits": [],
+    "changes": [
+      "의견 보내기를 구글 설문으로 변경"
+    ],
+    "changesEn": [
+      "Feedback now opens a Google Form"
+    ]
+  },
+  {
     "version": "1.4.16",
     "date": "2026-12-25",
     "commits": [],

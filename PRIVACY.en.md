@@ -10,22 +10,23 @@ This is a translation of the [Korean policy](PRIVACY.md). Both describe the same
 
 ## When you send feedback
 
-When you press **Send** in **Please fix this!**, the following is sent.
+When you press **Write** in **Please fix this!**, a Google Form opens in your browser. When you press **Submit** in the form, the following is sent.
 
 | Item | Why | How long we keep it |
 | --- | --- | --- |
 | What you wrote | To fix problems and improve features | 1 year from receipt |
 | Email for a reply (optional) | To reply to your feedback | 1 year from receipt |
-| App version, request number, time received | To look into the problem and avoid duplicates | 1 year from receipt |
-| A hash made from the date and your IP address | To block excessive sending | Deleted when new feedback arrives after at least a day has passed |
+| App version, time received | To look into the problem | 1 year from receipt |
 
-- You can send feedback without an email address. If you never send any, every feature still works.
+- You can send feedback without signing in to Google and without an email address. The app version is filled in for you and you can remove it. If you never send any, every feature still works.
 - Pictures, error logs and settings are never attached automatically. An error log is sent only if you press **Copy error log** and paste it into your message yourself. Your user folder name is hidden when the log is copied, but please check the text before you send it.
 - Please do not write sensitive information such as passwords or national ID numbers.
 - Only the developer can read feedback. It is never sold or used for advertising.
-- The feedback server uses OpenAI's web hosting service (ChatGPT Sites) and a Cloudflare database. Your information may be stored on servers outside your country, including outside the Republic of Korea. If you do not want this, please do not send feedback.
+- Feedback is stored in Google Forms. Your information may be stored on servers outside your country, including outside the Republic of Korea, and connection details from opening the form are handled under the [Google Privacy Policy](https://policies.google.com/privacy?hl=en). If you do not want this, please do not send feedback.
 
-Feedback older than 1 year is deleted when the developer opens the inbox or when new feedback arrives.
+The developer deletes feedback older than 1 year by hand.
+
+Version 1.4.16 and earlier send feedback inside the app instead of through the form. That feedback is stored with OpenAI's web hosting service (ChatGPT Sites) and a Cloudflare database, and a request number and a hash made from the date and your IP address are used to avoid duplicates and block excessive sending. The hash is deleted when new feedback arrives after at least a day has passed, and the feedback after 1 year.
 
 ## When the app connects to the internet
 

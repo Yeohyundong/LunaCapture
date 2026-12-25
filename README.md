@@ -56,7 +56,7 @@ LunaCapture는 GIF가 용량 제한에 걸려 문서에 올라가지 않는 불�
 
 ## 문의와 오류 신고
 
-앱의 **설정 → 이거 고쳐주세요!** 에서 바로 보낼 수 있습니다. GitHub 계정이 있다면 [Issues](https://github.com/Yeohyundong/LunaCapture/issues)에 남겨도 됩니다. Issues는 누구나 볼 수 있으니 개인정보가 보이는 화면은 올리지 마세요.
+앱의 **설정 → 이거 고쳐주세요!** 에서 구글 설문을 열어 보낼 수 있습니다. GitHub 계정이 있다면 [Issues](https://github.com/Yeohyundong/LunaCapture/issues)에 남겨도 됩니다. Issues는 누구나 볼 수 있으니 개인정보가 보이는 화면은 올리지 마세요.
 
 ## 개인정보와 라이선스
 
