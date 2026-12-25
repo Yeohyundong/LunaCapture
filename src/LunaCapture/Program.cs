@@ -10,6 +10,8 @@ internal static unsafe class Program
     static void Main(string[] args)
     {
         if(args is ["--photo-worker"]) { Environment.ExitCode=LunaCapture.Imaging.PhotoWorker.Execute(); return; }
+        // 자체 검사는 한국어 문구를 비교하므로 PC의 표시 언어와 관계없이 한국어로 실행한다.
+        if (args.Length > 0 && args[0].EndsWith("-selftest")) Fixed = "ko";
         if (args.Length == 2 && args[0] == "--feedback-selftest") { LunaCapture.Services.FeedbackSelfTest.Run(args[1]); return; }
         if (args.Length == 2 && args[0] == "--store-selftest") { LunaCapture.Services.StoreSelfTest.Run(args[1]); return; }
         if (args.Length == 2 && args[0] == "--recording-selftest")
@@ -209,7 +211,9 @@ internal static unsafe class Program
             LunaCapture.Capture.RegionOverlay.TestCapture();
             log.AppendLine("영역 조정, 직전 영역, 지연 캡처, 기존 즉시 캡처 및 녹화 전환 통과");
             LunaCapture.Editor.Toolbar.TestLayout();
-            log.AppendLine("툴바 100~200% 배율 · 창 너비별 모든 버튼 클릭 영역 통과");
+            LunaCapture.Services.LangSelfTest.Run();
+            LunaCapture.Editor.LunaMenuSelfTest.Run();
+            log.AppendLine("툴바 100~200% 배율 · 창 너비별 모든 버튼 클릭 영역 통과 (한국어와 영어)");
             log.AppendLine("이모지 300개 · 기본 스티커 · 최근 목록 · 라이선스 통과");
             LunaCapture.Editor.JoinDialog.TestJoin(bubbleTestDirectory);
             log.AppendLine("이어 붙이기 배치, 가림과 투명도, 순서 변경, 사진 갱신, 실패 후 재시도, 기록 선택과 배율 검사 통과");
@@ -592,6 +596,7 @@ internal static unsafe class Program
         User32.SetProcessDpiAwarenessContext(Win.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         GdiPlus.Startup();
         UiFonts.LoadEmbedded();
+        LunaCapture.Services.AppSettings.Load();
 
         // "설치된 앱"에서 제거를 누르면 이 인자로 실행된다
         if (args.Length == 1 && args[0] == "--uninstall")
@@ -601,7 +606,6 @@ internal static unsafe class Program
             return;
         }
 
-        LunaCapture.Services.AppSettings.Load();
         NativeWindow.DefaultIcon = LunaCapture.Services.AppIcon.Load(User32.GetSystemMetrics(11 /* SM_CXICON */));
         NativeWindow.DefaultSmallIcon = LunaCapture.Services.AppIcon.Load(User32.GetSystemMetrics(49 /* SM_CXSMICON */));
 
@@ -627,7 +631,7 @@ internal static unsafe class Program
                 catch (Exception ex)
                 {
                     Log.Error(ex);
-                    LunaPopup.Alert(0, "설치하지 못했어요:\n" + ex.Message, "LunaCapture", warning: true);
+                    LunaPopup.Alert(0, T("설치하지 못했어요:\n" + ex.Message, "Couldn't install LunaCapture:\n" + ex.Message), "LunaCapture", warning: true);
                 }
                 GdiPlus.Shutdown();
                 return;
@@ -645,8 +649,8 @@ internal static unsafe class Program
         if (mutex == 0 || Marshal.GetLastPInvokeError() == ERROR_ALREADY_EXISTS)
         {
             LunaPopup.Alert(0, LunaCapture.Services.StorePackage.IsPackaged && LunaCapture.Services.Installer.IsInstalled
-                ? "예전에 설치한 LunaCapture가 실행 중이에요.\n트레이에서 종료한 뒤 다시 열어 주세요."
-                : "LunaCapture가 이미 실행 중입니다.\n트레이 아이콘을 확인하세요.", "LunaCapture");
+                ? T("예전에 설치한 LunaCapture가 실행 중이에요.\n트레이에서 종료한 뒤 다시 열어 주세요.", "An older installed copy of LunaCapture is running.\nQuit it from the tray, then open this one again.")
+                : T("LunaCapture가 이미 실행 중입니다.\n트레이 아이콘을 확인하세요.", "LunaCapture is already running.\nLook for its icon in the tray."), "LunaCapture");
             GdiPlus.Shutdown();
             return;
         }
@@ -672,7 +676,7 @@ internal static unsafe class Program
         catch (Exception ex)
         {
             Log.Error(ex);
-            LunaPopup.Alert(0, "오류가 발생했습니다:\n" + ex.Message, "LunaCapture", warning: true);
+            LunaPopup.Alert(0, T("오류가 발생했습니다:\n" + ex.Message, "Something went wrong:\n" + ex.Message), "LunaCapture", warning: true);
         }
 
         GdiPlus.Shutdown();

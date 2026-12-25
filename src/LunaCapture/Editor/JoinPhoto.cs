@@ -28,7 +28,7 @@ internal sealed class JoinPhoto(string key, bool history) : IDisposable
         PixelImage? photo = history ? HistoryStore.LoadForJoin(key)
             : GdiPlus.LoadImage(key, ObjectTransfer.MaxImagePixels);
         if (photo == null || !CanvasSpec.Fits(photo.Width,photo.Height) || _version != Stamp())
-            throw new InvalidDataException("사진을 다시 선택해 주세요.");
+            throw new InvalidDataException(T("사진을 다시 선택해 주세요.", "Please choose the picture again."));
         return photo;
     }
 

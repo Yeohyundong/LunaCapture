@@ -53,8 +53,8 @@ internal static unsafe partial class StorePackage
         }) { IsBackground = true };
         worker.SetApartmentState(ApartmentState.MTA);
         worker.Start();
-        if (!worker.Join(5000)) throw new TimeoutException("자동 실행 상태를 확인하지 못했어요.");
-        if (error != null) throw new InvalidOperationException("자동 실행 상태를 확인하지 못했어요.", error);
+        if (!worker.Join(5000)) throw new TimeoutException(T("자동 실행 상태를 확인하지 못했어요.", "Couldn't check the startup setting."));
+        if (error != null) throw new InvalidOperationException(T("자동 실행 상태를 확인하지 못했어요.", "Couldn't check the startup setting."), error);
         return result;
     }
 

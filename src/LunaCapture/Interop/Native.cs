@@ -151,7 +151,6 @@ internal static class Win
 
     // Menu
     public const uint MF_STRING = 0x0000, MF_SEPARATOR = 0x0800;
-    public const uint TPM_RIGHTBUTTON = 0x0002, TPM_NONOTIFY = 0x0080, TPM_RETURNCMD = 0x0100;
 
     public const uint CF_DIB = 8;
     public const uint GMEM_MOVEABLE = 0x0002;
@@ -199,7 +198,6 @@ internal static unsafe partial class User32
     [LibraryImport(Dll)] public static partial nint CreatePopupMenu();
     [LibraryImport(Dll, StringMarshalling = StringMarshalling.Utf16)]
     public static partial int AppendMenuW(nint menu, uint flags, nuint id, string? text);
-    [LibraryImport(Dll)] public static partial int TrackPopupMenu(nint menu, uint flags, int x, int y, int reserved, nint hwnd, nint rect);
     [LibraryImport(Dll)] public static partial int DestroyMenu(nint menu);
     [LibraryImport(Dll)] public static partial nint GetDC(nint hwnd);
     [LibraryImport(Dll)] public static partial int ReleaseDC(nint hwnd, nint hdc);
@@ -415,6 +413,7 @@ internal static unsafe partial class Gdi32
     [LibraryImport(Dll)] public static partial int BitBlt(nint dst, int x, int y, int w, int h, nint src, int sx, int sy, uint rop);
     [LibraryImport(Dll)] public static partial nint CreateSolidBrush(uint color);
     [LibraryImport(Dll)] public static partial int SetBkMode(nint hdc, int mode);
+    [LibraryImport(Dll)] public static partial uint SetBkColor(nint hdc, uint color);
     [LibraryImport(Dll)] public static partial uint SetTextColor(nint hdc, uint color);
     [LibraryImport(Dll)] public static partial int GdiFlush();
     [LibraryImport(Dll)] public static partial int StretchBlt(nint dst, int x, int y, int w, int h, nint src, int sx, int sy, int sw, int sh, uint rop);

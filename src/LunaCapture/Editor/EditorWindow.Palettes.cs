@@ -31,7 +31,7 @@ internal sealed unsafe partial class EditorWindow
         _numberDraft = number.Number.ToString();
         _numberReplace = true;
         User32.SetFocus(Handle);
-        ShowStatus("번호를 입력하고 Enter를 누르세요. Esc로 취소할 수 있어요.");
+        ShowStatus(T("번호를 입력하고 Enter를 누르세요. Esc로 취소할 수 있어요.", "Type a number and press Enter. Esc to cancel."));
         Invalidate();
     }
 
@@ -42,7 +42,7 @@ internal sealed unsafe partial class EditorWindow
         {
             if (!int.TryParse(_numberDraft, out int value) || value < 1)
             {
-                ShowStatus("1~2147483647 사이의 번호를 입력하세요. Esc로 취소할 수 있어요.");
+                ShowStatus(T("1~2147483647 사이의 번호를 입력하세요. Esc로 취소할 수 있어요.", "Enter a number from 1 to 2147483647. Esc to cancel."));
                 return false;
             }
             if (number.Number != value) { PushUndo(); number.Number = value; RebuildCommitted(); }

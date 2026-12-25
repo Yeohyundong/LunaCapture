@@ -65,6 +65,8 @@ internal static unsafe partial class GdiPlus
     [LibraryImport(Dll)] public static partial int GdipDeleteGraphics(nint graphics);
     [LibraryImport(Dll)] public static partial int GdipSetSmoothingMode(nint graphics, int mode);
     [LibraryImport(Dll)] public static partial int GdipSetPixelOffsetMode(nint graphics, int mode);
+    [LibraryImport(Dll)] public static partial int GdipSetClipRectI(nint graphics, int x, int y, int width, int height, int mode);
+    [LibraryImport(Dll)] public static partial int GdipResetClip(nint graphics);
     [LibraryImport(Dll)] public static partial int GdipSetTextRenderingHint(nint graphics, int hint);
 
     [LibraryImport(Dll)] public static partial int GdipCreatePen1(uint argb, float width, int unit, nint* pen);
@@ -323,6 +325,10 @@ internal sealed unsafe class Gfx : IDisposable
     }
 
     public nint Handle => _g;
+
+    /// <summary>ResetClip을 부를 때까지 이 영역 안에만 그린다.</summary>
+    public void SetClip(RECT r) => GdiPlus.GdipSetClipRectI(_g, r.Left, r.Top, r.Width, r.Height, 0 /* Replace */);
+    public void ResetClip() => GdiPlus.GdipResetClip(_g);
 
     nint MakePen(uint argb, float width)
     {

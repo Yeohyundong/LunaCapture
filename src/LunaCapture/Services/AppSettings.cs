@@ -10,6 +10,8 @@ namespace LunaCapture.Services;
 /// </summary>
 internal sealed class AppSettings
 {
+    /// <summary>화면 언어(Lang.Options). null = 이 항목이 생기기 전부터 쓰던 사용자이므로 한국어를 유지한다.</summary>
+    public string? Language { get; set; }
     public bool AdjustCaptureArea { get; set; }
     public bool ShowToolbarShortcuts { get; set; }
     public CaptureHotkey RepeatShortcut { get; set; } = CaptureHotkey.DefaultRepeat;
@@ -131,7 +133,8 @@ internal sealed class AppSettings
         {
             if (File.Exists(FilePath))
                 Current = JsonSerializer.Deserialize(File.ReadAllText(FilePath), SettingsJson.Default.AppSettings) ?? new();
-            else Current = new() { WelcomeShown = false };
+            else Current = new() { WelcomeShown = false, Language = "auto" };
+            Current.Language ??= "ko";
             Current.SavedRegions ??= [];
             Current.ShapePresets = (Current.ShapePresets ?? []).Where(s => s is { Valid: true })
                 .Distinct().Take(Editor.ShapePreset.Limit).ToList();
@@ -141,8 +144,9 @@ internal sealed class AppSettings
         catch (Exception ex)
         {
             Log.Error(ex); // 깨진 설정 파일이면 기본값으로
-            Current = new();
+            Current = new() { Language = "auto" };
         }
+        Lang.Use(Current.Language);
     }
 
     public static void Save() => TrySave();

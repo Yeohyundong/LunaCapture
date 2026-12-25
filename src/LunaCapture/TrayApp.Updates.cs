@@ -26,12 +26,12 @@ internal sealed unsafe partial class TrayApp
     PendingUpdate? _repairSource;
     Editor.UpdateFailureWindow? _failureWindow;
     bool AutomaticChecks => Installer.IsRunningInstalled && Settings.AutoUpdate;
-    string UpdateMenuText => StorePackage.IsPackaged ? "스토어에서 업데이트 확인" : _updateHelper != null ? "업데이트 적용 중…" :
-        _updateCheck != null ? "업데이트 확인 중…" :
-        _updateError != null ? "업데이트 실패 · 다시 시도 / 복구" :
-        _pendingUpdate != null ? $"업데이트 {_pendingUpdate.Version} · " +
-            (UpdateService.HasApplyConsent(_updateChoice, AutomaticChecks) ? "작업 종료 대기" : "적용하기") :
-        "업데이트 확인";
+    string UpdateMenuText => StorePackage.IsPackaged ? T("스토어에서 업데이트 확인", "Check for updates in the Store") : _updateHelper != null ? T("업데이트 적용 중…", "Applying update…") :
+        _updateCheck != null ? T("업데이트 확인 중…", "Checking for updates…") :
+        _updateError != null ? T("업데이트 실패 · 다시 시도 / 복구", "Update failed · Try again or repair") :
+        _pendingUpdate != null ? T($"업데이트 {_pendingUpdate.Version} · " +
+            (UpdateService.HasApplyConsent(_updateChoice, AutomaticChecks) ? "작업 종료 대기" : "적용하기"), $"Update {_pendingUpdate.Version} · " + (UpdateService.HasApplyConsent(_updateChoice, AutomaticChecks) ? "waiting for open work" : "Apply")) :
+        T("업데이트 확인", "Check for updates");
 
     void StartUpdates(bool skip)
     {
@@ -47,7 +47,7 @@ internal sealed unsafe partial class TrayApp
         if (StorePackage.IsPackaged)
         {
             if (manual && !StorePackage.OpenUpdates())
-                Notify("스토어를 열지 못했어요", "Microsoft Store의 라이브러리에서 업데이트를 확인해 주세요.", Win.NIIF_WARNING);
+                Notify(T("스토어를 열지 못했어요", "Couldn't open the Store"), T("Microsoft Store의 라이브러리에서 업데이트를 확인해 주세요.", "Check for updates in your Microsoft Store library."), Win.NIIF_WARNING);
             return;
         }
         if (manual && _updateError != null) { ShowUpdateFailure(); return; }
@@ -56,12 +56,12 @@ internal sealed unsafe partial class TrayApp
         var installedVersion = runningInstalled ? null : Installer.InstalledVersion;
         if (!runningInstalled && installedVersion == null)
         {
-            Notify("업데이트할 설치본이 없어요", "LunaCapture를 한 번 설치하면 앱에서 바로 업데이트할 수 있어요.", Win.NIIF_INFO);
+            Notify(T("업데이트할 설치본이 없어요", "There is no installed copy to update"), T("LunaCapture를 한 번 설치하면 앱에서 바로 업데이트할 수 있어요.", "Install LunaCapture once to update right from the app."), Win.NIIF_INFO);
             return;
         }
         if (_updateHelper != null || _applyingUpdate)
         {
-            if (manual) Notify("업데이트 적용 중", "잠시 후 다시 시작해요.", Win.NIIF_INFO);
+            if (manual) Notify(T("업데이트 적용 중", "Applying the update"), T("잠시 후 다시 시작해요.", "The app restarts in a moment."), Win.NIIF_INFO);
             return;
         }
         if (_pendingUpdate != null)
@@ -73,7 +73,7 @@ internal sealed unsafe partial class TrayApp
         if (manual)
         {
             _manualCheck = true;
-            if (checking) Notify("업데이트 확인 중", "잠시만 기다려 주세요.", Win.NIIF_INFO);
+            if (checking) Notify(T("업데이트 확인 중", "Checking for updates"), T("잠시만 기다려 주세요.", "One moment please."), Win.NIIF_INFO);
         }
         if (!checking)
         {
@@ -120,18 +120,18 @@ internal sealed unsafe partial class TrayApp
             if (_manualCheck && result.Update is { } manual)
                 ShowUpdateNotes(manual);
             else if (_manualCheck || result.Update != null)
-                Notify(result.Update == null ? "업데이트 확인" : "업데이트 준비 완료", result.Message, Win.NIIF_INFO,
-                    result.Update is { } available ? () => ShowUpdateNotes(available) : null, "변경 내역 보기");
+                Notify(result.Update == null ? T("업데이트 확인", "Check for updates") : T("업데이트 준비 완료", "Update ready"), result.Message, Win.NIIF_INFO,
+                    result.Update is { } available ? () => ShowUpdateNotes(available) : null, T("변경 내역 보기", "See what's new"));
             _manualCheck = false;
         }
         if (_updateHelper != null && _updateHelper.HasExited)
         {
             ReportUpdateFailure(_updateHelper.ExitCode switch
             {
-                3 => "다른 설치 또는 업데이트가 진행 중이에요.",
-                4 => "설치본 버전이 변경됐어요. 다시 확인하세요.",
-                5 => "업데이트 파일에 접근할 권한이 없어요.",
-                _ => "업데이트 도우미가 실행 파일이나 설치 경로를 확인하지 못했어요."
+                3 => T("다른 설치 또는 업데이트가 진행 중이에요.", "Another install or update is in progress."),
+                4 => T("설치본 버전이 변경됐어요. 다시 확인하세요.", "The installed version changed. Please check again."),
+                5 => T("업데이트 파일에 접근할 권한이 없어요.", "No permission to access the update files."),
+                _ => T("업데이트 도우미가 실행 파일이나 설치 경로를 확인하지 못했어요.", "Couldn't verify the app file or install path.")
             }, _updateChoice == UpdateChoice.Apply);
             return;
         }
@@ -165,7 +165,7 @@ internal sealed unsafe partial class TrayApp
         }
         else if (DateTimeOffset.UtcNow - _helperStarted > TimeSpan.FromSeconds(40))
         {
-            ReportUpdateFailure("업데이트 도우미가 응답하지 않아요.", _updateChoice == UpdateChoice.Apply);
+            ReportUpdateFailure(T("업데이트 도우미가 응답하지 않아요.", "The update helper isn't responding."), _updateChoice == UpdateChoice.Apply);
         }
     }
 
@@ -174,8 +174,8 @@ internal sealed unsafe partial class TrayApp
 
     internal void ReportRollback()
     {
-        _updateError = "새 버전 교체 또는 시작에 실패해 이전 버전으로 돌아왔어요.";
-        Notify("업데이트 복구 완료", _updateError, Win.NIIF_WARNING, ShowUpdateFailure, "자세히 보기");
+        _updateError = T("새 버전 교체 또는 시작에 실패해 이전 버전으로 돌아왔어요.", "The new version didn't start, so the previous one is back.");
+        Notify(T("업데이트 복구 완료", "Update rolled back"), _updateError, Win.NIIF_WARNING, ShowUpdateFailure, T("자세히 보기", "See details"));
     }
 
     void ReportUpdateFailure(string reason, bool manual)
@@ -190,8 +190,8 @@ internal sealed unsafe partial class TrayApp
         Log.Info($"업데이트 실패 ({_updateFailures}) {reason}");
         if (manual && !IsUpdateBusy && !IsRecording && !_menuOpen) ShowUpdateFailure();
         else if (manual || _updateFailures <= 3)
-            Notify("업데이트 실패", reason + (AutomaticChecks ? $" {delay.TotalMinutes:0}분 뒤 재시도해요." : ""),
-                Win.NIIF_WARNING, ShowUpdateFailure, "복구 방법 보기");
+            Notify(T("업데이트 실패", "Update failed"), reason + (AutomaticChecks ? T($" {delay.TotalMinutes:0}분 뒤 재시도해요.", $" Trying again in {delay.TotalMinutes:0} minutes.") : ""),
+                Win.NIIF_WARNING, ShowUpdateFailure, T("복구 방법 보기", "See how to repair"));
     }
 
     void ShowUpdateFailure()
@@ -228,7 +228,7 @@ internal sealed unsafe partial class TrayApp
         catch (Exception ex)
         {
             Log.Error(ex);
-            Notify("복구 파일을 열지 못했어요", "GitHub의 LunaCapture 최신 릴리스에서 설치 파일을 받아 주세요.", Win.NIIF_WARNING);
+            Notify(T("복구 파일을 열지 못했어요", "Couldn't open the repair file"), T("GitHub의 LunaCapture 최신 릴리스에서 설치 파일을 받아 주세요.", "Download the installer from the latest LunaCapture release on GitHub."), Win.NIIF_WARNING);
         }
     }
 
@@ -271,7 +271,7 @@ internal sealed unsafe partial class TrayApp
         if (!ReferenceEquals(update, _pendingUpdate)) return;
         _updateChoice = UpdateChoice.Apply;
         if (!CanRestartForUpdate())
-            Notify("업데이트 예약", "편집·녹화 등 열린 작업을 마치면 자동으로 다시 시작해요.", Win.NIIF_INFO);
+            Notify(T("업데이트 예약", "Update scheduled"), T("편집·녹화 등 열린 작업을 마치면 자동으로 다시 시작해요.", "The app restarts by itself when open work such as editing or recording is finished."), Win.NIIF_INFO);
         RefreshUpdateTimer();
         User32.PostMessageW(Handle, Win.WM_TIMER, (nint)UpdateTimer, 0);
     }

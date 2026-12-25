@@ -37,7 +37,7 @@ internal static class VideoPlanner
     }
 
     public static string QualityLabel(double bpp) =>
-        bpp >= 0.08 ? "선명" : bpp >= 0.045 ? "보통" : bpp >= 0.025 ? "낮음" : "매우 낮음";
+        bpp >= 0.08 ? T("선명", "Sharp") : bpp >= 0.045 ? T("보통", "Medium") : bpp >= 0.025 ? T("낮음", "Low") : T("매우 낮음", "Very low");
 
     public static long EstimateBytes(int bitrate, double seconds) => (long)(bitrate / 8.0 * seconds) + ContainerOverhead;
 }

@@ -44,7 +44,7 @@ internal sealed unsafe partial class EditorWindow
             Bounds = ObjectTransfer.Bounds(source, g), Targets = targets.ToArray()
         };
         if (_copyDrag) _items.AddRange(source);
-        ShowStatus("Alt를 누르고 있으면 안내선에 맞추지 않고 옮겨요.");
+        ShowStatus(T("Alt를 누르고 있으면 안내선에 맞추지 않고 옮겨요.", "Hold Alt to move without snapping to guides."));
         return move;
     }
 
@@ -137,7 +137,7 @@ internal sealed unsafe partial class EditorWindow
         else
         {
             PushUndo(move.Before);
-            if (_copyDrag) ShowStatus("원본을 그대로 두고 복제했어요.");
+            if (_copyDrag) ShowStatus(T("원본을 그대로 두고 복제했어요.", "Made a copy. The original stays in place."));
         }
         _lastClickItem = null;
         _lastClickTick = 0;

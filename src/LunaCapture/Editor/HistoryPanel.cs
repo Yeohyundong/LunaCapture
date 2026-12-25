@@ -201,8 +201,8 @@ internal sealed unsafe class HistoryPanel : IDisposable
     static string When(DateTime t)
     {
         var today = DateTime.Today;
-        if (t.Date == today) return $"오늘 {t:HH:mm}";
-        if (t.Date == today.AddDays(-1)) return $"어제 {t:HH:mm}";
+        if (t.Date == today) return T($"오늘 {t:HH:mm}", $"Today {t:HH:mm}");
+        if (t.Date == today.AddDays(-1)) return T($"어제 {t:HH:mm}", $"Yesterday {t:HH:mm}");
         return $"{t.Month}/{t.Day} {t:HH:mm}";
     }
 
@@ -220,7 +220,7 @@ internal sealed unsafe class HistoryPanel : IDisposable
             g.FillRect(Bg, a.Left, a.Top, a.Width, a.Height);
             g.FillRect(Border, a.Left, a.Top, 1, a.Height);
             if (_entries.Count == 0)
-                g.CenterText("기록이 없어요", _small!, TextSub, a.Left, a.Top + HeaderH, a.Width, Px(40));
+                g.CenterText(T("기록이 없어요", "No captures yet"), _small!, TextSub, a.Left, a.Top + HeaderH, a.Width, Px(40));
 
             for (int i = 0; i < _entries.Count; i++)
             {
@@ -245,7 +245,7 @@ internal sealed unsafe class HistoryPanel : IDisposable
                 }
                 else if (e.EditedFrom != null || e.Items.Count > 0)
                 {
-                    string n = e.EditedFrom != null ? "수정본" : $"편집 {e.Items.Count}";
+                    string n = e.EditedFrom != null ? T("수정본", "Edited") : T($"편집 {e.Items.Count}", $"Edits {e.Items.Count}");
                     g.Text(n, _small!, TextSub, infoRight - g.MeasureWidth(n, _small!), ty);
                 }
             }
@@ -269,7 +269,7 @@ internal sealed unsafe class HistoryPanel : IDisposable
         {
             // 머리글 (스크롤해도 위에 고정)
             g.FillRect(Bg, a.Left + 1, a.Top, a.Width - 1, HeaderH);
-            g.Text("캡처 기록", _title!, TextMain, a.Left + Px(12), a.Top + (HeaderH - g.LineHeight(_title!)) / 2);
+            g.Text(T("캡처 기록", "History"), _title!, TextMain, a.Left + Px(12), a.Top + (HeaderH - g.LineHeight(_title!)) / 2);
             string count = $"{_entries.Count}";
             g.Text(count, _small!, TextSub, a.Right - Px(12) - g.MeasureWidth(count, _small!), a.Top + (HeaderH - g.LineHeight(_small!)) / 2);
             if (ScrollbarLayout is { } bar)

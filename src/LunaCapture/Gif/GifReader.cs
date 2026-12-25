@@ -53,7 +53,7 @@ internal sealed unsafe partial class GifReader : IDisposable
         _data += _view.PointerOffset;
 
         if (_length < 13 || _data[0] != 'G' || _data[1] != 'I' || _data[2] != 'F')
-            throw new InvalidDataException("GIF 파일이 아닙니다.");
+            throw new InvalidDataException(T("GIF 파일이 아닙니다.", "This isn't a GIF file."));
         Width = _data[6] | _data[7] << 8;
         Height = _data[8] | _data[9] << 8;
         Parse();
@@ -186,7 +186,7 @@ internal sealed unsafe partial class GifReader : IDisposable
 
         TotalCs = timeCs;
         if (HeaderEnd < 0) HeaderEnd = pos;
-        if (Frames.Count == 0) throw new InvalidDataException("프레임이 없는 GIF입니다.");
+        if (Frames.Count == 0) throw new InvalidDataException(T("프레임이 없는 GIF입니다.", "This GIF has no frames."));
     }
 
     long SkipSubBlocks(long pos)

@@ -1,34 +1,23 @@
-using System.Runtime.InteropServices;
 using LunaCapture.Interop;
 using LunaCapture.Services;
 
 namespace LunaCapture.Editor;
 
-internal class TextViewerWindow : ValuePanel
+internal sealed class TextViewerWindow : ValuePanel
 {
     readonly string _title, _subtitle;
-    readonly nint _font;
-
-    [DllImport("user32.dll")]
-    static extern nint SendMessageW(nint hwnd, uint message, nint wParam, nint lParam);
 
     public TextViewerWindow(nint owner, string title, string subtitle, string notes, Action closed)
-        : base(owner, 680, 560, closed)
+        : base(owner, 680, 560, closed, fit: true)
     {
         _title = title;
         _subtitle = subtitle;
-        nint viewer = User32.CreateWindowExW(0x200, "EDIT", "", 0x50210844,
-            Px(20), Px(98), Px(640), Px(370), Handle, 301, Kernel32.GetModuleHandleW(0), 0);
-        Fields.Add(viewer);
-        _font = Gdi32.CreateFontW(-Px(15), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, "맑은 고딕");
-        SendMessageW(viewer, 0x30 /* WM_SETFONT */, _font, 1);
-        SendMessageW(viewer, 0xC5 /* EM_SETLIMITTEXT */, Math.Max(32767, notes.Length + 1), 0);
-        Write(viewer, notes);
+        MultilineEdit(notes, 20, 94, 640, 406, 301, readOnly: true);
     }
 
     public static TextViewerWindow EmojiLicense(nint owner, Action closed)
     {
-        var viewer = new TextViewerWindow(owner, "이모지 라이선스", "Google Noto Emoji  ·  Apache License 2.0", EmojiCatalog.License(), closed);
+        var viewer = new TextViewerWindow(owner, T("이모지 라이선스", "Emoji license"), "Google Noto Emoji  ·  Apache License 2.0", EmojiCatalog.License(), closed);
         viewer.Show();
         return viewer;
     }
@@ -36,58 +25,62 @@ internal class TextViewerWindow : ValuePanel
     protected override void Render(Gfx g)
     {
         Label(g, _title, 20, 20, 20);
-        Button(g, "close", "×", 620, 12, 40, Destroy);
+        CloseButton(g, 680);
         Label(g, _subtitle, 20, 62, 14);
-        DrawFooter(g);
-    }
-
-    protected virtual void DrawFooter(Gfx g) => Button(g, "done", "확인", 550, 520, 110, Destroy);
-
-    protected override void OnDestroyed()
-    {
-        if (_font != 0) Gdi32.DeleteObject(_font);
-        base.OnDestroyed();
+        Button(g, "done", T("확인", "OK"), 550, 516, 110, Destroy);
     }
 }
 
-internal sealed class UpdateNotesWindow : TextViewerWindow
+internal sealed class UpdateNotesWindow : ValuePanel
 {
+    const int PanelWidth = 680, PanelHeight = 560, Margin = 24;
     readonly Action<PendingUpdate>? _apply;
+    readonly ReleaseNotesView _notes;
     public PendingUpdate? Update { get; }
 
     public UpdateNotesWindow(nint owner, PendingUpdate? update, Action closed, Action<PendingUpdate>? apply = null)
-        : base(owner, update != null ? "업데이트 준비 완료" : "업데이트 내역",
-            update != null ? Installer.Version + "  →  " + update.Version : "현재 버전  " + Installer.Version,
-            Notes(update), closed)
+        : base(owner, PanelWidth, PanelHeight, closed, fit: true)
     {
         Update = update;
         _apply = apply;
+        var current = Version.Parse(Installer.Version);
+        var area = new RECT(Px(Margin), Px(64), Px(PanelWidth - 6), Px(update != null ? 472 : 502));
+        _notes = new ReleaseNotesView(update?.Notes ?? ReleaseNotes.History(current), area, S, Invalidate, current);
         Show();
     }
 
-    static string Notes(PendingUpdate? update)
+    protected override void Render(Gfx g)
     {
-        string notes = update?.Notes ?? ReleaseNotes.History(Version.Parse(Installer.Version));
-        return string.IsNullOrWhiteSpace(notes) ? "변경 내역 불러오기 실패" : notes;
-    }
+        _notes.Draw(g, IsHover("scroll"));
+        if (_notes.ScrollTrack is { } track) AddItem("scroll", track, () => { });
 
-    protected override void DrawFooter(Gfx g)
-    {
+        using var heading = new GdiFont(UiFonts.Family, 22 * S, true);
+        using var caption = new GdiFont(UiFonts.Medium, 13 * S, false);
+        string title = Update != null ? T("업데이트 준비 완료", "Update ready") : T("업데이트 내역", "Release notes");
+        g.Text(title, heading, TextMain, Px(Margin), Px(32) - g.LineHeight(heading) / 2);
+        if (Update != null)
+        {
+            string versions = Installer.Version + " → " + Update.Version;
+            float x = Px(Margin + 12) + g.MeasureWidth(title, heading), width = g.MeasureWidth(versions, caption) + Px(18);
+            g.FillRoundRect(ItemBg, x, Px(20), width, Px(24), Px(8));
+            g.CenterText(versions, caption, TextSub, x, Px(20), width, Px(24));
+        }
+        CloseButton(g, PanelWidth);
+
         if (Update != null && _apply != null)
         {
             string hint = Installer.IsRunningInstalled
-                ? "편집·녹화 작업이 열려 있으면 작업을 마친 뒤 자동으로 다시 시작해요."
-                : "열린 작업을 마치면 설치본을 업데이트하고 자동으로 다시 시작해요.";
-            Label(g, hint, 20, 486, 12);
-            Button(g, "later", "나중에", 364, 520, 94, Destroy);
-            Button(g, "apply", "업데이트하고 다시 시작", 468, 520, 192, ApplyAndClose, primary: true);
+                ? T("편집·녹화 작업이 열려 있으면 작업을 마친 뒤 자동으로 다시 시작해요.", "If you are editing or recording, the app restarts by itself after you finish.")
+                : T("열린 작업을 마치면 설치본을 업데이트하고 자동으로 다시 시작해요.", "When your open work is finished, the app updates and restarts by itself.");
+            Label(g, hint, Margin, 486, 13, TextSub);
+            Button(g, "later", T("나중에", "Not now"), 360, 516, 94, Destroy);
+            Button(g, "apply", T("업데이트하고 다시 시작", "Update and restart"), 464, 516, 192, ApplyAndClose, primary: true);
         }
-        else
-        {
-            Label(g, "스크롤해서 이전 내역 보기", 20, 486, 12);
-            base.DrawFooter(g);
-        }
+        else Button(g, "done", T("확인", "OK"), 546, 516, 110, Destroy);
     }
+
+    protected override nint WndProc(uint msg, nint wParam, nint lParam) =>
+        _notes?.HandleMessage(Handle, msg, wParam, lParam) == true ? 0 : base.WndProc(msg, wParam, lParam);
 
     void ApplyAndClose()
     {
@@ -95,5 +88,4 @@ internal sealed class UpdateNotesWindow : TextViewerWindow
         Destroy();
         _apply(update);
     }
-
 }

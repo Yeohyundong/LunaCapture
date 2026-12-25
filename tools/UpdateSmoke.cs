@@ -13,6 +13,7 @@ if (args is ["restored"]) return;
 if (args.Length != 3 || string.IsNullOrEmpty(Environment.GetEnvironmentVariable("LUNA_SETTINGS_DIR")) ||
     string.IsNullOrEmpty(Environment.GetEnvironmentVariable("LUNA_HISTORY_DIR"))) throw new InvalidOperationException();
 
+Lang.Fixed = "ko";
 byte[] zip = File.ReadAllBytes(args[0]);
 string version = args[1], root = args[2], digest = Convert.ToHexString(SHA256.HashData(zip));
 string name = Path.GetFileName(args[0]);
@@ -59,6 +60,8 @@ foreach (string mode in new[] { "cancel", "rollback", "success" })
     string cancel = Path.Combine(stage, "cancel");
     if (mode == "cancel") File.WriteAllText(cancel, "cancel"); else File.Delete(cancel);
     using var parent = Start(Environment.ProcessPath!, "parent", marker);
+    // 막 시작한 프로세스는 실행 파일 정보가 아직 비어 있을 수 있다. 실제 업데이트의 부모는 오래 실행 중인 앱이다.
+    WaitForModule(parent);
     string[] handoff = [parent.Id.ToString(), parent.StartTime.ToUniversalTime().Ticks.ToString(),
         update.Sha256, version, before];
     bool restored = false;
@@ -84,6 +87,18 @@ static Process Start(string path, params string[] arguments)
     var psi = new ProcessStartInfo(path) { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden };
     foreach (string arg in arguments) psi.ArgumentList.Add(arg);
     return Process.Start(psi) ?? throw new IOException("Could not launch test process.");
+}
+static void WaitForModule(Process process)
+{
+    var wait = Stopwatch.StartNew();
+    while (true)
+    {
+        try { if (process.MainModule != null) return; }
+        catch (System.ComponentModel.Win32Exception) { }
+        if (wait.Elapsed > TimeSpan.FromSeconds(10)) throw new TimeoutException("test parent did not start");
+        Thread.Sleep(20);
+        process.Refresh();
+    }
 }
 static void Require(bool ok, string what) { if (!ok) throw new InvalidDataException(what); }
 

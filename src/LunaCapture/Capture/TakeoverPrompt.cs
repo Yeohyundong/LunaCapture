@@ -13,7 +13,7 @@ internal sealed class TakeoverPrompt : PanelWindow
 
     public TakeoverPrompt(string? owner, Action<bool> onAnswer)
     {
-        _owner = owner != null ? $"다른 프로그램({owner})" : "다른 프로그램";
+        _owner = owner != null ? T($"다른 프로그램({owner})", $"Another app ({owner})") : T("다른 프로그램", "Another app");
         _onAnswer = onAnswer;
 
         unsafe
@@ -36,17 +36,17 @@ internal sealed class TakeoverPrompt : PanelWindow
     protected override void Render(Gfx g)
     {
         int pad = Px(22), y = Px(20);
-        g.Text("PrtSc 키 설정", _title, TextMain, pad, y);
+        g.Text(T("PrtSc 키 설정", "PrtSc key"), _title, TextMain, pad, y);
         y += Px(36);
-        g.Text($"PrtSc 키를 {_owner}이 쓰고 있어요.", _body, TextMain, pad, y);
+        g.Text(T($"PrtSc 키를 {_owner}이 쓰고 있어요.", $"{_owner} is using the PrtSc key."), _body, TextMain, pad, y);
         y += Px(24);
-        g.Text("LunaCapture가 PrtSc를 우선 사용하도록 할까요?", _body, TextMain, pad, y);
+        g.Text(T("LunaCapture가 PrtSc를 우선 사용하도록 할까요?", "Let LunaCapture use PrtSc first?"), _body, TextMain, pad, y);
         y += Px(32);
         foreach (var line in new[]
         {
-            "· LunaCapture가 켜져 있는 동안 PrtSc는 LunaCapture가 받아요",
-            "· LunaCapture를 끄면 원래대로 돌아가요",
-            "· 트레이 메뉴 › 설정에서 언제든 바꿀 수 있어요",
+            T("· LunaCapture가 켜져 있는 동안 PrtSc는 LunaCapture가 받아요", "· PrtSc opens LunaCapture while LunaCapture is running"),
+            T("· LunaCapture를 끄면 원래대로 돌아가요", "· Quit LunaCapture and PrtSc works as before"),
+            T("· 트레이 메뉴 › 설정에서 언제든 바꿀 수 있어요", "· Change this anytime in tray menu › Settings"),
         })
         {
             g.Text(line, _small, TextSub, pad, y);
@@ -56,8 +56,8 @@ internal sealed class TakeoverPrompt : PanelWindow
         int bh = Px(34), by = Height - pad - bh + Px(4);
         var take = new RECT(Width - pad - Px(110), by, Width - pad, by + bh);
         var keep = new RECT(take.Left - Px(8) - Px(96), by, take.Left - Px(8), by + bh);
-        Button(g, "keep", keep, "그대로 두기", _body, () => Answer(false));
-        Button(g, "take", take, "우선 사용", _body, () => Answer(true), primary: true);
+        Button(g, "keep", keep, T("그대로 두기", "Leave as is"), _body, () => Answer(false));
+        Button(g, "take", take, T("우선 사용", "Allow"), _body, () => Answer(true), primary: true);
     }
 
     void Answer(bool takeOver)

@@ -78,7 +78,7 @@ internal sealed record ImageJoin(int Width, int Height, RECT[] Cells)
 
         static void Check(int status)
         {
-            if (status != 0) throw new InvalidOperationException("이미지 크기를 바꾸지 못했어요.");
+            if (status != 0) throw new InvalidOperationException(T("이미지 크기를 바꾸지 못했어요.", "Couldn't resize the image."));
         }
         nint src = 0, dst = 0, attr = 0;
         fixed (byte* pixels = source.Bgra, output = target.Bgra)

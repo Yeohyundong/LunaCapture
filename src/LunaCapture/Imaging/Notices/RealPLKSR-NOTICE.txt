@@ -1,0 +1,12 @@
+4xNomosWebPhoto_RealPLKSR
+Copyright (c) 2024 Philip Hofmann (Phhofm)
+https://github.com/Phhofm/models/releases/tag/4xNomosWebPhoto_RealPLKSR
+
+Licensed under the Creative Commons Attribution 4.0 International License
+(CC BY 4.0). To view a copy of this license, visit
+https://creativecommons.org/licenses/by/4.0/
+Full text: https://creativecommons.org/licenses/by/4.0/legalcode
+
+The model file is downloaded unchanged from the address above and saved under
+a different file name. LunaCapture applies light sharpening to its output.
+The model is provided as is, without warranties of any kind.

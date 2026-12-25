@@ -130,11 +130,11 @@ internal sealed unsafe class ScreenRecorder
         _captureThread?.Join();
         _encodeThread?.Join();
         Cleanup();
-        if (_error != null) throw new IOException("녹화 중 오류: " + _error.Message, _error);
+        if (_error != null) throw new IOException(T("녹화 중 오류: " + _error.Message, "Error while recording: " + _error.Message), _error);
         if (_frames == 0)
         {
             try { File.Delete(_path); } catch { }
-            throw new IOException("저장할 프레임이 없어요. 녹화를 다시 시작해 주세요.");
+            throw new IOException(T("저장할 프레임이 없어요. 녹화를 다시 시작해 주세요.", "There are no frames to save. Please record again."));
         }
         return new RecordResult(_path, new FileInfo(_path).Length, _endTs, _frames, _dropped, _hitLimit);
     }

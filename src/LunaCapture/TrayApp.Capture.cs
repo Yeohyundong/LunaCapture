@@ -30,7 +30,7 @@ internal sealed unsafe partial class TrayApp
         {
             _busy = false;
             Log.Error(ex);
-            Notify("지연 캡처를 시작하지 못했어요", "다시 시도해 주세요.", Win.NIIF_WARNING);
+            Notify(T("지연 캡처를 시작하지 못했어요", "Couldn't start the delayed capture"), T("다시 시도해 주세요.", "Please try again."), Win.NIIF_WARNING);
         }
     }
 
@@ -40,7 +40,7 @@ internal sealed unsafe partial class TrayApp
         if ((requested ?? _lastArea) is not { Available: true } area)
         {
             _lastArea = null;
-            Notify("다시 캡처할 영역이 없어요", $"먼저 {_captureShortcut} 키를 누르고 캡처할 영역을 드래그하세요.", Win.NIIF_INFO);
+            Notify(T("다시 캡처할 영역이 없어요", "There is no area to capture again"), T($"먼저 {_captureShortcut} 키를 누르고 캡처할 영역을 드래그하세요.", $"Press {_captureShortcut} and drag an area to capture first."), Win.NIIF_INFO);
             return;
         }
         _busy = true;
@@ -60,7 +60,7 @@ internal sealed unsafe partial class TrayApp
         {
             _busy = false;
             Log.Error(ex);
-            Notify("영역을 캡처하지 못했어요", "화면에서 영역을 다시 선택해 주세요.", Win.NIIF_WARNING);
+            Notify(T("영역을 캡처하지 못했어요", "Couldn't capture the area"), T("화면에서 영역을 다시 선택해 주세요.", "Please select the area on the screen again."), Win.NIIF_WARNING);
         }
     }
 }

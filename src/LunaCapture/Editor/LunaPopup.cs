@@ -21,8 +21,8 @@ internal sealed unsafe partial class LunaPopup : PanelWindow
     public static void Alert(nint owner, string text, string title, bool warning = false)
         => new LunaPopup(title, warning).ShowModal(owner, text);
 
-    public static bool Confirm(nint owner, string text, string title, string action, string cancel = "취소", bool danger = false)
-        => new LunaPopup(title, danger, action, cancel, danger).ShowModal(owner, text);
+    public static bool Confirm(nint owner, string text, string title, string action, string? cancel = null, bool danger = false)
+        => new LunaPopup(title, danger, action, cancel ?? T("취소", "Cancel"), danger).ShowModal(owner, text);
 
     public static LunaPopup? Toast(string title, string text, bool warning, Action? onClick, string? link)
     {
@@ -38,11 +38,11 @@ internal sealed unsafe partial class LunaPopup : PanelWindow
         return null;
     }
 
-    LunaPopup(string title, bool warning, string action = "확인", string? cancel = null, bool danger = false, bool toast = false)
+    LunaPopup(string title, bool warning, string? action = null, string? cancel = null, bool danger = false, bool toast = false)
     {
         _title = title;
         _warning = warning;
-        _action = action;
+        _action = action ?? T("확인", "OK");
         _cancel = cancel;
         _danger = danger;
         _toast = toast;
@@ -113,7 +113,7 @@ internal sealed unsafe partial class LunaPopup : PanelWindow
         _actionWidth = ButtonWidth(_action);
         if (_cancel != null) _cancelWidth = ButtonWidth(_cancel);
         _lineHeight = Math.Max(Px(_toast ? 21 : 24), (int)Math.Ceiling(g.LineHeight(font)));
-        Wrap(g, font, text, width - 2 * Padding - Px(10));
+        Wrap(g, font, text, width - 2 * Padding - Px(10), _lines);
         int chrome = BodyTop + (_removal == null ? 0 : Px(204)) + Px(!_toast ? 86 : _link == null ? 16 : 46);
         _visible = Math.Clamp((work.Height - 2 * gap - chrome) / _lineHeight, 1, _lines.Count);
         int height = chrome + _visible * _lineHeight;
@@ -128,7 +128,7 @@ internal sealed unsafe partial class LunaPopup : PanelWindow
     GdiFont BodyFont() => new(UiFonts.Medium, Px(_toast ? 14 : 15), false);
     GdiFont ButtonFont() => new(UiFonts.BoldFamily, Px(14), false);
 
-    void Wrap(Gfx g, GdiFont font, string text, int width)
+    internal static void Wrap(Gfx g, GdiFont font, string text, int width, List<string> lines)
     {
         foreach (string paragraph in text.ReplaceLineEndings("\n").Split('\n'))
         {
@@ -145,10 +145,10 @@ internal sealed unsafe partial class LunaPopup : PanelWindow
                 int space = line.LastIndexOf(' ', lo);
                 int split = space > lo / 2 ? space : lo;
                 if (char.IsLowSurrogate(line[split])) split = split == 1 ? 2 : split - 1;
-                _lines.Add(line[..split].TrimEnd());
+                lines.Add(line[..split].TrimEnd());
                 line = line[split..].TrimStart();
             }
-            _lines.Add(line);
+            lines.Add(line);
         }
     }
 

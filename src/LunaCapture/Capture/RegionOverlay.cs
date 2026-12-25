@@ -20,7 +20,7 @@ internal sealed unsafe partial class RegionOverlay : NativeWindow
     const int DragThreshold = 4;
     static readonly uint AccentColor = Win.Rgb(0x8B, 0x7C, 0xF6);
     static readonly uint RecordColor = Win.Rgb(0xE5, 0x48, 0x4D);
-    static readonly string[] ModeLabels = ["사진", "녹화"];
+    static string[] ModeLabels => [T("사진", "Photo"), T("녹화", "Record")];
     const int ModeCount = 2;
 
     readonly Action<OverlayResult?> _onDone;
@@ -102,7 +102,7 @@ internal sealed unsafe partial class RegionOverlay : NativeWindow
         int gap = (int)(4 * _scale), height = (int)(34 * _scale);
         bool timer = !IsRecordingMode && !_creatingRegion;
         bool recall = _previous != null && !_creatingRegion;
-        int mode = (int)((_showKeys ? 74 : 70) * _scale), menu = (int)(104 * _scale);
+        int mode = (int)((_showKeys ? Lang.Korean ? 74 : 80 : 70) * _scale), menu = (int)(104 * _scale);
         int previous = recall ? (int)((_showKeys ? 102 : 94) * _scale) + gap : 0;
         int delay = timer ? (int)((_showKeys ? 116 : 108) * _scale) + gap : 0;
         int confirm = Adjusting ? (int)((_showKeys ? 120 : 84) * _scale) + gap : 0;
@@ -396,14 +396,14 @@ internal sealed unsafe partial class RegionOverlay : NativeWindow
         DrawRegionButtons(g);
         string hint = CaptureHint();
         if (g.MeasureWidth(hint, _hintFont!) + 20 * _scale > _homeMonitor.Width)
-            hint = _mouseDown ? "Space로 이동하고 Shift를 누른 채 놓으면 크기를 조정해요." : "드래그로 영역을 선택하고 Esc로 취소해요.";
+            hint = _mouseDown ? T("Space로 이동하고 Shift를 누른 채 놓으면 크기를 조정해요.", "Space to move, release with Shift held to adjust the size.") : T("드래그로 영역을 선택하고 Esc로 취소해요.", "Drag to select an area. Esc to cancel.");
         float hw = g.MeasureWidth(hint, _hintFont!), hh = g.LineHeight(_hintFont!);
         float hx = (first.Left + last.Right - hw) / 2, hy = last.Bottom + 14 * _scale;
         g.FillRoundRect(0xD01E1E24, hx - 10 * _scale, hy - 5 * _scale, hw + 20 * _scale, hh + 10 * _scale, 8 * _scale);
         g.Text(hint, _hintFont!, 0xFFE6E6EC, hx, hy);
 
         if (RepeatHint is not { } key) return;
-        const string label = "캡처 화면을 열기 전에 이 키를 누르면 직전 영역을 다시 찍어요.";
+        string label = T("캡처 화면을 열기 전에 이 키를 누르면 직전 영역을 다시 찍어요.", "Press this key before the capture screen opens to capture the last area again.");
         float title = g.MeasureWidth(label, _hintFont!), badge = g.MeasureWidth(key, _hintFont!) + 14 * _scale;
         float width = title + badge + 30 * _scale;
         if (width > _homeMonitor.Width) return;

@@ -5,23 +5,23 @@ namespace LunaCapture.Editor;
 
 internal sealed unsafe partial class EditorWindow
 {
-    internal const string BlankCanvasStatus = "빈 캔버스에 그림을 넣거나 그려 보세요.";
+    internal static string BlankCanvasStatus => T("빈 캔버스에 그림을 넣거나 그려 보세요.", "Add a picture to the blank canvas or start drawing.");
     internal Func<PixelImage, EditorDocument>? NewCanvasDocument { get; init; }
 
     internal Action? JoinFiles { get; init; }
     internal bool CanJoin => !_pickingImages && !_closing && !ViewBusy && _options == null;
-    internal const string JoinedStatus = "사진을 한 장으로 만들었어요. 원본은 그대로예요.";
+    internal static string JoinedStatus => T("사진을 한 장으로 만들었어요. 원본은 그대로예요.", "Joined into one picture. The originals are unchanged.");
     internal bool OpenJoined(EditorDocument doc, Func<bool> verify) =>
         CanJoin && SwitchTo(doc,verify);
 
     static void AppendCanvasCommands(nint menu)
     {
-        User32.AppendMenuW(menu, Win.MF_STRING, 41, "화면에 고정\tCtrl+P");
-        User32.AppendMenuW(menu, Win.MF_STRING, 42, "이미지 크기 변경…\tCtrl+R");
+        User32.AppendMenuW(menu, Win.MF_STRING, 41, T("화면에 고정\tCtrl+P", "Pin to screen\tCtrl+P"));
+        User32.AppendMenuW(menu, Win.MF_STRING, 42, T("이미지 크기 변경…\tCtrl+R", "Resize image…\tCtrl+R"));
         AppendPhotoCommands(menu);
-        User32.AppendMenuW(menu, Win.MF_STRING, 30, "여백 늘리기…\tCtrl+Shift+E");
-        User32.AppendMenuW(menu, Win.MF_STRING, 31, "새 캔버스…\tCtrl+N");
-        User32.AppendMenuW(menu, Win.MF_STRING, 40, "이미지 이어 붙이기…");
+        User32.AppendMenuW(menu, Win.MF_STRING, 30, T("여백 늘리기…\tCtrl+Shift+E", "Add margins…\tCtrl+Shift+E"));
+        User32.AppendMenuW(menu, Win.MF_STRING, 31, T("새 캔버스…\tCtrl+N", "New canvas…\tCtrl+N"));
+        User32.AppendMenuW(menu, Win.MF_STRING, 40, T("이미지 이어 붙이기…", "Join images…"));
     }
 
     internal void OpenCanvas(bool create, bool resize = false)
@@ -48,7 +48,7 @@ internal sealed unsafe partial class EditorWindow
             if (spec.New)
             {
                 if (NewCanvasDocument != null) SwitchTo(NewCanvasDocument(spec.Build(null)));
-                else ShowStatus("이 창에서는 새 캔버스를 만들 수 없어요.");
+                else ShowStatus(T("이 창에서는 새 캔버스를 만들 수 없어요.", "You can't create a new canvas in this window."));
             }
             else if (spec.Resize) ResizeImage(spec);
             else ExpandCanvas(spec);
@@ -57,7 +57,7 @@ internal sealed unsafe partial class EditorWindow
         catch (InvalidOperationException ex)
         {
             Log.Error(ex);
-            _output.Error(Handle,"이미지 크기를 바꾸지 못했어요. 다른 크기로 다시 시도해 주세요.");
+            _output.Error(Handle,T("이미지 크기를 바꾸지 못했어요. 다른 크기로 다시 시도해 주세요.", "Couldn't resize the image. Try another size."));
         }
     }
 
@@ -69,7 +69,7 @@ internal sealed unsafe partial class EditorWindow
         bool flatten = spec.Flatten || before.Any(a => a is MosaicAnnotation or PatchAnnotation);
         var history = new CanvasHistory(_canvasHistory,spec.Width,spec.Height,flatten ? before : []);
         ReplaceCanvas(history.Resize(_base), history, before, flatten, null);
-        ShowOutputStatus($"{spec.Width} × {spec.Height}px로 바꿨어요. Ctrl+Z로 되돌릴 수 있어요.");
+        ShowOutputStatus(T($"{spec.Width} × {spec.Height}px로 바꿨어요. Ctrl+Z로 되돌릴 수 있어요.", $"Resized to {spec.Width} × {spec.Height} px. Press Ctrl+Z to undo."));
     }
 
     void ReplaceCanvas(PixelImage image, CanvasHistory history, List<Annotation> before, bool flatten, ViewPosition? view)
@@ -113,7 +113,7 @@ internal sealed unsafe partial class EditorWindow
         ClearSelection();
         _canvasHistory = history;
         SetBase(image);
-        ShowStatus($"{image.Width}×{image.Height}로 늘렸어요. Ctrl+Z로 되돌릴 수 있어요.");
+        ShowStatus(T($"{image.Width}×{image.Height}로 늘렸어요. Ctrl+Z로 되돌릴 수 있어요.", $"Extended to {image.Width}×{image.Height}. Press Ctrl+Z to undo."));
     }
 
     // 두 작업면이 모두 준비될 때까지 이전 화면을 보존한다.

@@ -14,6 +14,8 @@ GitHub 배포판과 같은 `LunaCapture.exe`를 MSIX로 묶는다. 코드가 따
 
 GitHub판을 쓰던 PC에서는 기존 설정과 기록을 이어서 쓰고, 예전 설치본을 정리하라는 안내를 한 번 보인다. 이때 기존 폴더에 저장한 설정과 기록은 Store판을 제거해도 남는다.
 
+패키지는 한국어와 영어를 지원한다고 표시한다(`AppxManifest.xml`의 `Resources`). 화면 문구는 리소스 파일이 아니라 앱 코드에서 고르므로 Store판과 GitHub판의 언어 동작이 같다.
+
 ## 만들기
 
 ```powershell
@@ -39,7 +41,7 @@ Get-ChildItem Cert:\LocalMachine\TrustedPeople | Where-Object Subject -eq 'CN=Lu
 1. 파트너 센터에 개인 개발자로 등록하고 앱 이름을 예약한다.
 2. **제품 ID** 화면의 값을 `store/identity.json`에 옮긴다. `Package/Identity/Name`은 `name`, `Package/Identity/Publisher`는 `publisher`, `Package/Properties/PublisherDisplayName`은 `publisherDisplayName`이다. `ready`를 `true`로 바꾼다.
 3. `./store/pack.ps1`로 만든 MSIX를 올린다.
-4. [소개 글](../store/listing.md)과 `store/screenshots`의 이미지를 넣고 제출한다.
+4. 한국어(대한민국) 목록에 [소개 글](../store/listing.md)과 `store/screenshots`의 이미지를 넣고, 영어(미국) 목록에 [영어 소개 글](../store/listing.en.md)과 영어 화면을 넣어 제출한다. 영어 스크린샷은 아직 없다.
 5. 공개되면 `site/index.html`과 README의 내려받기 주소를 Store로 바꾼다.
 
 게시한 뒤에는 `StorePackage.OpenUpdates`로 여는 Store 화면과 자동 실행을 실제 Store 설치본에서 다시 확인한다. 이후 버전은 GitHub 배포를 마친 뒤 같은 버전으로 MSIX를 만들어 올린다.

@@ -11,12 +11,12 @@ internal sealed unsafe partial class CanvasDialog
         using var title = new GdiFont(UiFonts.BoldFamily, Px(18), false);
         using var label = new GdiFont(UiFonts.Medium, Px(14), false);
         using var hint = new GdiFont(UiFonts.Medium, Px(13), false);
-        g.Text(_thumbnail == null ? "새 캔버스" : "캔버스", title, TextMain, Px(24), Px(22));
+        g.Text(_thumbnail == null ? T("새 캔버스", "New canvas") : T("캔버스", "Canvas"), title, TextMain, Px(24), Px(22));
         if (_thumbnail != null)
         {
-            Segmented(g, "mode", Px(99), Px(16), Px(34), ["여백 늘리기", "새 캔버스", "크기 변경"], _resize ? 2 : _new ? 1 : 0,
+            Segmented(g, "mode", Px(99), Px(16), Px(34), [T("여백 늘리기", "Add margins"), T("새 캔버스", "New canvas"), T("크기 변경", "Resize")], _resize ? 2 : _new ? 1 : 0,
                 label, i => { FocusField(); _new = i == 1; _resize = i == 2; }, Px(118));
-            Button(g, "join", Box(473,16,137,34), "이미지 이어 붙이기", label, () => { _join = true; Destroy(); });
+            Button(g, "join", Box(473,16,137,34), T("이미지 이어 붙이기", "Join images"), label, () => { _join = true; Destroy(); });
         }
         AddItem("close", Box(620, 15, 36, 36), Destroy);
         Icons.Draw(g, IconKind.Close, Px(638), Px(33), Px(14), IsHover("close") ? TextMain : TextSub);
@@ -24,30 +24,30 @@ internal sealed unsafe partial class CanvasDialog
         Preview(g);
 
         void Text(string text, int x, int y) => g.Text(text, hint, TextSub, Px(x), Px(y));
-        Text(_new ? "빈 캔버스" : $"원본  {_width} × {_height} px", 24, 297);
+        Text(_new ? T("빈 캔버스", "Blank canvas") : T($"원본  {_width} × {_height} px", $"Original  {_width} × {_height} px"), 24, 297);
         string size = $"{Values[Wide]} × {Values[High]} px";
         g.Text(size, label, TextMain, Px(330) - g.MeasureWidth(size, label), Px(296));
-        Text("너비 (px)", 352, 80);
-        Text("높이 (px)", 508, 80);
+        Text(T("너비 (px)", "Width (px)"), 352, 80);
+        Text(T("높이 (px)", "Height (px)"), 508, 80);
         Field(g, Wide, Box(352, 103, 144, 35), label);
         Field(g, High, Box(508, 103, 144, 35), label);
         if (_resize) { RenderResize(g,label,hint); return; }
         if (_new)
         {
-            Text("자주 쓰는 크기", 352, 158);
+            Text(T("자주 쓰는 크기", "Common sizes"), 352, 158);
             void Preset(int x, int y, int w, int h) =>
                 Button(g, $"size{w}", Box(x,y,144,38), $"{w} × {h}", label, () => { FocusField(); SetSize(w,h); });
             Preset(352, 182, 1920, 1080);
             Preset(508, 182, 1280, 720);
             Preset(352, 228, 1080, 1080);
-            Button(g, "clip", Box(508,228,144,38), "클립보드 크기", label, FromClipboard);
-            Text("클립보드에 복사한 그림의 크기만 가져와요.", 352, 288);
+            Button(g, "clip", Box(508,228,144,38), T("클립보드 크기", "Clipboard size"), label, FromClipboard);
+            Text(T("클립보드에 복사한 그림의 크기만 가져와요.", "Uses the size of the copied picture."), 352, 288);
         }
         else
         {
-            Text("여백 (px)", 352, 150);
-            Text("원본 위치", 554, 150);
-            string[] names = ["왼쪽","오른쪽","위","아래"];
+            Text(T("여백 (px)", "Margins (px)"), 352, 150);
+            Text(T("원본 위치", "Image position"), 554, 150);
+            string[] names = [T("왼쪽", "Left"),T("오른쪽", "Right"),T("위", "Top"),T("아래", "Bottom")];
             for (int i = 0; i < 4; i++)
             {
                 int x = 352 + (i%2)*96;
@@ -64,10 +64,10 @@ internal sealed unsafe partial class CanvasDialog
                 g.FillRoundRect(selected ? Accent : IsHover(id) ? ItemHover : ItemBg, b.Left,b.Top,b.Width,b.Height,Px(5));
                 g.FillRoundRect(selected ? 0xFFFFFFFF : TextSub, b.Left+Px(11), b.Top+Px(11), Px(8), Px(8), Px(2));
             }
-            Text("미리보기의 손잡이를 끌어 여백을 늘려 보세요.", 352, 294);
+            Text(T("미리보기의 손잡이를 끌어 여백을 늘려 보세요.", "Drag the handles in the preview to add margins."), 352, 294);
         }
         g.FillRect(PanelBorder, Px(24), Px(329), Px(628), 1);
-        Text(_new ? "배경" : "여백 색", 24, 357);
+        Text(_new ? T("배경", "Color") : T("여백 색", "Color"), 24, 357);
         uint[] colors = [0xFFFFFFFF, 0xFF000000, 0, 0xFFF0F2F6, 0xFF272833, 0xFFE9E4FF, 0xFFDAF4E9, 0xFFFFEBC9];
         for (int i = 0; i < colors.Length; i++)
         {
@@ -83,13 +83,13 @@ internal sealed unsafe partial class CanvasDialog
         ColorButton(g, label, hint);
         g.FillRect(PanelBorder, 0, Px(401), Width, 1);
         string? problem = Problem();
-        string message = _notice ?? problem ?? (_new ? _thumbnail == null ? "크기와 배경을 골라 주세요." :
-            "현재 작업을 마치고 새 캔버스를 열어요." : "원본과 도형의 크기는 유지돼요.");
-        if (!_new && HoverId?.StartsWith("anchor") == true) message = "현재 크기 안에서 원본을 놓을 위치를 골라요.";
-        if (IsHover("color2")) message = "투명한 부분은 편집할 때만 격자로 보여요.";
+        string message = _notice ?? problem ?? (_new ? _thumbnail == null ? T("크기와 배경을 골라 주세요.", "Choose a size and background.") :
+            T("현재 작업을 마치고 새 캔버스를 열어요.", "Finishes your current work and opens a new canvas.") : T("원본과 도형의 크기는 유지돼요.", "The image and shapes keep their size."));
+        if (!_new && HoverId?.StartsWith("anchor") == true) message = T("현재 크기 안에서 원본을 놓을 위치를 골라요.", "Choose where the image goes within the current size.");
+        if (IsHover("color2")) message = T("투명한 부분은 편집할 때만 격자로 보여요.", "Transparent parts show a grid only while editing.");
         g.Text(message, hint, problem != null && _focus >= 0 ? 0xFFFFC56A : TextSub, Px(24), Px(430));
-        Button(g, "cancel", Box(456,419,86,38), "취소", label, Destroy);
-        Button(g, "apply", Box(552,419,100,38), _new ? "만들기" : "적용", label, Apply,
+        Button(g, "cancel", Box(456,419,86,38), T("취소", "Cancel"), label, Destroy);
+        Button(g, "apply", Box(552,419,100,38), _new ? T("만들기", "Create") : T("적용", "Apply"), label, Apply,
             primary: problem == null, enabled: problem == null);
     }
 
@@ -119,8 +119,8 @@ internal sealed unsafe partial class CanvasDialog
         g.FillRoundRect(IsHover(id) ? ItemHover : ItemBg,b.Left,b.Top,b.Width,b.Height,Px(7));
         g.RoundRect(highlight ? AccentHover : PanelBorder,S,b.Left,b.Top,b.Width,b.Height,Px(7));
         DrawColor(g, Box(447,355,20,20));
-        g.Text("색상 선택",label,TextMain,Px(476),Px(365)-g.LineHeight(label)/2);
-        string hex = Color == 0 ? "투명" : Color >> 24 == 255 ? $"#{Color & 0xFFFFFF:X6}" :
+        g.Text(T("색상 선택", "Choose"),label,TextMain,Px(476),Px(365)-g.LineHeight(label)/2);
+        string hex = Color == 0 ? T("투명", "Transparent") : Color >> 24 == 255 ? $"#{Color & 0xFFFFFF:X6}" :
             $"#{Color & 0xFFFFFF:X6}{Color >> 24:X2}";
         g.Text(hex,hint,TextSub,Px(624)-g.MeasureWidth(hex,hint),Px(365)-g.LineHeight(hint)/2);
         g.FillPolygon(TextSub,[new(Px(632),Px(363)),new(Px(642),Px(363)),new(Px(637),Px(368))]);

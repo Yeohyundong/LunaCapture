@@ -9,7 +9,7 @@ internal sealed record ReleaseNote(Version Version, string Date, string[] Change
 internal static class ReleaseNotes
 {
     internal const int MaxBytes = 2 * 1024 * 1024;
-    static readonly ReleaseNote[] Bundled = TryReadBundled();
+    static ReleaseNote[] Bundled => TryReadBundled(); // 언어를 바꾸면 그 언어로 다시 읽는다.
 
     static ReleaseNote[] TryReadBundled()
     {
@@ -41,13 +41,17 @@ internal static class ReleaseNotes
             string[] changes = item.GetProperty("changes").EnumerateArray().Select(x => x.GetString() ?? "").ToArray();
             if (changes.Length == 0 || changes.Length > 100 || changes.Any(x => string.IsNullOrWhiteSpace(x) || x.Length > 4000))
                 throw new InvalidDataException("변경 이력 내용이 잘못되었습니다.");
+            // 영어 설명이 없는 예전 버전은 영어 화면에서 목록에 넣지 않는다.
+            if (!Lang.Korean)
+                changes = item.TryGetProperty("changesEn", out var english) && english.ValueKind == JsonValueKind.Array
+                    ? english.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0).ToArray() : [];
             entries.Add(new(version, date, changes));
         }
         return entries.ToArray();
     }
 
     internal static ReleaseNote[] Select(IEnumerable<ReleaseNote> entries, Version? current, Version target) =>
-        entries.Where(x => (current == null || x.Version > current) && x.Version <= target)
+        entries.Where(x => x.Changes.Length > 0 && (current == null || x.Version > current) && x.Version <= target)
             .OrderByDescending(x => x.Version).ToArray();
 
     internal static string Format(IEnumerable<ReleaseNote> entries)
@@ -55,17 +59,24 @@ internal static class ReleaseNotes
         var text = new StringBuilder();
         foreach (var entry in entries)
         {
-            text.Append(entry.Version.ToString(3)).Append("  ·  ").AppendLine(entry.Date);
+            text.Append(entry.Version.ToString(3));
+            if (entry.Date != "") text.Append("  ·  ").Append(entry.Date);
+            text.AppendLine();
             foreach (string change in entry.Changes) text.Append("• ").AppendLine(change);
             text.AppendLine();
         }
         return text.ToString().Replace("\r\n", "\n").Replace("\n", "\r\n");
     }
 
-    public static string History(Version current) => Format(Select(Bundled, null, current));
-    public static string Between(Version current, Version target) => Format(Select(Bundled, current, target));
+    public static ReleaseNote[] History(Version current) => Select(Bundled, null, current);
+    public static ReleaseNote[] Between(Version current, Version target) => Select(Bundled, current, target);
 
-    internal static string ForUpdate(Version current, Version target, string directory)
+    internal static ReleaseNote Unavailable(Version version) => new(version, "", [T("변경 내역을 불러오지 못했어요.", "The release notes couldn't be loaded.")]);
+
+    internal static string ForUpdate(Version current, Version target, string directory) =>
+        Format(EntriesForUpdate(current, target, directory));
+
+    internal static ReleaseNote[] EntriesForUpdate(Version current, Version target, string directory)
     {
         IEnumerable<ReleaseNote> entries = Bundled;
         string path = Path.Combine(directory, "CHANGELOG.json");
@@ -83,9 +94,6 @@ internal static class ReleaseNotes
             }
         }
         var selected = Select(entries, current, target);
-        string text = Format(selected);
-        if (!selected.Any(x => x.Version == target))
-            text = target.ToString(3) + "\r\n변경 내역 불러오기 실패\r\n\r\n" + text;
-        return text;
+        return selected.Any(x => x.Version == target) ? selected : [Unavailable(target), .. selected];
     }
 }

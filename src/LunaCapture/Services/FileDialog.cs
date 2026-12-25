@@ -4,9 +4,9 @@ namespace LunaCapture.Services;
 
 internal static unsafe class FileDialog
 {
-    const string ImageFilter = "이미지 파일 (*.png;*.jpg;*.jpeg;*.bmp;*.gif)\0*.png;*.jpg;*.jpeg;*.bmp;*.gif\0\0";
+    static string ImageFilter => T("이미지 파일 (*.png;*.jpg;*.jpeg;*.bmp;*.gif)\0*.png;*.jpg;*.jpeg;*.bmp;*.gif\0\0", "Image files (*.png;*.jpg;*.jpeg;*.bmp;*.gif)\0*.png;*.jpg;*.jpeg;*.bmp;*.gif\0\0");
 
-    const string SaveFilter = "PNG 이미지 (*.png)\0*.png\0JPG 이미지 (*.jpg)\0*.jpg;*.jpeg\0\0";
+    static string SaveFilter => T("PNG 이미지 (*.png)\0*.png\0JPG 이미지 (*.jpg)\0*.jpg;*.jpeg\0\0", "PNG image (*.png)\0*.png\0JPG image (*.jpg)\0*.jpg;*.jpeg\0\0");
 
     /// <summary>"다른 이름으로 저장" 대화상자. 파일 형식에서 PNG와 JPG를 고르고 마지막 선택을 기억한다. 취소하면 null.</summary>
     public static string? SaveImage(nint owner, string defaultName)
@@ -20,7 +20,7 @@ internal static unsafe class FileDialog
             string path = ImageSaveFormat.Resolve(picked, format == 2);
             // 저장 창은 자신이 돌려준 이름만 덮어쓸지 확인한다. 확장자를 바꿨다면 여기서 다시 확인한다.
             if (path != picked && File.Exists(path) &&
-                !Editor.LunaPopup.Confirm(owner, $"{Path.GetFileName(path)} 파일이 이미 있어요. 바꿀까요?", "다른 이름으로 저장", "바꾸기", danger: true))
+                !Editor.LunaPopup.Confirm(owner, T($"{Path.GetFileName(path)} 파일이 이미 있어요. 바꿀까요?", $"{Path.GetFileName(path)} already exists. Replace it?"), T("다른 이름으로 저장", "Save as"), T("바꾸기", "Replace"), danger: true))
             {
                 name = path;
                 continue;
@@ -47,7 +47,7 @@ internal static unsafe class FileDialog
         var buffer = new char[32768];
         fixed (char* file = buffer)
         fixed (char* filter = ImageFilter)
-        fixed (char* title = join ? "이어 붙일 사진을 선택하세요" : "그림 삽입 — 현재 이미지 위에 추가")
+        fixed (char* title = join ? T("이어 붙일 사진을 선택하세요", "Choose pictures to join") : T("그림 삽입 — 현재 이미지 위에 추가", "Insert picture — add on top of this image"))
         {
             var ofn = new OPENFILENAMEW
             {
@@ -80,7 +80,7 @@ internal static unsafe class FileDialog
 
         fixed (char* filter = save ? SaveFilter : ImageFilter)
         fixed (char* ext = save ? (format == 2 ? "jpg" : "png") : null)
-        fixed (char* title = save ? "다른 이름으로 저장" : "파일 열기 — 새 편집 시작 (원본 유지)")
+        fixed (char* title = save ? T("다른 이름으로 저장", "Save as") : T("파일 열기 — 새 편집 시작 (원본 유지)", "Open file — start a new edit (original kept)"))
         {
             var ofn = new OPENFILENAMEW
             {

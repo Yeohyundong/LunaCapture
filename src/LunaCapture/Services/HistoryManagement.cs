@@ -15,14 +15,14 @@ internal readonly record struct HistoryPeriod(DateTime? Start = null, DateTime? 
 internal readonly record struct HistorySummary(int Count, long Bytes, int LinkedImages, int UnlinkedImages)
 {
     public string Description =>
-        $"기록 {Count}개  ·  예상 정리 용량 {HistoryStore.SizeText(Bytes)}" +
+        T($"기록 {Count}개  ·  예상 정리 용량 {HistoryStore.SizeText(Bytes)}" +
         (LinkedImages + UnlinkedImages > 0 ? $"\n저장 파일이 확인된 이미지 {LinkedImages}개" : "") +
-        (UnlinkedImages > 0 ? $"\n\n별도 파일을 확인할 수 없는 이미지가 {UnlinkedImages}개 있어요.\n기록에만 남아 있다면 삭제 후 복구할 수 없어요." : "");
+        (UnlinkedImages > 0 ? $"\n\n별도 파일을 확인할 수 없는 이미지가 {UnlinkedImages}개 있어요.\n기록에만 남아 있다면 삭제 후 복구할 수 없어요." : ""), $"{Qty(Count, "capture")}  ·  about {HistoryStore.SizeText(Bytes)} to be freed" + (LinkedImages > 0 ? $"\n{Qty(LinkedImages, "image")} with a saved file" : "") + (UnlinkedImages > 0 ? $"\n\n{Qty(UnlinkedImages, "image")} with no separate file found.\nIf an image exists only in your history, it can't be recovered." : ""));
 }
 
 internal readonly record struct HistoryRemoval(int Deleted, int Failed)
 {
-    public string Status => $"기록 {Deleted}개 삭제" + (Failed == 0 ? " · 별도 저장 파일 유지" : $" · {Failed}개 실패, 파일 사용 여부를 확인하세요");
+    public string Status => T($"기록 {Deleted}개 삭제" + (Failed == 0 ? " · 별도 저장 파일 유지" : $" · {Failed}개 실패, 파일 사용 여부를 확인하세요"), $"Deleted {Qty(Deleted, "capture")}" + (Failed == 0 ? " · Saved files are kept" : $" · {Failed} failed, check whether the files are in use"));
 }
 
 internal static partial class HistoryStore

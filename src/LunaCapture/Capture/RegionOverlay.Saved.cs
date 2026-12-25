@@ -39,19 +39,19 @@ internal sealed unsafe partial class RegionOverlay
         var menu = _regionButton;
         g.FillRoundRect(_creatingRegion || _preset != null ? 0xFF504779 : 0xFF36363F,
             menu.Left, menu.Top, menu.Width, menu.Height, 7 * _scale);
-        g.CenterText("저장 영역  ▾", _modeFont!, 0xFFF4F3FF, menu.Left, menu.Top, menu.Width, menu.Height);
+        g.CenterText(T("저장 영역  ▾", "Areas  ▾"), _modeFont!, 0xFFF4F3FF, menu.Left, menu.Top, menu.Width, menu.Height);
         void Extra(RECT r, string label, string key)
         {
             if (r.Width <= 0) return;
             g.FillRoundRect(Contains(r, _cursor) ? 0xFF504779 : 0xFF36363F, r.Left, r.Top, r.Width, r.Height, 7 * _scale);
             DrawKeyButton(g, r, label, key, 0xFFF4F3FF);
         }
-        Extra(_previousButton, "직전 영역", "R");
-        Extra(_delayButton, "지연 캡처 ▾", "D");
+        Extra(_previousButton, T("직전 영역", "Last area"), "R");
+        Extra(_delayButton, T("지연 캡처 ▾", "Delay ▾"), "D");
         if (!Adjusting) return;
         var ok = _confirmButton;
         g.FillRoundRect(IsRecordingMode ? 0xFFE5484D : 0xFF8B7CF6, ok.Left, ok.Top, ok.Width, ok.Height, 7 * _scale);
-        DrawKeyButton(g, ok, IsRecordingMode ? "녹화 설정" : "캡처", "Enter", 0xFFFFFFFF);
+        DrawKeyButton(g, ok, IsRecordingMode ? T("녹화 설정", "Record") : T("캡처", "Capture"), "Enter", 0xFFFFFFFF);
     }
 
     void OpenRegionMenu()
@@ -62,11 +62,11 @@ internal sealed unsafe partial class RegionOverlay
         int command;
         try
         {
-            User32.AppendMenuW(menu, Win.MF_STRING, 1, !Adjusting ? "＋ 새 영역 저장…\tS" : "＋ 새 영역 저장…");
+            User32.AppendMenuW(menu, Win.MF_STRING, 1, !Adjusting ? T("＋ 새 영역 저장…\tS", "＋ Save new area…\tS") : T("＋ 새 영역 저장…", "＋ Save new area…"));
             if (Adjusting)
             {
-                User32.AppendMenuW(menu, Win.MF_STRING, 2, _preset != null ? "현재 영역 수정…\tS" : "선택한 영역 저장…\tS");
-                User32.AppendMenuW(menu, Win.MF_STRING, 3, "선택 해제\tEsc");
+                User32.AppendMenuW(menu, Win.MF_STRING, 2, _preset != null ? T("현재 영역 수정…\tS", "Edit this area…\tS") : T("선택한 영역 저장…\tS", "Save selected area…\tS"));
+                User32.AppendMenuW(menu, Win.MF_STRING, 3, T("선택 해제\tEsc", "Clear selection\tEsc"));
             }
             if (regions.Count > 0) User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
             for (int i = 0; i < regions.Count; i++)
@@ -76,8 +76,7 @@ internal sealed unsafe partial class RegionOverlay
                 User32.AppendMenuW(menu, region == _preset ? Win.MF_CHECKED : Win.MF_STRING,
                     (nuint)(10 + i), $"{title}\t{region.Width} × {region.Height}");
             }
-            command = User32.TrackPopupMenu(menu, Win.TPM_NONOTIFY | Win.TPM_RETURNCMD,
-                _originX + _regionButton.Left, _originY + _regionButton.Bottom + 6, 0, Handle, 0);
+            command = LunaMenu.Track(menu, _originX + _regionButton.Left, _originY + _regionButton.Bottom + 6, Handle);
         }
         finally { User32.DestroyMenu(menu); }
 
@@ -153,21 +152,21 @@ internal sealed unsafe partial class RegionOverlay
         }
         if (region.Place(Desktop, anchor) is not { } placed)
         {
-            if (LunaPopup.Confirm(Handle, "저장한 영역이 현재 화면보다 커요. 크기를 수정할까요?", "저장 영역", "크기 수정"))
+            if (LunaPopup.Confirm(Handle, T("저장한 영역이 현재 화면보다 커요. 크기를 수정할까요?", "The saved area is larger than the screen. Do you want to change its size?"), T("저장 영역", "Saved area"), T("크기 수정", "Change size")))
             {
                 var smaller = region with { Width = Math.Min(region.Width, Desktop.Width), Height = Math.Min(region.Height, Desktop.Height) };
                 EditRegion(LocalRect(smaller.Place(Desktop)!.Value), region);
             }
             return;
         }
-        _placementNotice = region.App != null && anchor == null ? "앱 창을 찾지 못했어요. " : null;
+        _placementNotice = region.App != null && anchor == null ? T("앱 창을 찾지 못했어요. ", "Couldn't find the app window. ") : null;
         RECT local = LocalRect(placed);
         var center = new POINT { X = local.Left + local.Width / 2, Y = local.Top + local.Height / 2 };
         if (!Contains(MonitorAt(center), center))
         {
             local = new RECT(_homeMonitor.Left, _homeMonitor.Top, _homeMonitor.Left + placed.Width, _homeMonitor.Top + placed.Height);
             MoveRegion(local, 0, 0);
-            _placementNotice = "화면 위치가 바뀌었어요. ";
+            _placementNotice = T("화면 위치가 바뀌었어요. ", "The screen layout has changed. ");
         }
         else _selection = local;
         _adjusting = false;
@@ -199,7 +198,7 @@ internal sealed unsafe partial class RegionOverlay
                     _preset = saved;
                     _selection = LocalRect(new RECT(saved.X, saved.Y, saved.X + saved.Width, saved.Y + saved.Height));
                     _creatingRegion = false;
-                    _placementNotice = "저장했어요. ";
+                    _placementNotice = T("저장했어요. ", "Saved. ");
                     LayoutModeButtons();
                     Invalidate();
                 }

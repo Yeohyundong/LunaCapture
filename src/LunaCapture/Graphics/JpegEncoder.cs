@@ -69,7 +69,7 @@ internal static class JpegEncoder
     public static void Write(PixelImage img, Stream output, int quality = 92)
     {
         if (img.Width > MaxSide || img.Height > MaxSide)
-            throw new IOException($"JPG는 한 변이 {MaxSide}픽셀을 넘을 수 없어요. PNG로 저장해 주세요.");
+            throw new IOException(T($"JPG는 한 변이 {MaxSide}픽셀을 넘을 수 없어요. PNG로 저장해 주세요.", $"JPG images can't be larger than {MaxSide} pixels per side. Save as PNG instead."));
         int scale = quality < 50 ? 5000 / quality : 200 - quality * 2;
         int[] luma = Scale(LumaQuant, scale), chroma = Scale(ChromaQuant, scale);
 

@@ -1,10 +1,25 @@
 # LunaCapture 인수인계
 
 - 문서 갱신일: 2026-12-25 (한국 시간)
-- 코드 기준 버전: **1.4.14** (`src/LunaCapture/LunaCapture.csproj`)
+- 코드 기준 버전: **1.4.15** (`src/LunaCapture/LunaCapture.csproj`)
 - 1.2.15 공개 릴리스는 1.2.10 이후의 변경 사항을 모은다. 1.2.11~1.2.14의 작업 이력은 아래에 유지하고, 사용자용 CHANGELOG는 1.2.15 한 항목으로 통합했다.
 - 저장소: <https://github.com/Yeohyundong/LunaCapture> / 기본 브랜치 `main`
 - 시작할 때 Git 상태·현재 버전·요청 범위를 다시 확인한다. 아래 배포 결과는 이전 작업에서 확인한 사실이며 실시간 원격 조회 결과가 아니다.
+
+## 1.4.15 영어 지원, 정밀 화질 개선, 앱 디자인 메뉴
+
+- 화면 문구는 모두 `T("한국어", "English")`다. `Services/Lang.cs`가 설정과 Windows 표시 언어로 고르며 `global using static`이라 어디서나 쓸 수 있다. 새 문구 규칙은 [AGENTS.md](../AGENTS.md)에 있다.
+- 처음 쓰는 사람은 `auto`, 언어 값이 없는 기존 설정 파일은 `ko`로 읽어 쓰던 사람의 화면이 바뀌지 않는다. 설정 → 시스템에서 바꾸면 바로 적용된다.
+- 업데이트 내역의 영어는 `CHANGELOG.json`의 `changesEn`이다. 1.4.12부터 있으며 없는 버전은 영어 화면에서 숨긴다.
+- 자체 검사는 한국어로 고정해 실행하고(`Lang.Fixed`), `LangSelfTest`가 영어 문구와 툴바 배치를 history selftest 안에서 확인한다. 설치 도우미(`LunaCapture.Maintenance`)와 로그는 한국어다.
+- 개인정보 처리방침은 `PRIVACY.en.md`, Store 영어 소개 글은 `store/listing.en.md`다. 영어 README, 홈페이지, Store 스크린샷은 아직 없다.
+- 업데이트 내역은 버전별 카드(`ReleaseNotesView`)로, 팝업 메뉴와 입력 칸, 날짜 선택은 앱이 직접 그린다. 파일과 폴더 선택 창은 Windows 기본이다.
+- `PhotoDialog`에서 2배와 4배 아래에 **기본**과 **정밀**을 고른다. 처음 값은 기본이다.
+- 정밀은 4xNomosWebPhoto_RealPLKSR(CC BY 4.0, 약 30MB)이다. `PhotoModels.Precise`가 만든 사람의 GitHub Release에서 받는다. 주변을 더 넓게 보는 모델이라 `ModelInference.Enhance`가 조각 경계를 원본 기준 16px 폭으로 겹쳐 잇는다. 기본보다 10배쯤 느리고 흰 배경이 살짝 어두워질 수 있어 글자 캡처에는 기본을 권한다.
+- 기본과 정밀 모두 확대 후 `Pixels.Sharpen`이 밝기만 약하게 선명하게 한다. 배율에 맞춰 흐림 크기가 바뀌고 투명도는 건드리지 않는다. Image Lab에는 이 보정이 없으므로 결과가 서로 다르다.
+- 여러 소형 모델을 비교한 결과 정밀 모델이 털과 머리카락에서 가장 자연스러웠다. 1GB급 생성 모델은 앱의 취지와 맞지 않아 제외했다.
+- `tools/UpdateSmoke.cs`는 시험용 부모 프로세스의 실행 파일 정보를 읽을 수 있을 때까지 기다린다. 막 시작한 프로세스에서 이 값이 비어 가끔 `업데이트 대상 프로세스 오류`로 실패했다. 실제 업데이트의 부모는 이미 실행 중인 앱이라 `Maintenance.cs`는 바꾸지 않았다.
+- [1.4.15 검수 기록](QA-1.4.15.md)에 검사 결과와 확인하지 못한 범위를 정리했다.
 
 ## Microsoft Store판 준비 (버전 변경 없음)
 
@@ -48,7 +63,7 @@
 
 - 1.4.10 배포판에서는 캔버스 메뉴나 우클릭으로 배경 제거(BiRefNet Lite)와 화질 개선(Real-ESR General x4v3의 2배, 4배 출력)을 연다. `Editor/PhotoDialog.cs`와 `Editor/EditorWindow.Photo.cs`가 대상과 적용 범위를 정한다. 전체 확대에서는 주석을 비례 조정하고 모자이크나 덮기 표시가 있으면 합성 후 확대한다. 영역은 잘라서 합성하고 삽입 그림은 배치를 유지한다. `CanvasHistory`는 다시 실행할 때 처리 결과를 그대로 사용한다.
 - 실행 파일에는 모델을 넣지 않는다. `Imaging/PhotoModels.cs`가 사용자가 적용을 누른 뒤에만 GitHub에서 ONNX Runtime 1.31.1 x64 ZIP과 필요한 ONNX 모델을 받는다. 길이와 SHA-256을 확인한 뒤 `%LOCALAPPDATA%\LunaCapture\Models`에 설치한다. 두 기능의 다운로드 합계는 약 269MB, 압축 해제 후 보관 용량은 약 203MB다. 앱 제거 시 내용이 확인되는 파일만 정리한다.
-- `Imaging/PhotoWorker.cs`는 별도 프로세스에서 CPU로 처리한다. 원본과 결과는 파이프로만 전달한다. `Imaging/AiPixels.cs`, `Imaging/ModelInference.cs`는 Image Lab과 같은 처리 코드다. [BiRefNet Lite 변환본](https://huggingface.co/AssetFurnace/birefnet-lite-onnx)은 MIT, [Real-ESR General 변환본](https://huggingface.co/Heliosoph/realesrgan-onnx)은 BSD-3-Clause로 표시된다. 라이선스와 런타임 고지문은 `Imaging/Notices`에서 실행 파일에 포함시킨다.
+- `Imaging/PhotoWorker.cs`는 별도 프로세스에서 CPU로 처리한다. 원본과 결과는 파이프로만 전달한다. `Imaging/AiPixels.cs`, `Imaging/ModelInference.cs`는 1.4.14까지 Image Lab과 같은 처리 코드다. [BiRefNet Lite 변환본](https://huggingface.co/AssetFurnace/birefnet-lite-onnx)은 MIT, [Real-ESR General 변환본](https://huggingface.co/Heliosoph/realesrgan-onnx)은 BSD-3-Clause로 표시된다. 라이선스와 런타임 고지문은 `Imaging/Notices`에서 실행 파일에 포함시킨다.
 - `--history-selftest`의 `Editor/PhotoTools.SelfTest.cs`는 다운로드 없이 처리 결과를 대입해 100~200% 배율, 선택 범위, 가림과 주석, 실행 취소와 다시 실행을 점검한다. 실제 모델 검증은 별도 격리 폴더에서 최초 다운로드, 재사용, 처리 취소 및 Image Lab과의 픽셀 비교를 진행한다.
 - [1.4.10 검수 기록](QA-1.4.10.md)에 실제 모델 실행, 모의 입력과 업데이트 검사 범위를 정리했다.
 
@@ -78,6 +93,7 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 | 진입·트레이·창 관리 | `Program.cs`, `TrayApp.cs`, `TrayApp.History.cs`, `TrayApp.PrintScreen.cs` |
 | 설치본 제거·데이터 선택 | `Editor/LunaPopup.Uninstall.cs`, `Editor/UninstallFlow.cs`, `Services/UninstallPlan.cs`, `Services/Installer.cs` |
 | 알림·확인창 | `Editor/LunaPopup.cs`, `Recording/PanelWindow.cs`, `TrayApp.cs` |
+| 메뉴·입력칸 | 모든 팝업 메뉴 `Editor/LunaMenu.cs`(검사 `LunaMenuSelfTest.cs`), 입력칸·닫기 버튼·체크박스 `Editor/ValuePanel.cs` |
 | 캡처·파일명 | `Capture/RegionOverlay.cs`, `Capture/CaptureFileName.cs`, `Editor/SettingsWindow.cs` |
 | 캡처 영역 조정과 재사용 | Capture/CaptureArea.cs, Capture/RegionOverlay.Adjust.cs, Capture/RegionOverlay.Saved.cs, Capture/RegionOverlay.SelfTest.cs |
 | 직전 영역 단축키와 지연 캡처 | TrayApp.Capture.cs, TrayApp.PrintScreen.cs, Capture/CaptureCountdown.cs, Services/CaptureHotkey.cs, Editor/HotkeySettingsWindow.cs |
@@ -97,11 +113,12 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 | 기록 | `Services/HistoryStore.cs`, `Services/HistoryManagement.cs`, `Editor/HistoryPanel.cs`, `Editor/HistoryWindow.cs`, `Editor/HistoryDeleteButton.cs` |
 | 도형 꼬리·편집 화면 배율 | `Editor/ShapeTail.cs`, `Editor/EditorWindow.Shapes.cs`, `Editor/EditorWindow.Zoom.cs` |
 | 모자이크·블러·딤드·네온 강조선 | `Editor/EditorWindow.Masks.cs`, `Editor/Annotations.cs`, `Editor/BlurFilter.cs`, `Editor/MaskGlow.cs`, `Editor/Composer.cs` |
+| 언어 | `Services/Lang.cs`, `Services/LangSelfTest.cs` |
 | 설정 | `Services/AppSettings.cs`, `Services/PhotoOutput.cs`, `Editor/SettingsWindow.cs`, `TrayApp.Settings.cs`, `Editor/EditorWindow.Settings.cs` |
 | GIF·동영상 | `TrayApp.Recording.cs`, `Recording/`, `Gif/`, `Editor/GifTrimWindow.cs` |
 | 클립보드 | `Services/ClipboardService.cs` |
 | 설치·업데이트 | `Services/Installer.cs`, `Services/UpdateService.cs`, `Services/UpdateInstaller.cs`, `Services/ReleaseChannel.cs`, `TrayApp.Updates.cs`, `Editor/UpdateFailureWindow.cs`, `src/LunaCapture.Maintenance/` |
-| 업데이트 내역 | `Services/ReleaseNotes.cs`, `Editor/UpdateNotesWindow.cs`, 루트 `CHANGELOG.json` |
+| 업데이트 내역 | `Services/ReleaseNotes.cs`, `Editor/UpdateNotesWindow.cs`, 버전별 카드 목록 `Editor/ReleaseNotesView.cs`(설치 창의 업데이트 화면과 함께 사용), 루트 `CHANGELOG.json` |
 | 앱 내 피드백 | `Editor/FeedbackWindow.cs`, `Services/FeedbackClient.cs`, `Services/ReleaseChannel.cs` |
 | 네이티브 API·메모리·그림 | `Interop/`, `Graphics/` |
 
@@ -221,9 +238,15 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 - 100·125·150·200% 배율을 모의 설정한 별도 검사 창에서 한글과 긴 경로 줄바꿈, 스크롤, 버튼 영역, 취소 기본값, 단축키, 알림 본문·닫기·타이머를 확인했다. 입력은 모의 처리했으며 실제 다중 모니터 간 이동과 포커스 복귀는 별도로 시험하지 않았다.
 - 로컬 Native AOT 배포본에서 history·update·feedback·gif·recording 통과. 배포 폴더와 ZIP 7개 파일 일치 확인. 1.2.2·1.2.21 호환 및 격리된 업데이트 취소·복구·교체 통과.
 
+### 화면 요소 공통 규칙
+
+- 메뉴는 `TrackPopupMenu` 대신 `LunaMenu.Track`으로 띄운다. HMENU를 만드는 방법과 반환값은 같다. 포커스를 가져가지 않으며, 메뉴 밖 클릭은 메뉴를 닫고 아래 창에도 전달한다.
+- 입력칸은 `ValuePanel`의 `Edit`와 `MultilineEdit`를 사용한다. 스크롤 막대, 테두리, 색은 앱이 그린다.
+- 파일 열기·저장과 폴더 선택 창만 Windows 기본 창을 사용한다.
+
 ### 1.3.1 — 캡처 기록 관리
 
-- HistoryWindow와 HistoryWindow.Controls가 전체·종류별·기간별 목록과 선택 개수/용량을 표시한다. 선택은 ID 단위로 유지하고 필터 변경 시 해제한다. Ctrl+A와 결과 삭제는 현재 필터에만 적용한다. 기간 직접 지정은 HistoryPeriodWindow의 Windows 날짜 선택기 두 개를 사용한다.
+- HistoryWindow와 HistoryWindow.Controls가 전체·종류별·기간별 목록과 선택 개수/용량을 표시한다. 선택은 ID 단위로 유지하고 필터 변경 시 해제한다. Ctrl+A와 결과 삭제는 현재 필터에만 적용한다. 기간 직접 지정은 HistoryPeriodWindow가 직접 그리는 달력을 사용한다.
 - HistoryManagement에서 용량과 별도 이미지 경로 유무를 집계한다. 사용자가 따로 내보낸 모든 경로는 추적할 수 없으므로 ‘파일을 확인할 수 없음’으로 안내한다. 별도 저장 파일은 삭제·집계하지 않는다. 기록 창과 편집 패널은 삭제 후 서로 갱신한다.
 - HistoryRetentionDays 기본값은 0이다. 7·30·90·180일은 로컬 날짜 기준으로 오늘을 포함한다. 설정 확인 시 바로 정리한다. TrayApp.History가 앱 시작 시와 매시간 검사하며 기록 보관 중단 중에는 실행하지 않는다. 활성 편집 문서는 자동 정리에서 제외하고 기존 개수 제한은 유지한다.
 - HistoryManagementSelfTest를 history 검사에 포함했다. 날짜 경계, 별도 파일이 없을 때의 경고 수, 필터 교집합, 보관 중단·활성 편집 예외, 기간·전체 삭제와 실제 저장 파일 보존을 확인한다.

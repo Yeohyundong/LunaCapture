@@ -1,3 +1,4 @@
+using LunaCapture.Editor;
 using LunaCapture.Interop;
 using LunaCapture.Services;
 
@@ -62,33 +63,33 @@ internal sealed unsafe partial class RegionOverlay
 
     string CaptureHint()
     {
-        if (_creatingRegion) return "저장할 영역을 드래그하세요. Esc로 돌아갈 수 있어요.";
+        if (_creatingRegion) return T("저장할 영역을 드래그하세요. Esc로 돌아갈 수 있어요.", "Drag the area you want to save. Press Esc to go back.");
         if (_mouseDown && !Adjusting)
-            return "Space를 누른 채 움직이면 영역이 이동해요. Shift를 누르고 놓으면 크기를 조정해요.";
+            return T("Space를 누른 채 움직이면 영역이 이동해요. Shift를 누르고 놓으면 크기를 조정해요.", "Hold Space to move the area. Release with Shift held to adjust its size.");
         if (!_showKeys && !_mouseDown)
         {
-            if (HitModeButton(_cursor) == 0) return "사진으로 캡처해요. (1)";
-            if (HitModeButton(_cursor) == 1) return "화면을 녹화해요. (2)";
-            if (Contains(_confirmButton, _cursor)) return IsRecordingMode ? "녹화 설정을 열어요. (Enter)" : "선택한 영역을 캡처해요. (Enter)";
-            if (Contains(_previousButton, _cursor)) return "직전 영역을 불러와 위치와 크기를 조정해요. (R)";
-            if (Contains(_delayButton, _cursor)) return "캡처할 때까지 기다릴 시간을 선택해요. (D)";
+            if (HitModeButton(_cursor) == 0) return T("사진으로 캡처해요. (1)", "Capture a picture. (1)");
+            if (HitModeButton(_cursor) == 1) return T("화면을 녹화해요. (2)", "Record the screen. (2)");
+            if (Contains(_confirmButton, _cursor)) return IsRecordingMode ? T("녹화 설정을 열어요. (Enter)", "Open recording settings. (Enter)") : T("선택한 영역을 캡처해요. (Enter)", "Capture the selected area. (Enter)");
+            if (Contains(_previousButton, _cursor)) return T("직전 영역을 불러와 위치와 크기를 조정해요. (R)", "Bring back the last area and adjust it. (R)");
+            if (Contains(_delayButton, _cursor)) return T("캡처할 때까지 기다릴 시간을 선택해요. (D)", "Choose how long to wait before capturing. (D)");
         }
         if (Contains(_delayButton, _cursor)) return Adjusting
-            ? "선택한 시간이 지나면 이 영역을 바로 캡처해요."
-            : "시간이 지나면 화면이 멈춰요. 그때 캡처할 곳을 고르세요.";
-        if (Contains(_previousButton, _cursor)) return "직전 영역을 불러와 위치와 크기를 조정해요.";
+            ? T("선택한 시간이 지나면 이 영역을 바로 캡처해요.", "This area is captured as soon as the time is up.")
+            : T("시간이 지나면 화면이 멈춰요. 그때 캡처할 곳을 고르세요.", "The screen freezes when the time is up. Then pick what to capture.");
+        if (Contains(_previousButton, _cursor)) return T("직전 영역을 불러와 위치와 크기를 조정해요.", "Bring back the last area and adjust it.");
         if (Adjusting)
         {
             if (_preset != null)
             {
                 string name = _preset.Name.Length > 16 ? _preset.Name[..15] + "…" : _preset.Name;
-                return $"{_placementNotice}{name}  (S로 수정, Enter로 확정, Esc로 해제)";
+                return T($"{_placementNotice}{name}  (S로 수정, Enter로 확정, Esc로 해제)", $"{_placementNotice}{name}  (S to edit, Enter to confirm, Esc to clear)");
             }
-            return "테두리를 끌어 크기를 맞추고 방향키로 옮기세요. Enter로 확정하고 Esc로 취소해요.";
+            return T("테두리를 끌어 크기를 맞추고 방향키로 옮기세요. Enter로 확정하고 Esc로 취소해요.", "Drag the edges to resize and use the arrow keys to move. Enter to confirm, Esc to cancel.");
         }
-        return IsRecordingMode ? "드래그로 녹화할 영역을 고르거나 창을 클릭하세요. Enter로 이 모니터를 선택해요."
-            : AppSettings.Current.AdjustCaptureArea ? "드래그한 뒤 영역을 조정하세요. 창은 클릭하고 전체 화면은 Enter를 누르세요."
-            : "영역을 드래그하거나 창을 클릭하세요. Shift를 누른 채 놓으면 영역을 조정할 수 있어요.";
+        return IsRecordingMode ? T("드래그로 녹화할 영역을 고르거나 창을 클릭하세요. Enter로 이 모니터를 선택해요.", "Drag an area to record or click a window. Press Enter for this whole monitor.")
+            : AppSettings.Current.AdjustCaptureArea ? T("드래그한 뒤 영역을 조정하세요. 창은 클릭하고 전체 화면은 Enter를 누르세요.", "Drag, then adjust the area. Click for a window, press Enter for the full screen.")
+            : T("영역을 드래그하거나 창을 클릭하세요. Shift를 누른 채 놓으면 영역을 조정할 수 있어요.", "Drag an area or click a window. Release with Shift held to adjust the area.");
     }
 
     void OpenDelayMenu()
@@ -98,8 +99,7 @@ internal sealed unsafe partial class RegionOverlay
         int seconds;
         try
         {
-            seconds = User32.TrackPopupMenu(menu, Win.TPM_NONOTIFY | Win.TPM_RETURNCMD,
-                _originX + _delayButton.Left, _originY + _delayButton.Bottom + 6, 0, Handle, 0);
+            seconds = LunaMenu.Track(menu, _originX + _delayButton.Left, _originY + _delayButton.Bottom + 6, Handle);
         }
         finally { User32.DestroyMenu(menu); }
         SelectDelay(seconds);

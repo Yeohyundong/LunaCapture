@@ -114,12 +114,12 @@ internal static class UpdateSelfTest
         UpdateInstaller.ReplaceExecutable(next, target, backup);
         Check(File.ReadAllText(target) == "second" && File.ReadAllText(backup) == "old", "subsequent replacement with an existing backup");
         Check(!UpdateInstaller.IsStageDirectory(dir), "arbitrary helper directory accepted");
-        string skippedVersions = ReleaseNotes.Between(new Version(1, 2, 2), new Version(1, 2, 4));
+        string skippedVersions = ReleaseNotes.Format(ReleaseNotes.Between(new Version(1, 2, 2), new Version(1, 2, 4)));
         Check(skippedVersions.Contains("1.2.3") && skippedVersions.Contains("1.2.4"), "skipped versions must all be included");
         Check(!skippedVersions.Contains("1.2.2") && !skippedVersions.Contains("1.2.5"), "exclude current and future versions");
         Check(skippedVersions.IndexOf("1.2.4", StringComparison.Ordinal) < skippedVersions.IndexOf("1.2.3", StringComparison.Ordinal), "newest notes first");
-        Check(ReleaseNotes.Between(new Version(1, 2, 4), new Version(1, 2, 4)) == "", "no notes for unchanged version");
-        Check(ReleaseNotes.History(new Version(1, 2, 4)).Contains("1.0.0"), "past version history");
+        Check(ReleaseNotes.Between(new Version(1, 2, 4), new Version(1, 2, 4)).Length == 0, "no notes for unchanged version");
+        Check(ReleaseNotes.History(new Version(1, 2, 4)).Any(x => x.Version == new Version(1, 0, 0)), "past version history");
         string notesJson = """
         [{"version":"9.0.0","date":"2026-11-10","changes":["future update"]},
         {"version":"8.0.0","date":"2026-11-09","changes":["intermediate update"]}]
@@ -140,6 +140,10 @@ internal static class UpdateSelfTest
         Check(downloadedNotes.Contains("future update") && downloadedNotes.Contains("intermediate update"), "load future notes from verified ZIP");
         File.WriteAllText(Path.Combine(notesStage, "CHANGELOG.json"), "invalid");
         Check(ReleaseNotes.ForUpdate(new Version(1, 2, 2), new Version(1, 2, 4), notesStage).Contains("1.2.3"), "bad notes fall back without blocking updates");
+        var missingNotes = ReleaseNotes.EntriesForUpdate(new Version(1, 2, 2), new Version(9, 0, 0), notesStage);
+        Check(missingNotes[0].Version == new Version(9, 0, 0) && missingNotes[0].Changes.Length == 1 && missingNotes.Any(x => x.Version == new Version(1, 2, 3)),
+            "missing target notes still list the target version first");
+        Check(Editor.ReleaseNotesView.DateText("2026-01-09") == "2026년 1월 9일" && Editor.ReleaseNotesView.DateText("") == "", "readable release date");
         Reject(() => ReleaseNotes.Parse(notesJson.Replace("8.0.0", "9.0.0")), "duplicate notes versions accepted");
         Reject(() => ReleaseNotes.Parse(notesJson.Replace("future update", "")), "empty notes accepted");
         File.WriteAllText(Path.Combine(dir, "release-notes-example.txt"), skippedVersions);

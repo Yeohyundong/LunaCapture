@@ -23,7 +23,7 @@ internal sealed partial class TrayApp
             var result = HistoryStore.Remove(expired);
             _history?.Reload();
             _editor?.ReloadHistory();
-            if (result.Failed > 0) Notify("기록 자동 정리", result.Status, Win.NIIF_WARNING, () => OpenHistory(), "기록 열기");
+            if (result.Failed > 0) Notify(T("기록 자동 정리", "History cleanup"), result.Status, Win.NIIF_WARNING, () => OpenHistory(), T("기록 열기", "Open history"));
         }
         catch (Exception ex) { Log.Error(ex); }
     }
@@ -37,7 +37,7 @@ internal sealed partial class TrayApp
         {
             var doc = OpenEntryAsDocument(entry);
             if (doc == null) continue;
-            OpenEditor(doc, "최근 캡처를 열었어요");
+            OpenEditor(doc, T("최근 캡처를 열었어요", "Opened your latest capture"));
             return;
         }
 
@@ -68,7 +68,7 @@ internal sealed partial class TrayApp
             }
         }
         catch (Exception ex) { Log.Error(ex); }
-        LunaPopup.Alert(owner, "이미지를 열지 못했어요. 파일이 손상되었거나 너무 큰지 확인해 주세요.\nPNG, JPG, BMP, GIF(첫 장)를 지원해요.", "파일 열기", warning: true);
+        LunaPopup.Alert(owner, T("이미지를 열지 못했어요. 파일이 손상되었거나 너무 큰지 확인해 주세요.\nPNG, JPG, BMP, GIF(첫 장)를 지원해요.", "Couldn't open the image. Check that the file isn't damaged or too large.\nPNG, JPG, BMP and GIF (first frame) are supported."), T("파일 열기", "Open file"), warning: true);
         return null;
     }
 
@@ -94,12 +94,12 @@ internal sealed partial class TrayApp
             var result = JoinDialog.Show(owner,entries,_editor?.CurrentHistoryId,Edit,
                 image => ClipboardService.SetImage(Handle,image));
             editing = result.Editing;
-            if (result.Copied) Notify("이어 붙이기","사진을 한 장으로 복사했어요.",Win.NIIF_INFO);
+            if (result.Copied) Notify(T("이어 붙이기", "Join images"),T("사진을 한 장으로 복사했어요.", "Joined and copied as one picture."),Win.NIIF_INFO);
         }
         catch (Exception ex)
         {
             Log.Error(ex);
-            LunaPopup.Alert(owner,"사진을 불러오지 못했어요. 파일을 확인해 주세요.","이어 붙이기",warning:true);
+            LunaPopup.Alert(owner,T("사진을 불러오지 못했어요. 파일을 확인해 주세요.", "Couldn't load the pictures. Please check the files."),T("이어 붙이기", "Join images"),warning:true);
         }
         finally
         {
@@ -115,7 +115,7 @@ internal sealed partial class TrayApp
         if (_history != null) { _history.BringToFront(); return; }
         if (Settings.HistoryMax <= 0)
         {
-            Notify("캡처 기록이 꺼져 있어요", "트레이 메뉴 › 설정 › 저장과 기록 › 캡처 기록 보관에서 켤 수 있어요.", Win.NIIF_INFO);
+            Notify(T("캡처 기록이 꺼져 있어요", "History is turned off"), T("트레이 메뉴 › 설정 › 저장과 기록 › 캡처 기록 보관에서 켤 수 있어요.", "You can turn it on in tray menu › Settings › Saving › Keep capture history."), Win.NIIF_INFO);
             return;
         }
         try
@@ -127,7 +127,7 @@ internal sealed partial class TrayApp
         catch (Exception ex)
         {
             Log.Error(ex);
-            Notify("캡처 기록을 열지 못했어요", ex.Message, Win.NIIF_WARNING);
+            Notify(T("캡처 기록을 열지 못했어요", "Couldn't open your history"), ex.Message, Win.NIIF_WARNING);
         }
     }
 
@@ -140,7 +140,7 @@ internal sealed partial class TrayApp
         var doc = OpenEntryAsDocument(e);
         if (doc == null)
         {
-            Notify("원본을 찾을 수 없어요", "기록 파일이 지워졌어요.", Win.NIIF_WARNING);
+            Notify(T("원본을 찾을 수 없어요", "Couldn't find the original"), T("기록 파일이 지워졌어요.", "The history file was deleted."), Win.NIIF_WARNING);
             return;
         }
         OpenEditor(doc, EditorWindow.HistoryOpenedStatus);

@@ -56,7 +56,7 @@ internal sealed unsafe class GdiSurface : IDisposable
         if (copied == 0)
         {
             s.Dispose();
-            throw new InvalidOperationException("화면을 읽지 못했어요. 잠시 후 다시 시도해 주세요.");
+            throw new InvalidOperationException(T("화면을 읽지 못했어요. 잠시 후 다시 시도해 주세요.", "Couldn't read the screen. Please try again in a moment."));
         }
         Gdi32.GdiFlush();
         return s;

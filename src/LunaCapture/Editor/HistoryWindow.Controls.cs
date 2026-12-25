@@ -6,8 +6,8 @@ namespace LunaCapture.Editor;
 internal sealed unsafe partial class HistoryWindow
 {
     static readonly string[] Kinds = ["", "image", "gif", "mp4"];
-    static readonly string[] Labels = ["전체", "이미지", "GIF", "동영상"];
-    static readonly string[] Periods = ["전체 기간", "오늘", "최근 7일", "최근 30일", "7일 이전", "30일 이전", "90일 이전", "직접 지정…"];
+    static string[] Labels => [T("전체", "All"), T("이미지", "Images"), "GIF", T("동영상", "Videos")];
+    static string[] Periods => [T("전체 기간", "Any time"), T("오늘", "Today"), T("최근 7일", "Last 7 days"), T("최근 30일", "Last 30 days"), T("7일 이전", "Over 7 days old"), T("30일 이전", "Over 30 days old"), T("90일 이전", "Over 90 days old"), T("직접 지정…", "Choose dates…")];
     const int Period = 4, Retention = 5, All = 6, Delete = 7, DeleteAll = 8, Join = 9;
     readonly Dictionary<int, RECT> _controls = [];
     int _controlHover = -1, _preset;
@@ -47,12 +47,12 @@ internal sealed unsafe partial class HistoryWindow
             }
         }
 
-        g.Text("캡처 기록", _title!, TextMain, margin, Px(31) - g.LineHeight(_title!) / 2);
-        string summary = $"{_all.Count} / {AppSettings.Current.HistoryMax}개  ({HistoryStore.SizeText(_totalBytes)})";
-        g.Text(summary, _body!, TextSub, margin + g.MeasureWidth("캡처 기록", _title!) + Px(14), Px(31) - g.LineHeight(_body!) / 2);
+        g.Text(T("캡처 기록", "History"), _title!, TextMain, margin, Px(31) - g.LineHeight(_title!) / 2);
+        string summary = T($"{_all.Count} / {AppSettings.Current.HistoryMax}개  ({HistoryStore.SizeText(_totalBytes)})", $"{_all.Count} / {AppSettings.Current.HistoryMax} items  ({HistoryStore.SizeText(_totalBytes)})");
+        g.Text(summary, _body!, TextSub, margin + g.MeasureWidth(T("캡처 기록", "History"), _title!) + Px(14), Px(31) - g.LineHeight(_body!) / 2);
         int days = HistoryStore.RetentionDays;
-        Button(Retention, right - Px(250), 14, 142, days == 0 ? "자동 정리 꺼짐" : $"자동 정리 {days}일", days > 0);
-        Button(DeleteAll, right - Px(100), 14, 100, Filtered ? "결과 삭제" : "전체 삭제", danger: true, enabled: _entries.Count > 0);
+        Button(Retention, right - Px(250), 14, 142, days == 0 ? T("자동 정리 꺼짐", "Auto cleanup off") : T($"자동 정리 {days}일", $"Auto cleanup {days} days"), days > 0);
+        Button(DeleteAll, right - Px(100), 14, 100, Filtered ? T("결과 삭제", "Delete results") : T("전체 삭제", "Delete all"), danger: true, enabled: _entries.Count > 0);
 
         int x = margin;
         for (int i = 0; i < Labels.Length; i++)
@@ -64,22 +64,22 @@ internal sealed unsafe partial class HistoryWindow
         Button(Period, x + Px(6), 64, _periodLabel.Length > 15 ? 210 : 126, _periodLabel, _period != default);
         int y = Narrow ? 108 : 64;
         bool all = _entries.Count > 0 && _selection.Count == _entries.Count;
-        Button(All, right - Px(228), y, 104, all ? "선택 해제" : "전체 선택", enabled: _entries.Count > 0);
-        Button(Delete, right - Px(116), y, 116, _selection.Count == 0 ? "선택 삭제" : $"선택 {_selection.Count}개 삭제",
+        Button(All, right - Px(228), y, 104, all ? T("선택 해제", "Clear selection") : T("전체 선택", "Select all"), enabled: _entries.Count > 0);
+        Button(Delete, right - Px(116), y, 116, _selection.Count == 0 ? T("선택 삭제", "Delete selected") : T($"선택 {_selection.Count}개 삭제", $"Delete {_selection.Count}"),
             danger: true, enabled: _selection.Count > 0);
 
         int baseline = HeaderH - Px(22);
         string hint = _status.Length > 0 ? _status : _selection.Count > 0
-            ? $"{_selection.Count}개 선택  ({HistoryStore.SizeText(_selection.Sum(id => _sizes[id]))})   Esc 선택 해제"
-            : Filtered ? $"검색 결과 {_entries.Count}개  ({HistoryStore.SizeText(_visibleBytes)})   결과 삭제는 현재 조건에만 적용돼요."
-            : "사진을 여러 장 선택하면 이어 붙일 수 있어요.   Ctrl+A 전체 선택";
+            ? T($"{_selection.Count}개 선택  ({HistoryStore.SizeText(_selection.Sum(id => _sizes[id]))})   Esc 선택 해제", $"{_selection.Count} selected  ({HistoryStore.SizeText(_selection.Sum(id => _sizes[id]))})   Esc to clear")
+            : Filtered ? T($"검색 결과 {_entries.Count}개  ({HistoryStore.SizeText(_visibleBytes)})   결과 삭제는 현재 조건에만 적용돼요.", $"{Qty(_entries.Count, "result")}  ({HistoryStore.SizeText(_visibleBytes)})   Delete results removes only these.")
+            : T("사진을 여러 장 선택하면 이어 붙일 수 있어요.   Ctrl+A 전체 선택", "Select several pictures to join them.   Ctrl+A to select all");
         g.Text(hint, _small!, _status.Length > 0 ? 0xFF77DAC0 : _selection.Count > 0 ? 0xFFC6BCFF : 0xFFB1B1C0,
             margin, baseline - g.LineHeight(_small!) / 2);
         if (_selection.Count >= 2)
-            Button(Join, right-Px(126), Narrow ? 147 : 103, 126, "이어 붙이기…", active:true);
+            Button(Join, right-Px(126), Narrow ? 147 : 103, 126, T("이어 붙이기…", "Join images…"), active:true);
         else if (!Narrow && _status.Length == 0)
         {
-            const string note = "표시 용량은 별도 저장 파일 제외";
+            string note = T("표시 용량은 별도 저장 파일 제외", "Sizes exclude files saved separately");
             g.Text(note, _small!, TextSub, right - g.MeasureWidth(note, _small!), baseline - g.LineHeight(_small!) / 2);
         }
     }
@@ -96,8 +96,8 @@ internal sealed unsafe partial class HistoryWindow
             case Join: JoinSelected(); break;
             case Delete: DeleteSelected(); break;
             case DeleteAll:
-                string scope = Filtered ? $"{Labels[_kind]} · {_periodLabel} 조건에 맞는" : "전체";
-                DeleteEntries([.. _entries], $"{scope} 기록 {_entries.Count}개를 삭제할까요?");
+                string scope = Filtered ? T($"{Labels[_kind]} · {_periodLabel} 조건에 맞는", $"{Labels[_kind]} · {_periodLabel}: delete") : T("전체", "Delete all");
+                DeleteEntries([.. _entries], T($"{scope} 기록 {_entries.Count}개를 삭제할까요?", $"{scope} {Qty(_entries.Count, "capture")}?"));
                 break;
         }
     }
@@ -112,8 +112,7 @@ internal sealed unsafe partial class HistoryWindow
         {
             for (int i = 0; i < labels.Length; i++)
                 User32.AppendMenuW(menu, Win.MF_STRING | (i == selected ? Win.MF_CHECKED : 0), (nuint)(i + 1), labels[i]);
-            return User32.TrackPopupMenu(menu, Win.TPM_RIGHTBUTTON | Win.TPM_RETURNCMD | Win.TPM_NONOTIFY,
-                pt.X, pt.Y, 0, Handle, 0) - 1;
+            return LunaMenu.Track(menu, pt.X, pt.Y, Handle) - 1;
         }
         finally { User32.DestroyMenu(menu); }
     }
@@ -154,7 +153,7 @@ internal sealed unsafe partial class HistoryWindow
     void PickRetention()
     {
         var choices = HistoryStore.RetentionOptions;
-        int index = Choose(Retention, choices.Select(n => n == 0 ? "자동 정리 끄기" : $"최근 {n}일 보관").ToArray(),
+        int index = Choose(Retention, choices.Select(n => n == 0 ? T("자동 정리 끄기", "Turn off auto cleanup") : T($"최근 {n}일 보관", $"Keep the last {n} days")).ToArray(),
             Array.IndexOf(choices, HistoryStore.RetentionDays));
         if (index < 0 || choices[index] == HistoryStore.RetentionDays) return;
         int days = choices[index];
@@ -165,20 +164,20 @@ internal sealed unsafe partial class HistoryWindow
         try
         {
             if (days > 0 && !HistoryDeleteButton.Confirm(Handle,
-                $"오늘을 포함한 최근 {days}일만 보관할까요?\n필터와 관계없이 모든 종류에 적용돼요. 아래 기록은 지금 지워요.\n이후에는 기록에만 남은 이미지도 추가 확인 없이 정리돼요.\n편집 중인 기록은 편집이 끝난 뒤 다음 정리 때 지워요.",
-                HistoryStore.Summarize(expired), "자동 정리 켜기")) return;
+                T($"오늘을 포함한 최근 {days}일만 보관할까요?\n필터와 관계없이 모든 종류에 적용돼요. 아래 기록은 지금 지워요.\n이후에는 기록에만 남은 이미지도 추가 확인 없이 정리돼요.\n편집 중인 기록은 편집이 끝난 뒤 다음 정리 때 지워요.", $"Keep only the last {days} days, including today?\nThis applies to every type, whatever filter is set. The captures below are deleted now.\nLater, images that exist only in your history are also cleaned up without asking.\nCaptures you are editing are removed at the next cleanup after you finish."),
+                HistoryStore.Summarize(expired), T("자동 정리 켜기", "Turn on auto cleanup"))) return;
             if (Handle == 0 || !settings.KeepHistory) return;
             settings.HistoryRetentionDays = days;
             if (!AppSettings.TrySave())
             {
                 settings.HistoryRetentionDays = old;
-                ShowStatus("자동 정리 설정을 저장하지 못했어요.");
+                ShowStatus(T("자동 정리 설정을 저장하지 못했어요.", "Couldn't save the auto cleanup setting."));
                 return;
             }
             var result = HistoryStore.Remove(expired);
             Reload();
             if (expired.Count > 0) _onChanged();
-            ShowStatus(days == 0 ? "기간 자동 정리를 껐어요." : $"최근 {days}일 보관 · {result.Status}");
+            ShowStatus(days == 0 ? T("기간 자동 정리를 껐어요.", "Auto cleanup is off.") : T($"최근 {days}일 보관 · {result.Status}", $"Keeping the last {days} days · {result.Status}"));
         }
         finally { Confirming = false; }
     }

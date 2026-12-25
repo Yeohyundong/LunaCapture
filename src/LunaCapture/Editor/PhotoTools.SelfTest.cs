@@ -40,7 +40,7 @@ internal sealed partial class PhotoDialog
                     }
                 }
                 Draw();
-                if(dialog.Items.Count!=(tool==PhotoTool.Cutout?2:4))throw new InvalidOperationException("사진 도구별 버튼 수");
+                if(dialog.Items.Count!=(tool==PhotoTool.Cutout?2:6))throw new InvalidOperationException("사진 도구별 버튼 수");
                 if(tool==PhotoTool.Enhance)
                 {
                     foreach(int i in new[]{1,0})
@@ -51,6 +51,23 @@ internal sealed partial class PhotoDialog
                         dialog.WndProc(Win.WM_LBUTTONUP,0,pos);
                         Draw();
                         if(dialog._scale!=(2<<i)) throw new InvalidOperationException("화질 개선 배율 선택");
+                    }
+                }
+                if(tool==PhotoTool.Enhance)
+                {
+                    foreach(int i in new[]{1,0})
+                    {
+                        var b=dialog.Items.Single(item=>item.Id=="quality"+i).Rect;
+                        int pos=((b.Top+b.Bottom)/2<<16)|((b.Left+b.Right)/2);
+                        dialog.WndProc(Win.WM_LBUTTONDOWN,0,pos);
+                        dialog.WndProc(Win.WM_LBUTTONUP,0,pos);
+                        Draw();
+                        if(dialog._precise!=(i==1) || dialog._scale!=2) throw new InvalidOperationException("정밀 선택");
+                        if(scale==1 && i==1)
+                        {
+                            Gdi32.GdiFlush();
+                            PngEncoder.Save(surface.Crop(new(0,0,W,dialog.PanelHeight)),Path.Combine(dir,"photo-Precise.png"));
+                        }
                     }
                 }
                 if(!dialog.Items.Single(item=>item.Id=="start").Enabled)throw new InvalidOperationException("사진 도구 실행 버튼");

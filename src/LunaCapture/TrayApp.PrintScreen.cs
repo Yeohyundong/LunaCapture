@@ -24,7 +24,7 @@ internal sealed partial class TrayApp
         BindHotkeys(_captureShortcut, _historyShortcut, _repeatShortcut);
         if (_captureShortcut == CaptureHotkey.DefaultCapture && !_hasCaptureKey && Settings.PrintScreenTakeover == null)
         {
-            string? owner = SnippingToolOwnsPrintScreen() ? "윈도우 캡처 도구" : PrintScreenHook.GuessOwner();
+            string? owner = SnippingToolOwnsPrintScreen() ? T("윈도우 캡처 도구", "Windows Snipping Tool") : PrintScreenHook.GuessOwner();
             _prompt = new TakeoverPrompt(owner, takeOver =>
             {
                 _prompt = null;
@@ -34,13 +34,13 @@ internal sealed partial class TrayApp
         }
         else if (!WelcomeFirstRun())
         {
-            string status = _hasCaptureKey ? $"{_captureShortcut}로 캡처하고 Tab으로 녹화로 전환해요." :
-                $"‘{_captureShortcut}’을 사용할 수 없어요. 트레이 → 설정에서 단축키를 바꿔 보세요.";
+            string status = _hasCaptureKey ? T($"{_captureShortcut}로 캡처하고 Tab으로 녹화로 전환해요.", $"Press {_captureShortcut} to capture and Tab to switch to recording.") :
+                T($"‘{_captureShortcut}’을 사용할 수 없어요. 트레이 → 설정에서 단축키를 바꿔 보세요.", $"“{_captureShortcut}” isn't available. Change the shortcut in tray → Settings.");
             if (!_hasHistoryKey && _hasCaptureKey)
-                status = $"‘{_historyShortcut}’은 사용 중이에요. 기록은 트레이에서 열 수 있어요.";
+                status = T($"‘{_historyShortcut}’은 사용 중이에요. 기록은 트레이에서 열 수 있어요.", $"“{_historyShortcut}” is already in use. You can open History from the tray.");
             if (!_hasRepeatKey && _hasHistoryKey && _hasCaptureKey)
-                status = $"‘{_repeatShortcut}’을 사용할 수 없어요. 직전 영역은 트레이에서 다시 캡처할 수 있어요.";
-            Notify("LunaCapture 실행 중", status, _hasCaptureKey && _hasHistoryKey && _hasRepeatKey ? Win.NIIF_INFO : Win.NIIF_WARNING);
+                status = T($"‘{_repeatShortcut}’을 사용할 수 없어요. 직전 영역은 트레이에서 다시 캡처할 수 있어요.", $"“{_repeatShortcut}” isn't available. You can capture the last area again from the tray.");
+            Notify(T("LunaCapture 실행 중", "LunaCapture is running"), status, _hasCaptureKey && _hasHistoryKey && _hasRepeatKey ? Win.NIIF_INFO : Win.NIIF_WARNING);
         }
     }
 
@@ -81,8 +81,8 @@ internal sealed partial class TrayApp
 
     string? ApplyHotkeys(CaptureHotkey capture, CaptureHotkey history, CaptureHotkey repeat, bool preferPrintScreen)
     {
-        if (!capture.IsValid || !history.IsValid || !repeat.IsValid) return "유효한 단축키를 선택해 주세요.";
-        if (capture == history || capture == repeat || history == repeat) return "각 기능에 서로 다른 단축키를 지정해 주세요.";
+        if (!capture.IsValid || !history.IsValid || !repeat.IsValid) return T("유효한 단축키를 선택해 주세요.", "Choose a valid shortcut.");
+        if (capture == history || capture == repeat || history == repeat) return T("각 기능에 서로 다른 단축키를 지정해 주세요.", "Choose a different shortcut for each action.");
         var previousPreference = Settings.PrintScreenTakeover;
         Settings.PrintScreenTakeover = preferPrintScreen;
         BindHotkeys(capture, history, repeat);
@@ -95,8 +95,8 @@ internal sealed partial class TrayApp
             Settings.PrintScreenTakeover = previousPreference;
             BindHotkeys(_captureShortcut, _historyShortcut, _repeatShortcut);
             return conflict == CaptureHotkey.DefaultCapture && SnippingToolOwnsPrintScreen()
-                ? "PrtSc가 Windows 캡처에 연결돼 있어요. 아래 우선 사용을 켜거나 다른 키를 골라 주세요."
-                : $"‘{conflict}’을 사용할 수 없어요. 다른 앱이 쓰고 있거나 Windows가 예약한 조합일 수 있어요.";
+                ? T("PrtSc가 Windows 캡처에 연결돼 있어요. 아래 우선 사용을 켜거나 다른 키를 골라 주세요.", "PrtSc is linked to Windows capture. Turn on the option below or choose another key.")
+                : T($"‘{conflict}’을 사용할 수 없어요. 다른 앱이 쓰고 있거나 Windows가 예약한 조합일 수 있어요.", $"“{conflict}” isn't available. Another app may be using it or Windows may reserve it.");
         }
         _captureShortcut = Settings.CaptureShortcut = capture;
         _historyShortcut = Settings.HistoryShortcut = history;
@@ -129,7 +129,7 @@ internal sealed partial class TrayApp
         AppSettings.Save();
         BindHotkeys(_captureShortcut, _historyShortcut, _repeatShortcut);
         if (!_hasCaptureKey)
-            Notify("캡처 단축키를 사용할 수 없어요", "트레이 → 설정 → 단축키에서 다른 조합을 지정할 수 있어요.", Win.NIIF_WARNING);
+            Notify(T("캡처 단축키를 사용할 수 없어요", "The capture shortcut isn't available"), T("트레이 → 설정 → 단축키에서 다른 조합을 지정할 수 있어요.", "Choose another one in tray → Settings → shortcuts."), Win.NIIF_WARNING);
     }
 
     void RetryCaptureKey()

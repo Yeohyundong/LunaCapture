@@ -47,7 +47,7 @@ internal sealed partial class TrayApp
         catch (Exception ex)
         {
             Log.Error(ex);
-            Notify("녹화 실패", ex.Message, Win.NIIF_WARNING);
+            Notify(T("녹화 실패", "Recording failed"), ex.Message, Win.NIIF_WARNING);
             CleanupRecordUi();
         }
     }
@@ -88,7 +88,7 @@ internal sealed partial class TrayApp
         catch (Exception ex)
         {
             Log.Error(ex);
-            Notify("녹화 실패", ex.Message, Win.NIIF_WARNING);
+            Notify(T("녹화 실패", "Recording failed"), ex.Message, Win.NIIF_WARNING);
             try { _recorder?.Cancel(); } catch { }
             _recorder = null;
             CleanupRecordUi();
@@ -109,7 +109,7 @@ internal sealed partial class TrayApp
         CleanupRecordUi();
         if (rec == null) return;
 
-        string kindName = _recKind == RecordKind.Gif ? "GIF" : "동영상";
+        string kindName = _recKind == RecordKind.Gif ? "GIF" : T("동영상", "Video");
         try
         {
             var result = rec.Stop();
@@ -119,10 +119,10 @@ internal sealed partial class TrayApp
             _editor?.ReloadHistory();
             bool copied = ClipboardService.SetFile(Handle, result.Path, preserveObjects: true);
 
-            string title = result.HitLimit ? "목표 용량에 도달해 녹화를 멈췄어요" : $"{kindName} 저장 완료";
-            string info = $"{FormatSize(result.Bytes)} · {result.DurationMs / 1000.0:0.0}초 · {result.Frames}프레임";
-            if (copied) info += "\n클립보드에 파일 복사됨 (Ctrl+V로 붙여넣기)";
-            Notify(title, info, Win.NIIF_INFO, () => OpenInExplorer(result.Path), "폴더 열기");
+            string title = result.HitLimit ? T("목표 용량에 도달해 녹화를 멈췄어요", "Recording stopped at the target size") : T($"{kindName} 저장 완료", $"{kindName} saved");
+            string info = T($"{FormatSize(result.Bytes)} · {result.DurationMs / 1000.0:0.0}초 · {result.Frames}프레임", $"{FormatSize(result.Bytes)} · {result.DurationMs / 1000.0:0.0} s · {result.Frames} frames");
+            if (copied) info += T("\n클립보드에 파일 복사됨 (Ctrl+V로 붙여넣기)", "\nFile copied to the clipboard (Ctrl+V to paste)");
+            Notify(title, info, Win.NIIF_INFO, () => OpenInExplorer(result.Path), T("폴더 열기", "Open folder"));
             Log.Info($"{kindName} {result.Path} {result.Bytes}B {result.DurationMs}ms frames={result.Frames} dropped={result.Dropped} limit={result.HitLimit}");
 
             if (_recKind == RecordKind.Gif && Settings.OpenGifTrim && result.Frames > 1)
@@ -131,7 +131,7 @@ internal sealed partial class TrayApp
         catch (Exception ex)
         {
             Log.Error(ex);
-            Notify($"{kindName} 저장 실패", ex.Message, Win.NIIF_WARNING);
+            Notify(T($"{kindName} 저장 실패", $"{kindName} not saved"), ex.Message, Win.NIIF_WARNING);
         }
         MemoryTrimmer.Trim();
     }
@@ -143,18 +143,18 @@ internal sealed partial class TrayApp
         {
             _ = new Editor.GifTrimWindow(path, () =>
             {
-                Notify("잘라낸 GIF 저장 완료", FormatSize(new FileInfo(path).Length), Win.NIIF_INFO, () => OpenInExplorer(path), "폴더 열기");
+                Notify(T("잘라낸 GIF 저장 완료", "Trimmed GIF saved"), FormatSize(new FileInfo(path).Length), Win.NIIF_INFO, () => OpenInExplorer(path), T("폴더 열기", "Open folder"));
                 MemoryTrimmer.Trim();
             }, () =>
             {
                 try { OpenFolder(Path.GetDirectoryName(path)!); }
-                catch (Exception ex) { Notify("저장 폴더를 열지 못했어요", ex.Message, Win.NIIF_WARNING); }
+                catch (Exception ex) { Notify(T("저장 폴더를 열지 못했어요", "Couldn't open the save folder"), ex.Message, Win.NIIF_WARNING); }
             });
         }
         catch (Exception ex)
         {
             Log.Error(ex);
-            Notify("GIF 자르기 창을 열지 못했어요", ex.Message, Win.NIIF_WARNING);
+            Notify(T("GIF 자르기 창을 열지 못했어요", "Couldn't open the GIF trim window"), ex.Message, Win.NIIF_WARNING);
         }
     }
 

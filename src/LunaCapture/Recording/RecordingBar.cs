@@ -68,7 +68,7 @@ internal sealed class RecordingBar : PanelWindow
             {
                 double perMs = bytes / (double)ms;
                 double remain = (_rec.LimitBytes - bytes) / perMs / 1000;
-                g.TextTabular($"약 {Math.Max(0, remain):0}초 남음", _small, TextSub, x, (h - g.LineHeight(_small)) / 2);
+                g.TextTabular(T($"약 {Math.Max(0, remain):0}초 남음", $"About {Math.Max(0, remain):0} s left"), _small, TextSub, x, (h - g.LineHeight(_small)) / 2);
             }
         }
         else
@@ -84,7 +84,7 @@ internal sealed class RecordingBar : PanelWindow
         var pause = new RECT(stop.Left - Px(6) - Px(34), by, stop.Left - Px(6), by + bh);
 
         Button(g, "pause", pause, "", _small, () => { _rec.TogglePause(); Invalidate(); }, icon: _rec.Paused ? IconKind.Play : IconKind.Pause);
-        Button(g, "stop", stop, "정지", _body, Stop, primary: true, icon: IconKind.Stop);
+        Button(g, "stop", stop, T("정지", "Stop"), _body, Stop, primary: true, icon: IconKind.Stop);
         Button(g, "cancel", cancel, "", _body, Cancel, icon: IconKind.Close);
     }
 
