@@ -39,7 +39,7 @@ internal sealed unsafe partial class CanvasDialog
         if (_locked)
         {
             bool rounded = (long)Values[_lastAxis] * 100 != (long)Values[Percent] * (_lastAxis == Wide ? _width : _height);
-            g.Text(rounded ? T("배율 (약 %)", "Scale (about %)") : T("배율 (%)", "Scale (%)"),hint,TextSub,Px(352),Px(212));
+            g.Text(rounded ? T("배율 (약 %)", "Scale (≈ %)") : T("배율 (%)", "Scale (%)"),hint,TextSub,Px(352),Px(212));
             Field(g,Percent,Box(434,202,218,35),label);
             int[] percents = [25,50,75,100,150,200];
             for (int i=0;i<percents.Length;i++)
@@ -54,7 +54,7 @@ internal sealed unsafe partial class CanvasDialog
         }
         else
         {
-            g.Text(T("사진이 입력한 너비와 높이에 맞게 늘어나요.", "The picture stretches to the width and height you enter."),hint,TextSub,Px(352),Px(214));
+            g.Text(T("사진이 입력한 너비와 높이에 맞게 늘어나요.", "Stretches the picture to the size you enter."),hint,TextSub,Px(352),Px(214));
             Button(g,"resetSize",Box(352,253,300,35),T("원래 크기로", "Reset to original size"),label,() =>
             {
                 FocusField();

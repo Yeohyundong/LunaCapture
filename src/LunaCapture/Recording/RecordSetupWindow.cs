@@ -237,7 +237,7 @@ internal sealed unsafe class RecordSetupWindow : PanelWindow
             ? [PlaybackAudio.App, PlaybackAudio.System, PlaybackAudio.None]
             : [PlaybackAudio.System, PlaybackAudio.None];
         string[] labels = _appAudioAvailable
-            ? [T("선택한 앱 소리", "Selected app only"), T("PC 소리 전체", "All PC sound"), T("PC 소리 제외", "No PC sound")]
+            ? [T("선택한 앱 소리", "Selected app"), T("PC 소리 전체", "All PC sound"), T("PC 소리 제외", "No PC sound")]
             : [T("PC 소리 전체", "All PC sound"), T("PC 소리 제외", "No PC sound")];
         Segmented(g, "audio", cx, y, rowH, labels, Array.IndexOf(choices, _audio), _small,
             i => Change(() => _audio = choices[i]), Px(102));

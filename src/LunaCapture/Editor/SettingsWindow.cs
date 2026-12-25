@@ -13,7 +13,7 @@ internal sealed class SettingsWindow : ValuePanel
     const int ListTop = 120, RowHeight = 68, TextLeft = 40, IconTextLeft = 76;
     const uint Surface = 0xFF2A2B35, Subtle = 0xFF393A47, Lilac = 0xFFC3B8FF;
     static string[] Tabs => [T("캡처와 녹화", "Capture"), T("저장과 기록", "Saving"), T("폴더와 파일명", "Folders"), T("시스템", "System")];
-    static string[] Names => [T("앱 이름 먼저", "App name first"), T("날짜와 시간 먼저", "Date first"), T("Luna 고정", "Always Luna")];
+    static string[] Names => [T("앱 이름 먼저", "App first"), T("날짜와 시간 먼저", "Date first"), T("Luna 고정", "Always Luna")];
     static string[] Languages => [T("자동", "Automatic"), "한국어", "English"];
     static string[] Limits => HistoryStore.MaxOptions.Select(n => T($"{n}개", $"{n}")).ToArray();
     static AppSettings Settings => AppSettings.Current;
@@ -161,11 +161,11 @@ internal sealed class SettingsWindow : ValuePanel
         if (_page == 0)
         {
             Row(0, "editor", T("캡처 후 편집 창 열기", "Open the editor after capturing"), Settings.ManualOnly
-                ? T("저장, 복사, 기록이 모두 꺼져 있어 항상 열려요.", "Always opens because saving, copying and history are all off.") : T("이미지에 바로 글자나 도형을 추가해요.", "Add text and shapes to your image right away."),
+                ? T("저장, 복사, 기록이 모두 꺼져 있어 항상 열려요.", "Always opens while saving, copying and history are off.") : T("이미지에 바로 글자나 도형을 추가해요.", "Add text and shapes to your image right away."),
                 ToggleEditor, Settings.ShouldOpenEditor, IconKind.Camera);
-            Row(1, "adjust", T("캡처 전에 항상 영역 조정", "Always adjust the area before capturing"), T("드래그한 뒤 위치와 크기를 맞추고 Enter로 확정해요.", "After dragging, set the position and size, then press Enter."),
+            Row(1, "adjust", T("캡처 전에 항상 영역 조정", "Always adjust the area before capturing"), T("드래그한 뒤 위치와 크기를 맞추고 Enter로 확정해요.", "After dragging, adjust the area, then press Enter."),
                 () => Save(Settings.AdjustCaptureArea, v => Settings.AdjustCaptureArea = v, !Settings.AdjustCaptureArea), Settings.AdjustCaptureArea, IconKind.Sliders);
-            Row(2, "trim", T("GIF 녹화 후 자르기 창 열기", "Open the trim window after recording a GIF"), T("남길 구간과 화면 영역을 선택해요.", "Choose the time range and the part of the screen to keep."),
+            Row(2, "trim", T("GIF 녹화 후 자르기 창 열기", "Open the trim window after recording a GIF"), T("남길 구간과 화면 영역을 선택해요.", "Choose the time range and screen area to keep."),
                 () => Save(Settings.OpenGifTrim, v => Settings.OpenGifTrim = v, !Settings.OpenGifTrim), Settings.OpenGifTrim, IconKind.Crop);
             Row(3, "cursor", T("녹화할 때 커서 표시", "Show the cursor in recordings"), T("GIF와 동영상에 마우스 포인터를 함께 담아요.", "Includes the mouse pointer in GIFs and videos."),
                 () => Save(Settings.ShowCursor, v => Settings.ShowCursor = v, !Settings.ShowCursor), Settings.ShowCursor, IconKind.Cursor);
@@ -179,7 +179,7 @@ internal sealed class SettingsWindow : ValuePanel
                 ? T("캡처와 편집 결과를 저장 폴더에 PNG로 저장해요.", "Saves captures and edits to your folder as PNG.") : T("저장 폴더에 이미지를 남기려면 Ctrl+S를 누르세요.", "Press Ctrl+S to save an image to your folder."),
                 () => Save(Settings.AutoSaveImage, v => Settings.AutoSaveImage = v, !Settings.AutoSaveImage), Settings.AutoSaveImage);
             Row(1, "copyImage", T("클립보드 자동 복사", "Copy to the clipboard automatically"), Settings.AutoCopyImage
-                ? T("캡처 직후와 편집 완료 시 이미지를 복사해요.", "Copies the image after a capture and when you finish editing.") : T("이미지는 Ctrl+C로 직접 복사할 수 있어요.", "Press Ctrl+C to copy an image yourself."),
+                ? T("캡처 직후와 편집 완료 시 이미지를 복사해요.", "Copies the image after capturing and after editing.") : T("이미지는 Ctrl+C로 직접 복사할 수 있어요.", "Press Ctrl+C to copy an image yourself."),
                 () => Save(Settings.AutoCopyImage, v => Settings.AutoCopyImage = v, !Settings.AutoCopyImage), Settings.AutoCopyImage);
             Row(2, "history", T("캡처 기록 보관", "Keep capture history"), Settings.KeepHistory
                 ? (HistoryStore.RetentionDays > 0 ? T($"최근 {HistoryStore.RetentionDays}일간 보관해요. 기록 창에서 기간을 바꿀 수 있어요.", $"Keeps the last {HistoryStore.RetentionDays} days. Change this in the History window.")

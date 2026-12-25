@@ -18,7 +18,7 @@ internal sealed unsafe partial class JoinDialog
                 i => { FocusField(); change(i); },Px(names.Length == 3 ? 90 : 137));
 
         g.Text(T("이미지 이어 붙이기", "Join images"),title,TextMain,Px(24),Px(20));
-        Button(g,"add",Box(620,14,108,34),T("+  사진 추가", "+  Add pictures"),label,() => Pick(Handle));
+        Button(g,"add",Box(620,14,108,34),T("+  사진 추가", "+  Add"),label,() => Pick(Handle));
         AddItem("close",Box(744,13,36,36),Destroy);
         Icons.Draw(g,IconKind.Close,Px(762),Px(31),Px(14),IsHover("close") ? TextMain : TextSub);
         g.FillRect(PanelBorder,0,Px(62),Width,1);

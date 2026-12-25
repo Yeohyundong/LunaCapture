@@ -51,7 +51,8 @@ internal sealed unsafe partial class HistoryWindow
         string summary = T($"{_all.Count} / {AppSettings.Current.HistoryMax}개  ({HistoryStore.SizeText(_totalBytes)})", $"{_all.Count} / {AppSettings.Current.HistoryMax} items  ({HistoryStore.SizeText(_totalBytes)})");
         g.Text(summary, _body!, TextSub, margin + g.MeasureWidth(T("캡처 기록", "History"), _title!) + Px(14), Px(31) - g.LineHeight(_body!) / 2);
         int days = HistoryStore.RetentionDays;
-        Button(Retention, right - Px(250), 14, 142, days == 0 ? T("자동 정리 꺼짐", "Auto cleanup off") : T($"자동 정리 {days}일", $"Auto cleanup {days} days"), days > 0);
+        int cleanup = Lang.Korean ? 142 : 176;
+        Button(Retention, right - Px(108 + cleanup), 14, cleanup, days == 0 ? T("자동 정리 꺼짐", "Auto cleanup off") : T($"자동 정리 {days}일", $"Auto cleanup {days} days"), days > 0);
         Button(DeleteAll, right - Px(100), 14, 100, Filtered ? T("결과 삭제", "Delete results") : T("전체 삭제", "Delete all"), danger: true, enabled: _entries.Count > 0);
 
         int x = margin;

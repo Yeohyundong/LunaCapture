@@ -102,7 +102,7 @@ internal sealed unsafe partial class RegionOverlay : NativeWindow
         int gap = (int)(4 * _scale), height = (int)(34 * _scale);
         bool timer = !IsRecordingMode && !_creatingRegion;
         bool recall = _previous != null && !_creatingRegion;
-        int mode = (int)((_showKeys ? Lang.Korean ? 74 : 80 : 70) * _scale), menu = (int)(104 * _scale);
+        int mode = (int)((_showKeys ? Lang.Korean ? 74 : 90 : 70) * _scale), menu = (int)(104 * _scale);
         int previous = recall ? (int)((_showKeys ? 102 : 94) * _scale) + gap : 0;
         int delay = timer ? (int)((_showKeys ? 116 : 108) * _scale) + gap : 0;
         int confirm = Adjusting ? (int)((_showKeys ? 120 : 84) * _scale) + gap : 0;
@@ -443,14 +443,23 @@ internal sealed unsafe partial class RegionOverlay : NativeWindow
         int cell = Math.Max(6, (int)(8 * _scale));
         int view = Cells * cell;
         int pad = (int)(5 * _scale), footer = (int)(24 * _scale), off = (int)(28 * _scale);
-        int boxW = view + pad * 2, boxH = view + pad * 2 + footer;
+        // 큰 화면에서도 좌표가 색 표시와 겹치지 않게, 이 화면의 가장 긴 좌표에 맞춰 상자를 넓힌다.
+        int text;
+        using (var g = new Gfx(dc))
+        {
+            float Widest(int first, int length) => Math.Max(g.MeasureTabular($"{first}", _loupeFont!), g.MeasureTabular($"{first + length - 1}", _loupeFont!));
+            float longest = Widest(_originX, _back!.Width) + Widest(_originY, _back.Height) + g.MeasureTabular(", ", _loupeFont!);
+            text = (int)MathF.Ceiling(longest + g.MeasureTabular("#DDDDDD", _loupeFont!) + 28 * _scale);
+        }
+        int side = Math.Max(0, (text - view + 1) / 2);
+        int boxW = view + (pad + side) * 2, boxH = view + pad * 2 + footer;
 
         // 커서 오른쪽 아래, 화면 밖으로 나가면 반대쪽으로
         int bx = _cursor.X + off, by = _cursor.Y + off;
         if (bx + boxW > _back!.Width) bx = _cursor.X - off - boxW;
         if (by + boxH > _back.Height) by = _cursor.Y - off - boxH;
         bx = Math.Max(0, bx); by = Math.Max(0, by);
-        int vx = bx + pad, vy = by + pad;
+        int vx = bx + pad + side, vy = by + pad;
 
         using (var g = new Gfx(dc))
         {
@@ -489,14 +498,14 @@ internal sealed unsafe partial class RegionOverlay : NativeWindow
             if (_cursor.X >= 0 && _cursor.Y >= 0 && _cursor.X < _frozen.Width && _cursor.Y < _frozen.Height)
                 px = ((uint*)_frozen.Bits)[_cursor.Y * _frozen.Width + _cursor.X] & 0xFFFFFF;
             float ty = vy + view + (footer - g.LineHeight(_loupeFont!)) / 2 + 1;
-            g.TextTabular($"{_cursor.X + _originX}, {_cursor.Y + _originY}", _loupeFont!, 0xFFE6E6EC, vx + 2, ty);
+            g.TextTabular($"{_cursor.X + _originX}, {_cursor.Y + _originY}", _loupeFont!, 0xFFE6E6EC, vx - side + 2, ty);
             string hex = $"#{px:X6}";
             float hexW = g.MeasureTabular(hex, _loupeFont!);
-            float sw = 10 * _scale;
-            g.TextTabular(hex, _loupeFont!, 0xFFB4B4BE, vx + view - hexW - 2, ty);
+            float sw = 10 * _scale, right = vx + view + side;
+            g.TextTabular(hex, _loupeFont!, 0xFFB4B4BE, right - hexW - 2, ty);
             float swY = vy + view + (footer - sw) / 2 + 1;
-            g.FillRoundRect(0xFF000000 | px, vx + view - hexW - sw - 8 * _scale, swY, sw, sw, 2 * _scale);
-            g.RoundRect(0x66FFFFFF, 1, vx + view - hexW - sw - 8 * _scale, swY, sw, sw, 2 * _scale);
+            g.FillRoundRect(0xFF000000 | px, right - hexW - sw - 8 * _scale, swY, sw, sw, 2 * _scale);
+            g.RoundRect(0x66FFFFFF, 1, right - hexW - sw - 8 * _scale, swY, sw, sw, 2 * _scale);
         }
     }
 

@@ -50,7 +50,7 @@ $env:LUNA_HISTORY_DIR = Join-Path $testRoot 'history'
 
 버전을 올릴 때 아래 항목을 **같은 변경 묶음**에서 갱신한다. 문서 갱신은 버전 작업의 완료 조건이다.
 
-1. `src/LunaCapture/LunaCapture.csproj`의 Version과 `CHANGELOG.json`의 버전·날짜·짧은 사용자용 변경 내역. 영어 내역은 `changesEn`에 같은 순서로 쓴다. 없으면 영어 화면에서 그 버전이 보이지 않는다.
+1. `src/LunaCapture/LunaCapture.csproj`의 Version과 `CHANGELOG.json`의 버전·날짜·짧은 사용자용 변경 내역. 영어 내역은 `changesEn`에 같은 순서로 쓴다. 없으면 영어 화면에서 그 버전이 보이지 않는다. 한 항목은 ‘JPG 저장 추가’처럼 무엇이 추가, 개선, 수정됐는지만 한 줄로 쓴다. 세부 동작, 사용법, ‘도움이 돼요’ 같은 설명은 넣지 않는다.
 2. `docs/HANDOFF.md`의 기준 버전·갱신일, 최근 기능, 소스 위치·검증·제약. 동작이 바뀌면 기존 설명도 수정한다.
 3. 조작·단축키·설치·운영 변경 시 `docs/USAGE.md`, `docs/DEVELOPMENT.md`, `tools/사용법.txt`, `serverless/README.md` 중 관련 문서. `README.md`는 처음 보는 사람을 위한 소개로 짧게 유지한다. 구조·작업 규칙 변경 시 이 `AGENTS.md`도 수정한다.
 4. `./publish.ps1`로 루트 EXE·dist·버전별 배포 폴더/ZIP을 갱신하고 배포 실행 파일을 검증한다. 실행 중이라 갱신할 수 없는 산출물은 보고한다.

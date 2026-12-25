@@ -27,7 +27,7 @@ internal sealed class HotkeySettingsWindow : ValuePanel
     {
         Label(g, T("캡처 단축키", "Capture shortcuts"), 20, 18, 20);
         CloseButton(g, 570);
-        DrawRow(g, 1, T("화면 캡처 / 녹화 정지", "Capture screen / stop recording"), _capture, 75);
+        DrawRow(g, 1, T("화면 캡처 / 녹화 정지", "Capture / stop recording"), _capture, 75);
         DrawRow(g, 2, T("캡처 기록 열기", "Open history"), _history, 120);
         DrawRow(g, 3, T("직전 영역 다시 캡처", "Capture last area again"), _repeat, 165);
         Label(g, _listening != 0 ? T("키 조합을 누르세요. Esc로 입력을 취소할 수 있어요.", "Press a key combination. Esc to cancel.") :

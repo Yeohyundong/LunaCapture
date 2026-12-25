@@ -73,9 +73,8 @@ internal sealed partial class Toolbar : IDisposable
     public bool MaskThickness, MaskThicknessEnabled;
 
     float _s = 1f, _dpi = 1f;
-    GdiFont? _label, _iconT, _action, _preset, _englishNarrow, _englishMedium;
-    GdiFont? _actionLabel; // 창 너비에 맞춰 위 글꼴 중 하나를 가리킨다.
-    bool _actionIcons, _showKeys;
+    GdiFont? _label, _iconT, _action, _preset;
+    bool _actionNames, _showKeys; // _actionNames: 오른쪽 위 버튼에 아이콘과 이름을 함께 표시할 만큼 창이 넓다.
     int ToolRowHeight => S(_showKeys ? 62 : 46);
     public int ZoomPercent = 100;
 
@@ -92,9 +91,7 @@ internal sealed partial class Toolbar : IDisposable
         Dispose();
         _preset = new GdiFont(UiFonts.Medium, 12 * scale, bold: false);
         _label = new GdiFont(UiFonts.Medium, 14 * scale, bold: false);
-        _englishNarrow = new GdiFont(UiFonts.Medium, 11 * scale, bold: false);
-        _englishMedium = new GdiFont(UiFonts.Medium, 13 * scale, bold: false);
-        _actionLabel = _action = new GdiFont(UiFonts.Medium, 16 * scale, bold: false);
+        _action = new GdiFont(UiFonts.Medium, 16 * scale, bold: false);
         _iconT = new GdiFont(UiFonts.Family, 17 * scale, bold: true);
         Height = ToolRowHeight;
     }
@@ -143,15 +140,9 @@ internal sealed partial class Toolbar : IDisposable
 
         // 도구와 파일 작업은 선택 대상에 따라 이동하지 않는다.
         int button = tight ? 29 : width < S(1340) ? 35 : width < S(1450) ? 40 : 44;
-        _actionIcons = width >= S(1530);
-        // 오른쪽 위 버튼 일곱 개는 항상 같은 너비다. 좁은 창에서는 글자도 함께 줄인다.
-        int actionWidth = _actionIcons ? 102 : width < S(920) ? 56 : width < S(1100) ? 64 : 76;
-        _actionLabel = width < S(920) ? _preset : width < S(1100) ? _label : _action;
-        if (!Services.Lang.Korean) // "Copy item"이 들어갈 만큼 넓히고, 좁은 창에서는 글자를 조금 더 줄인다.
-        {
-            actionWidth += width < S(920) ? 2 : 4;
-            _actionLabel = width < S(920) ? _englishNarrow : width < S(1100) ? _englishMedium : _action;
-        }
+        // 오른쪽 위 버튼 일곱 개는 항상 같은 너비다. 창이 좁아지면 이름을 빼고 아이콘만 남긴다.
+        _actionNames = width >= S(1530);
+        int actionWidth = _actionNames ? Services.Lang.Korean ? 102 : 106 : _showKeys ? 48 : tight ? 36 : 44;
         int actions = width - S(8) - 7 * S(actionWidth) - gap * 6;
         int side = _showKeys ? 45 : 32;
         int views = 4*S(side) + S(58) + S(10) + 4*gap;
@@ -332,15 +323,27 @@ internal sealed partial class Toolbar : IDisposable
                 toolbar.Typing = false;
                 if (toolbar.Height != toolbar.S(showKeys ? 62 : 46) + toolbar.S(44))
                     throw new Exception($"툴바 기본 폭 줄바꿈 {width} / {scale}");
-                var actionItems = toolbar.Items.Where(x => x.Kind is ItemKind.OpenImage or ItemKind.History or ItemKind.Copy or
-                    ItemKind.SaveAs or ItemKind.OpenFolder or ItemKind.Settings or ItemKind.Done).ToArray();
+                var actionItems = toolbar.Items.Where(x => IsAction(x.Kind)).ToArray();
                 if (actionItems.Length != 7 || actionItems.Any(x => x.Bounds.Width != actionItems[0].Bounds.Width || x.Bounds.Height != actionItems[0].Bounds.Height))
                     throw new Exception($"오른쪽 위 버튼 크기 불일치 {width} / {scale} / {showKeys}");
                 foreach (var item in actionItems)
                 {
-                    int space = item.Bounds.Width - (toolbar._actionIcons ? toolbar.S(16) + toolbar.S(8) : 0);
+                    if (!toolbar._actionNames)
+                    {
+                        toolbar.HoverIndex = toolbar.Items.IndexOf(item);
+                        if (!toolbar.FileTipVisible || !toolbar.FileTip(item).StartsWith(item.Kind switch
+                            {
+                                ItemKind.OpenImage => T("파일 열기", "Open file"), ItemKind.History => T("기록", "History"),
+                                ItemKind.Copy => toolbar.CopyLabel, ItemKind.SaveAs => toolbar.SaveLabel,
+                                ItemKind.OpenFolder => T("저장 폴더", "Folder"), ItemKind.Settings => T("설정", "Settings"), _ => T("완료", "Done")
+                            }))
+                            throw new Exception($"아이콘 버튼 이름 안내 누락 {item.Kind} {width} / {scale}");
+                        toolbar.HoverIndex = -1;
+                        continue;
+                    }
+                    int space = item.Bounds.Width - toolbar.S(16) - toolbar.S(8);
                     foreach (string label in new[] { T("파일 열기", "Open file"), T("객체 복사", "Copy item"), T("영역 복사", "Copy area"), T("영역 저장", "Save area"), T("저장 폴더", "Folder") })
-                        if (measure.MeasureWidth(label, toolbar._actionLabel!) > space)
+                        if (measure.MeasureWidth(label, toolbar._action!) > space)
                             throw new Exception($"오른쪽 위 버튼 글자 잘림 {label} {width} / {scale}");
                 }
                 var open = toolbar.Items.Single(x => x.Kind == ItemKind.OpenImage);
@@ -474,7 +477,7 @@ internal sealed partial class Toolbar : IDisposable
         if (g.MeasureWidth(text, _label!) <= _statusRight - _statusLeft)
             g.Text(text, _label!, 0xFFCFCFDE, _statusLeft, MainHeight + S(22) - g.LineHeight(_label!) / 2);
         else if ((uint)HoverIndex < Items.Count) _hoverTip = text;
-        else _statusBelow = OutputStatus;
+        else _statusBelow = OutputStatus || !Services.Lang.Korean && Status.Length > 0; // 영어 안내는 길어서 자리가 모자라면 아래에 띄운다.
     }
 
     string? AvailableKey(ToolbarItem item) => EditingNumber || SizeDraft != null ||
@@ -483,16 +486,19 @@ internal sealed partial class Toolbar : IDisposable
 
     string Hint(ToolbarItem item) => AvailableKey(item) is { } key ? $"{item.Tip} ({key})" : item.Tip;
 
-    public bool HoveringPhoto => (uint)HoverIndex < Items.Count && Items[HoverIndex].Kind == ItemKind.Photo;
+    static bool IsAction(ItemKind kind) => kind is ItemKind.OpenImage or ItemKind.History or ItemKind.Copy or ItemKind.SaveAs or
+        ItemKind.OpenFolder or ItemKind.Settings or ItemKind.Done;
+    bool IconOnly(ItemKind kind) => !_actionNames && IsAction(kind);
+    /// <summary>이름 없이 아이콘만 보이는 버튼 위에 있다. 도구 메뉴가 열려 있어도 이름을 안내한다.</summary>
+    public bool HoveringIcon => (uint)HoverIndex < Items.Count &&
+        (Items[HoverIndex].Kind == ItemKind.Photo || IconOnly(Items[HoverIndex].Kind));
     bool FileTipVisible => HoverIndex >= 0 && HoverIndex < Items.Count &&
-        Items[HoverIndex].Kind is ItemKind.OpenImage or ItemKind.InsertImage or ItemKind.Photo or ItemKind.Copy or ItemKind.SaveAs or ItemKind.Done;
+        (Items[HoverIndex].Kind is ItemKind.OpenImage or ItemKind.InsertImage or ItemKind.Photo or ItemKind.Copy or ItemKind.SaveAs or ItemKind.Done ||
+         IconOnly(Items[HoverIndex].Kind));
 
-    // 폭에 따라 상태 문구가 생략돼도 열기와 삽입의 차이를 같은 위치에 안내한다.
-    public void DrawFileTip(Gfx g, int width)
+    string FileTip(ToolbarItem item)
     {
-        if (!FileTipVisible && !_statusBelow && _hoverTip == null) return;
-        var item = _statusBelow ? default : Items[HoverIndex];
-        string tip = _statusBelow ? Status : _hoverTip ?? item.Kind switch
+        string tip = item.Kind switch
         {
             ItemKind.Photo when ImageSelected => T("선택한 그림에만 " + item.Tip + " 적용하기", item.Tip + " for the selected picture only"),
             ItemKind.Photo when SaveRegion => T(item.Tip + " 후 선택한 영역만 남기기", item.Tip + " and keep only the selected area"),
@@ -511,6 +517,35 @@ internal sealed partial class Toolbar : IDisposable
             ItemKind.Done when DoneTip.Length > 0 => DoneTip,
             _ => Hint(item)
         };
+        if (!IconOnly(item.Kind)) return tip;
+        // 아이콘만 보일 때는 첫 줄에 버튼 이름을 쓴다.
+        string name = ActionName(item.Kind);
+        if (item.Kind != ItemKind.Done && AvailableKey(item) is { } key)
+        {
+            name += $" ({key})";
+            tip = tip.Replace($" ({key})", "");
+        }
+        return item.Kind == ItemKind.Settings ? name : name + "\n" + tip;
+    }
+
+    string ActionName(ItemKind kind) => kind switch
+    {
+        ItemKind.OpenImage => T("파일 열기", "Open file"),
+        ItemKind.History => T("기록", "History"),
+        ItemKind.Copy => CopyLabel,
+        ItemKind.SaveAs => SaveLabel,
+        ItemKind.OpenFolder => T("저장 폴더", "Folder"),
+        ItemKind.Settings => T("설정", "Settings"),
+        ItemKind.Done => T("완료", "Done"),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind))
+    };
+
+    // 폭에 따라 상태 문구가 생략돼도 열기와 삽입의 차이를 같은 위치에 안내한다.
+    public void DrawFileTip(Gfx g, int width)
+    {
+        if (!FileTipVisible && !_statusBelow && _hoverTip == null) return;
+        var item = _statusBelow ? default : Items[HoverIndex];
+        string tip = _statusBelow ? Status : _hoverTip ?? FileTip(item);
         var lines = tip.Split('\n');
         float w = lines.Max(line => g.MeasureWidth(line, _label!)) + S(24);
         float x = _statusBelow ? (width - w) / 2 :
@@ -672,17 +707,23 @@ internal sealed partial class Toolbar : IDisposable
                 break;
 
             default:
-                var (text, icon) = it.Kind switch
+                var icon = it.Kind switch
                 {
-                    ItemKind.OpenImage => (T("파일 열기", "Open file"), IconKind.OpenFile),
-                    ItemKind.History => (T("기록", "History"), IconKind.Clock),
-                    ItemKind.Copy => (CopyLabel, IconKind.Copy),
-                    ItemKind.SaveAs => (SaveLabel, IconKind.Save),
-                    ItemKind.OpenFolder => (T("저장 폴더", "Folder"), IconKind.Folder),
-                    ItemKind.Settings => (T("설정", "Settings"), IconKind.Sliders),
-                    ItemKind.Done => (T("완료", "Done"), IconKind.Check),
+                    ItemKind.OpenImage => IconKind.OpenFile,
+                    ItemKind.History => IconKind.Clock,
+                    ItemKind.Copy => IconKind.Copy,
+                    ItemKind.SaveAs => IconKind.Save,
+                    ItemKind.OpenFolder => IconKind.Folder,
+                    ItemKind.Settings => IconKind.Sliders,
+                    ItemKind.Done => IconKind.Check,
                     _ => throw new ArgumentOutOfRangeException()
                 };
+                if (!_actionNames)
+                {
+                    Icons.Draw(g, icon, cx, _showKeys ? b.Top + S(16) : cy, S(18), it.Kind == ItemKind.Done ? 0xFFFFFFFF : fg);
+                    break;
+                }
+                string text = ActionName(it.Kind);
                 if (_showKeys && it.Kind is (ItemKind.History or ItemKind.OpenFolder or ItemKind.Settings))
                 {
                     Icons.Draw(g, icon, cx, b.Top + S(16), S(16), fg);
@@ -690,7 +731,7 @@ internal sealed partial class Toolbar : IDisposable
                     break;
                 }
                 if (it.Kind == ItemKind.Done) fg = 0xFFFFFFFF;
-                Icons.Label(g, b, _actionIcons ? icon : IconKind.None, S(16), S(8), text, _actionLabel!, fg);
+                Icons.Label(g, b, icon, S(16), S(8), text, _action!, fg);
                 break;
         }
     }
@@ -807,7 +848,6 @@ internal sealed partial class Toolbar : IDisposable
     public void Dispose()
     {
         _label?.Dispose(); _iconT?.Dispose(); _action?.Dispose(); _preset?.Dispose();
-        _englishNarrow?.Dispose(); _englishMedium?.Dispose();
-        _label = _iconT = _action = _preset = _englishNarrow = _englishMedium = _actionLabel = null;
+        _label = _iconT = _action = _preset = null;
     }
 }

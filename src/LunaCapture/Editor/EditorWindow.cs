@@ -2404,7 +2404,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             _toolbar.Draw(g, _clientW);
             if (HasStrip) DrawStrip(g);
             if (_photoJob is { } job) DrawPhotoProgress(g, job);
-            else if (!HasStrip || _toolbar.HoveringPhoto) _toolbar.DrawFileTip(g, _clientW);
+            else if (!HasStrip || _toolbar.HoveringIcon) _toolbar.DrawFileTip(g, _clientW);
         }
 
         var pr = ps.rcPaint;

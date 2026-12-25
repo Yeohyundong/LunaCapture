@@ -44,7 +44,7 @@ internal sealed class WelcomeWindow : PanelWindow
 
         Row(_captureKey ?? T("달 아이콘", "Moon icon"), T("화면 캡처", "Capture the screen"), _captureKey != null
             ? T("드래그한 부분이나 클릭한 창을 찍어요.", "Drag an area or click a window to capture it.") : T("아이콘을 누르고 드래그하거나 창을 클릭해요.", "Click the icon, then drag an area or click a window."));
-        Row("Tab", T("GIF와 동영상 녹화", "Record GIF and video"), T("캡처 화면에서 누르면 녹화로 바뀌어요.", "Press it on the capture screen to switch to recording."));
+        Row("Tab", T("GIF와 동영상 녹화", "Record GIF and video"), T("캡처 화면에서 누르면 녹화로 바뀌어요.", "Press it while capturing to switch to recording."));
         Row(_historyKey ?? T("트레이 메뉴", "Tray menu"), T("캡처 기록", "History"), T("지난 캡처를 다시 열어 고칠 수 있어요.", "Reopen past captures and edit them."));
 
         g.FillRect(PanelBorder, Px(Margin), Px(y), Px(PanelWidth - 2 * Margin), Px(1));

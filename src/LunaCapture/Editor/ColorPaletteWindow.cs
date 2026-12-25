@@ -166,7 +166,7 @@ internal sealed partial class DetailedColorWindow : ValuePanel
                 Invalidate();
             });
         });
-        Label(g, T("화면을 클릭해 색을 고르세요. Esc로 취소해요.", "Click the screen to pick a color. Esc to cancel."), 150, 63, 12);
+        Label(g, T("화면을 클릭해 색을 고르세요. Esc로 취소해요.", "Click to pick a color. Esc to cancel."), 150, 63, 12);
         DrawDetail(g);
     }
     protected override void OnDestroyed()

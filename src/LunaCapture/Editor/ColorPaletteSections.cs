@@ -1,3 +1,4 @@
+using LunaCapture.Graphics;
 using LunaCapture.Interop;
 using LunaCapture.Services;
 
@@ -103,7 +104,7 @@ internal sealed class ColorPaletteWindow : ValuePanel
                 g.FillRect(mood.Colors[c], Px(x + c * 19), Px(y), Px(19), Px(64));
             var name = mood.Name.Split(" · ");
             Label(g, name[0], x, y + 74, 11);
-            Label(g, name[1], x, y + 92, 11);
+            if (name.Length > 1) Label(g, name[1], x, y + 92, 11);
             if (AppSettings.Current.RecommendedPalette == i) g.Rect(Accent, Px(2), Px(x - 4), Px(y - 4), Px(126), Px(119));
             AddItem("theme" + i, new RECT(Px(x - 4), Px(y - 4), Px(x + 122), Px(y + 115)), () =>
             {
@@ -112,5 +113,18 @@ internal sealed class ColorPaletteWindow : ValuePanel
             });
         }
         Label(g, T("선택한 무드는 추천 컬러 영역에 고정됩니다", "The palette you choose stays in Suggested colors"), 20, 555, 12);
+    }
+
+    /// <summary>현재 언어로 팔레트 고르기 화면을 오류 없이 그리는지 확인한다.</summary>
+    internal static void TestMoods()
+    {
+        var window = new ColorPaletteWindow(0, 0xFFE5484D, _ => { }, () => { }) { _choosingMood = true };
+        try
+        {
+            using var surface = new GdiSurface(window.Width, window.Height);
+            using var g = new Gfx(surface.Dc);
+            window.Render(g);
+        }
+        finally { window.Destroy(); }
     }
 }

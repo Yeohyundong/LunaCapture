@@ -590,15 +590,15 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
         string info = T($"{FormatTime(gif.Frames[_playhead].StartCs)}   ·   선택 {FormatTime(gif.Frames[_start].StartCs)} – {FormatTime(gif.Frames[_end].StartCs + Delay(_end))}  ({FormatTime(selCs)})   ·   {size}", $"{FormatTime(gif.Frames[_playhead].StartCs)}   ·   Selected {FormatTime(gif.Frames[_start].StartCs)} – {FormatTime(gif.Frames[_end].StartCs + Delay(_end))}  ({FormatTime(selCs)})   ·   {size}");
         g.TextTabular(info, _mono!, TextMain, pad, panelTop + Px(41));
 
-        var crop = new RECT(play.Right + Px(8), y, play.Right + Px(112), y + bh);
-        var reset = new RECT(crop.Right + Px(8), y, crop.Right + Px(92), y + bh);
+        var crop = new RECT(play.Right + Px(8), y, play.Right + Px(Services.Lang.Korean ? 112 : 122), y + bh);
+        var reset = new RECT(crop.Right + Px(8), y, crop.Right + Px(Services.Lang.Korean ? 92 : 72), y + bh);
         var save = new RECT(_cw - pad - Px(110), y, _cw - pad, y + bh);
         var cancel = new RECT(save.Left - Px(80), y, save.Left - Px(8), y + bh);
         var folder = new RECT(cancel.Left - Px(100), y, cancel.Left - Px(8), y + bh);
-        Button(g, "crop", crop, _selectingCrop ? T("선택 취소", "Cancel crop") : _crop == default ? T("크롭", "Crop") : T("크롭 변경", "Change crop"),
+        Button(g, "crop", crop, _selectingCrop ? T("선택 취소", "Cancel crop") : _crop == default ? T("크롭", "Crop") : T("크롭 변경", "Edit crop"),
             ToggleCrop, primary: _selectingCrop, icon: _selectingCrop ? IconKind.Close : IconKind.Crop);
         if (_crop != default && !_selectingCrop)
-            Button(g, "reset", reset, T("크롭 해제", "Remove crop"), () => { _crop = default; Invalidate(); });
+            Button(g, "reset", reset, T("크롭 해제", "Reset"), () => { _crop = default; Invalidate(); });
         Button(g, "folder", folder, T("저장 폴더", "Open folder"), _openFolder);
         Button(g, "cancel", cancel, T("닫기", "Close"), Close);
         Button(g, "save", save, T("잘라서 저장", "Save GIF"), Save, primary: true, enabled: Changed && !_selectingCrop);
@@ -606,7 +606,7 @@ internal sealed unsafe class GifTrimWindow : NativeWindow
         string hint = _saving != null ? T("GIF 저장 중…", "Saving GIF…") :
             _selectingCrop ? T("크롭 모드 · 미리보기에서 남길 영역을 드래그하세요.   Esc로 취소", "Drag over the part you want to keep.   Esc to cancel") :
             _saveFailed || (!Changed && _status.Length > 0) ? _status :
-            _crop != default ? T("선택한 영역만 저장돼요. ‘크롭 변경’으로 다시 선택할 수 있어요.", "Only the selected area is saved. Use “Change crop” to select again.") :
+            _crop != default ? T("선택한 영역만 저장돼요. ‘크롭 변경’으로 다시 선택할 수 있어요.", "Only the selected area is saved. Use “Edit crop” to select again.") :
             T("크롭 버튼으로 화면 선택 · 손잡이로 구간 선택 · Space 재생 · ←→ 한 장씩 · [ ] 시작/끝", "Drag the handles to trim · Space to play · ←→ one frame · [ ] start/end");
         g.Text(hint, _small!, _selectingCrop ? 0xFFC5BDFF : _saveFailed ? 0xFFFF8686 : TextSub, pad, panelTop + Px(66));
     }
