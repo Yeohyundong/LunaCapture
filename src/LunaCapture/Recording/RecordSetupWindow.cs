@@ -1,4 +1,5 @@
-﻿using LunaCapture.Interop;
+﻿using LunaCapture.Editor;
+using LunaCapture.Interop;
 
 using LunaCapture.Capture;
 
@@ -15,18 +16,18 @@ internal enum PlaybackAudio { None, App, System }
 /// </summary>
 internal sealed unsafe class RecordSetupWindow : PanelWindow
 {
-    static readonly string[] FormatLabels = ["GIF", "동영상 MP4"];
+    static string[] FormatLabels => ["GIF", T("동영상 MP4", "Video MP4")];
 
     // GIF 선택지
     static readonly long[] GifTargetMb = [0, 1, 2, 3, 5, 8, 10, 15, 20, 25, 30, 50, 100];
     static readonly int[] GifLengthSec = [3, 5, 8, 10, 15, 20, 30, 45, 60, 90, 120];
-    static readonly string[] MotionLabels = ["적음", "보통", "많음"];
+    static string[] MotionLabels => [T("적음", "Low"), T("보통", "Medium"), T("많음", "High")];
     static readonly string[] GifScaleLabels = ["100%", "75%", "50%", "33%"];
 
     // 동영상 선택지
     static readonly long[] VideoTargetMb = [0, 5, 8, 10, 15, 20, 25, 30, 50, 100, 200, 500];
     static readonly int[] VideoLengthSec = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600];
-    static readonly string[] QualityLabels = ["높음", "보통", "낮음"];
+    static string[] QualityLabels => [T("높음", "High"), T("보통", "Medium"), T("낮음", "Low")];
     static readonly string[] VideoScaleLabels = ["100%", "75%", "50%"];
 
     // 선택 상태 (설정 파일에서 읽고, 녹화를 시작하면 다시 저장 → 다음 녹화 때도 기억)
@@ -142,15 +143,15 @@ internal sealed unsafe class RecordSetupWindow : PanelWindow
         int x0 = pad, cx = pad + labelW;
         int y = Px(18);
 
-        g.Text("녹화", _title, TextMain, x0, y);
+        g.Text(T("녹화", "Record"), _title, TextMain, x0, y);
         string dims = $"{_rect.Width}×{_rect.Height}";
         g.Text(dims, _small, TextSub, Width - pad - g.MeasureWidth(dims, _small), y + Px(3));
         y += Px(40);
 
         // 파일 형식
-        Label(g, "파일 형식", x0, y, rowH);
+        Label(g, T("파일 형식", "File format"), x0, y, rowH);
         Segmented(g, "kind", cx, y, rowH, FormatLabels, (int)_kind, _body, i => SetKind((RecordKind)i), Px(100));
-        g.Text(IsGif ? "자동 재생 · 메신저용" : "긴 녹화 · 작은 용량", _small, TextSub,
+        g.Text(IsGif ? T("자동 재생 · 메신저용", "For chats") : T("긴 녹화 · 작은 용량", "Longer clips"), _small, TextSub,
             cx + Px(100) * 2 + Px(4) + Px(10), y + (rowH - g.LineHeight(_small)) / 2);
         y += rowH + rowGap;
 
@@ -160,8 +161,8 @@ internal sealed unsafe class RecordSetupWindow : PanelWindow
         // 목표 용량
         long[] targets = IsGif ? GifTargetMb : VideoTargetMb;
         int target = IsGif ? _gTarget : _vTarget;
-        Label(g, "목표 용량", x0, y, rowH);
-        Stepper(g, "target", cx, y, rowH, targets[target] == 0 ? "제한 없음" : $"{targets[target]} MB", _body,
+        Label(g, T("목표 용량", "Target size"), x0, y, rowH);
+        Stepper(g, "target", cx, y, rowH, targets[target] == 0 ? T("제한 없음", "No limit") : $"{targets[target]} MB", _body,
             () => Change(() => { if (IsGif) _gTarget--; else _vTarget--; }),
             () => Change(() => { if (IsGif) _gTarget++; else _vTarget++; }),
             target > 0, target < targets.Length - 1, Px(96));
@@ -170,7 +171,7 @@ internal sealed unsafe class RecordSetupWindow : PanelWindow
         // 예상 길이
         int[] lengths = IsGif ? GifLengthSec : VideoLengthSec;
         int length = IsGif ? _gLength : _vLength;
-        Label(g, "예상 녹화 길이", x0, y, rowH);
+        Label(g, T("예상 녹화 길이", "Expected length"), x0, y, rowH);
         Stepper(g, "length", cx, y, rowH, FormatSec(lengths[length]), _body,
             () => Change(() => { if (IsGif) _gLength--; else _vLength--; }),
             () => Change(() => { if (IsGif) _gLength++; else _vLength++; }),
@@ -180,18 +181,18 @@ internal sealed unsafe class RecordSetupWindow : PanelWindow
         // GIF: 화면 움직임 / 동영상: 화질
         if (IsGif)
         {
-            Label(g, "화면 움직임", x0, y, rowH);
+            Label(g, T("화면 움직임", "Movement"), x0, y, rowH);
             Segmented(g, "motion", cx, y, rowH, MotionLabels, _gMotion, _body, i => Change(() => _gMotion = i), Px(64));
-            g.Text(_gMotion switch { 0 => "문서·UI", 1 => "스크롤·이동", _ => "영상·게임" }, _small, TextSub,
+            g.Text(_gMotion switch { 0 => T("문서·UI", "Documents, UI"), 1 => T("스크롤·이동", "Scrolling"), _ => T("영상·게임", "Video, games") }, _small, TextSub,
                 cx + Px(64) * 3 + Px(4) * 2 + Px(10), y + (rowH - g.LineHeight(_small)) / 2);
         }
         else
         {
-            Label(g, "화질", x0, y, rowH);
+            Label(g, T("화질", "Quality"), x0, y, rowH);
             if (LimitBytes == 0)
                 Segmented(g, "quality", cx, y, rowH, QualityLabels, _vQuality, _body, i => { _vQuality = i; Invalidate(); }, Px(64));
             else
-                g.Text("목표 용량에 맞춰 자동", _body, TextSub, cx, y + (rowH - g.LineHeight(_body)) / 2);
+                g.Text(T("목표 용량에 맞춰 자동", "Set automatically for the target size"), _body, TextSub, cx, y + (rowH - g.LineHeight(_body)) / 2);
         }
         y += rowH + rowGap;
 
@@ -200,14 +201,14 @@ internal sealed unsafe class RecordSetupWindow : PanelWindow
 
         // 프레임
         int[] fpsOptions = IsGif ? GifEstimator.FpsOptions : VideoPlanner.FpsOptions;
-        Label(g, "프레임 (fps)", x0, y, rowH);
+        Label(g, T("프레임 (fps)", "Frame rate (fps)"), x0, y, rowH);
         Segmented(g, "fps", cx, y, rowH, fpsOptions.Select(f => f.ToString()).ToArray(), IsGif ? _gFps : _vFps, _body,
             i => { if (IsGif) _gFps = i; else _vFps = i; Invalidate(); }, IsGif ? Px(50) : Px(58));
         y += rowH + rowGap;
 
         // 크기
         string[] scaleLabels = IsGif ? GifScaleLabels : VideoScaleLabels;
-        Label(g, "크기", x0, y, rowH);
+        Label(g, T("크기", "Size"), x0, y, rowH);
         Segmented(g, "scale", cx, y, rowH, scaleLabels, IsGif ? _gScale : _vScale, _body,
             i => { if (IsGif) _gScale = i; else _vScale = i; Invalidate(); }, Px(58));
         var (ow, oh) = OutSize;
@@ -224,20 +225,20 @@ internal sealed unsafe class RecordSetupWindow : PanelWindow
         int bh = Px(36);
         var start = new RECT(Width - pad - Px(130), y, Width - pad, y + bh);
         var cancel = new RECT(start.Left - Px(8) - Px(80), y, start.Left - Px(8), y + bh);
-        Button(g, "cancel", cancel, "취소", _body, Cancel);
-        Button(g, "start", start, "녹화 시작", _body, Start, primary: true, icon: IconKind.RecordDot);
-        g.Text("Tab 형식 전환 · Enter 시작 · Esc 취소", _small, TextSub, pad, y + (bh - g.LineHeight(_small)) / 2);
+        Button(g, "cancel", cancel, T("취소", "Cancel"), _body, Cancel);
+        Button(g, "start", start, T("녹화 시작", "Start recording"), _body, Start, primary: true, icon: IconKind.RecordDot);
+        g.Text(T("Tab 형식 전환 · Enter 시작 · Esc 취소", "Press Tab to switch format"), _small, TextSub, pad, y + (bh - g.LineHeight(_small)) / 2);
     }
 
     int DrawAudioOptions(Gfx g, int x, int cx, int y, int rowH, int gap, int pad)
     {
-        Label(g, "녹음 소리", x, y, rowH);
+        Label(g, T("녹음 소리", "Sound"), x, y, rowH);
         PlaybackAudio[] choices = _appAudioAvailable
             ? [PlaybackAudio.App, PlaybackAudio.System, PlaybackAudio.None]
             : [PlaybackAudio.System, PlaybackAudio.None];
         string[] labels = _appAudioAvailable
-            ? ["선택한 앱 소리", "PC 소리 전체", "PC 소리 제외"]
-            : ["PC 소리 전체", "PC 소리 제외"];
+            ? [T("선택한 앱 소리", "Selected app only"), T("PC 소리 전체", "All PC sound"), T("PC 소리 제외", "No PC sound")]
+            : [T("PC 소리 전체", "All PC sound"), T("PC 소리 제외", "No PC sound")];
         Segmented(g, "audio", cx, y, rowH, labels, Array.IndexOf(choices, _audio), _small,
             i => Change(() => _audio = choices[i]), Px(102));
         y += rowH + gap;
@@ -250,16 +251,16 @@ internal sealed unsafe class RecordSetupWindow : PanelWindow
             else Label(g, name, cx, y, rowH);
         }
         else if (_audio == PlaybackAudio.System)
-            Label(g, "Windows 기본 출력 장치의 소리", cx, y, rowH);
+            Label(g, T("Windows 기본 출력 장치의 소리", "Sound from the default Windows output device"), cx, y, rowH);
         else if (!_appAudioAvailable)
-            Label(g, _audioApps.Length == 0 ? "선택할 앱을 찾지 못했어요" : "이 Windows는 앱별 소리를 지원하지 않아요", cx, y, rowH);
+            Label(g, _audioApps.Length == 0 ? T("선택할 앱을 찾지 못했어요", "No apps found to choose from") : T("이 Windows는 앱별 소리를 지원하지 않아요", "Per-app sound isn't supported on this PC"), cx, y, rowH);
 
         y += rowH + gap;
         var check = new RECT(cx, y, cx + Px(125), y + rowH);
         AddItem("mic", check, () => Change(() => _mic = !_mic));
         g.FillRoundRect(_mic ? Accent : IsHover("mic") ? ItemHover : ItemBg, cx, y + Px(7), Px(16), Px(16), Px(3));
         if (_mic) g.CenterText("✓", _small, 0xFFFFFFFF, cx, y + Px(7), Px(16), Px(16));
-        Label(g, "마이크 포함", cx + Px(24), y, rowH);
+        Label(g, T("마이크 포함", "Include microphone"), cx + Px(24), y, rowH);
         return y + rowH + gap;
     }
 
@@ -279,7 +280,7 @@ internal sealed unsafe class RecordSetupWindow : PanelWindow
             }
             POINT cursor;
             if (User32.GetCursorPos(&cursor) == 0) return;
-            int selected = User32.TrackPopupMenu(menu, Win.TPM_RETURNCMD | Win.TPM_NONOTIFY, cursor.X, cursor.Y, 0, Handle, 0);
+            int selected = LunaMenu.Track(menu, cursor.X, cursor.Y, Handle);
             if (selected > 0 && selected <= _audioApps.Length) _appIndex = selected - 1;
         }
         finally { User32.DestroyMenu(menu); }
@@ -293,12 +294,12 @@ internal sealed unsafe class RecordSetupWindow : PanelWindow
         var motion = (Motion)_gMotion;
         double est = _est.EstimateBytes(Scale, Fps, seconds, motion);
 
-        string line1 = $"{FormatSec(seconds)} 녹화 시 예상 약 {FormatMb(est)}";
+        string line1 = T($"{FormatSec(seconds)} 녹화 시 예상 약 {FormatMb(est)}", $"About {FormatMb(est)} for a {FormatSec(seconds)} recording");
         string line2;
         uint color2;
         if (LimitBytes == 0)
         {
-            line2 = "용량 제한 없이 녹화해요";
+            line2 = T("용량 제한 없이 녹화해요", "Records with no size limit");
             color2 = TextSub;
         }
         else
@@ -306,8 +307,8 @@ internal sealed unsafe class RecordSetupWindow : PanelWindow
             double max = _est.MaxSeconds(Scale, Fps, LimitBytes, motion);
             bool fits = est <= LimitBytes;
             line2 = fits
-                ? $"목표 {GifTargetMb[_gTarget]}MB 안에 들어와요 · 최대 약 {FormatSec(Math.Floor(max))}"
-                : $"목표 초과 예상 · 약 {FormatSec(Math.Floor(max))}에서 자동으로 멈춰요";
+                ? T($"목표 {GifTargetMb[_gTarget]}MB 안에 들어와요 · 최대 약 {FormatSec(Math.Floor(max))}", $"Fits within {GifTargetMb[_gTarget]} MB · up to about {FormatSec(Math.Floor(max))}")
+                : T($"목표 초과 예상 · 약 {FormatSec(Math.Floor(max))}에서 자동으로 멈춰요", $"May exceed the target · stops by itself at about {FormatSec(Math.Floor(max))}");
             color2 = fits ? 0xFF4CC38A : 0xFFF5A524;
         }
 
@@ -329,15 +330,15 @@ internal sealed unsafe class RecordSetupWindow : PanelWindow
         if (LimitBytes == 0)
         {
             double sec = LengthSeconds;
-            line1 = $"{FormatSec(sec)} 녹화 시 예상 약 {FormatMb(VideoPlanner.EstimateBytes(bitrate + AudioBitrate, sec))}";
-            line2 = $"{bitrate / 1e6:0.0} Mbps · 화질 {quality} · 용량 제한 없음";
+            line1 = T($"{FormatSec(sec)} 녹화 시 예상 약 {FormatMb(VideoPlanner.EstimateBytes(bitrate + AudioBitrate, sec))}", $"About {FormatMb(VideoPlanner.EstimateBytes(bitrate + AudioBitrate, sec))} for a {FormatSec(sec)} recording");
+            line2 = T($"{bitrate / 1e6:0.0} Mbps · 화질 {quality} · 용량 제한 없음", $"{bitrate / 1e6:0.0} Mbps · {quality} quality · no size limit");
         }
         else
         {
-            line1 = $"{bitrate / 1e6:0.0} Mbps · 화질 {quality}";
+            line1 = T($"{bitrate / 1e6:0.0} Mbps · 화질 {quality}", $"{bitrate / 1e6:0.0} Mbps · {quality} quality");
             // 그래픽카드 인코더는 화면 변화가 적으면 비트레이트를 덜 써서, 실제로는 더 오래 녹화되는 경우가 많다.
-            line2 = $"목표 {VideoTargetMb[_vTarget]}MB · 예상 {FormatSec(LengthSeconds)} · 한도에서 자동 정지";
-            if (bpp < 0.025) line2 = "화질이 많이 낮아요 · 크기를 줄이거나 길이를 줄여 보세요";
+            line2 = T($"목표 {VideoTargetMb[_vTarget]}MB · 예상 {FormatSec(LengthSeconds)} · 한도에서 자동 정지", $"Target {VideoTargetMb[_vTarget]} MB · about {FormatSec(LengthSeconds)} · stops at the limit");
+            if (bpp < 0.025) line2 = T("화질이 많이 낮아요 · 크기를 줄이거나 길이를 줄여 보세요", "Quality will be very low · try a smaller size or a shorter length");
         }
 
         g.Text(line1, _big, TextMain, ix, y + Px(12));
@@ -350,7 +351,7 @@ internal sealed unsafe class RecordSetupWindow : PanelWindow
     static string FormatMb(double bytes) => bytes >= 1024 * 1024 ? $"{bytes / 1024 / 1024:0.#}MB" : $"{bytes / 1024:0}KB";
 
     static string FormatSec(double s) =>
-        s >= 60 ? (s % 60 == 0 ? $"{s / 60:0}분" : $"{Math.Floor(s / 60):0}분 {s % 60:0}초") : $"{s:0}초";
+        s >= 60 ? (s % 60 == 0 ? T($"{s / 60:0}분", $"{s / 60:0} min") : T($"{Math.Floor(s / 60):0}분 {s % 60:0}초", $"{Math.Floor(s / 60):0} min {s % 60:0} s")) : T($"{s:0}초", $"{s:0} s");
 
     void Start()
     {

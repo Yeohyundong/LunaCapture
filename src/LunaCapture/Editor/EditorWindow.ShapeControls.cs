@@ -90,7 +90,7 @@ internal sealed unsafe partial class EditorWindow
         var track = OpacityTrack(rect);
         int percent = (int)Math.Round((color >> 24) * 100.0 / 255);
         float knob = track.Left + track.Width * percent / 100f;
-        g.CenterText("불투명도", label, 0xFFE9E9F5, rect.Left + 10*k, cy-14*k, 62*k, 28*k);
+        g.CenterText(T("불투명도", "Opacity"), label, 0xFFE9E9F5, rect.Left + 10*k, cy-14*k, 62*k, 28*k);
         g.Line(0xFF5D5D6E, 4*k, track.Left, cy, track.Right, cy);
         if (percent > 0) g.Line(0xFFAC9BFF, 4*k, track.Left, cy, knob, cy);
         float r = (_shapeHover == OpacitySlider || _opacityDrag != null ? 7 : 6)*k;
@@ -103,7 +103,7 @@ internal sealed unsafe partial class EditorWindow
             float x = rect.Left + b.X*k, y = rect.Top + b.Y*k;
             bool selected = id == ClearPaint && percent == 0;
             g.FillRoundRect(selected ? 0xFF584A91 : id == _shapeHover ? 0xFF51515E : 0xFF3C3C49, x, y, b.Width*k, b.Height*k, 6*k);
-            g.CenterText(id == ClearPaint ? "없음" : "다른 색상…", label, 0xFFF5F5FF, x, y, b.Width*k, b.Height*k);
+            g.CenterText(id == ClearPaint ? T("없음", "None") : T("다른 색상…", "More colors…"), label, 0xFFF5F5FF, x, y, b.Width*k, b.Height*k);
         }
     }
 
@@ -155,7 +155,7 @@ internal sealed unsafe partial class EditorWindow
         var b = shape.ShapeBounds();
         float left = _imgX + b.X * _zoom, top = _imgY + b.Y * _zoom;
         float right = left + b.Width * _zoom, bottom = top + b.Height * _zoom;
-        float k = _scale, w = 256*k, h = 34*k, gap = (shape.Tail != null ? 32 : 15)*k;
+        float k = _scale, w = (Services.Lang.Korean ? 256 : 400)*k, h = 34*k, gap = (shape.Tail != null ? 32 : 15)*k;
         float canvasRight = _clientW - PanelWidth, minY = _toolbar.Height + 3*k, maxY = _clientH - h - 3*k;
         if (canvasRight < w+6*k || maxY < minY || bottom < minY || top >= _clientH || right < 0 || left > canvasRight)
             return null;

@@ -153,7 +153,7 @@ internal sealed unsafe partial class EditorWindow
 
         var items = EmojiItems;
         g.Text(tabs[_emojiTab].Name, label, 0xFFF6F5FC, X(14), Y(49));
-        string count = $"{items.Length}개";
+        string count = T($"{items.Length}개", $"{items.Length}");
         g.Text(count, small, muted, X(331) - g.MeasureWidth(count, small), Y(50));
         var current = _selected is StickerAnnotation st ? st.Kind : s_sticker;
         int first = EmojiRow * EmojiColumns;
@@ -167,7 +167,7 @@ internal sealed unsafe partial class EditorWindow
             Stickers.Draw(g, items[i], X(cx), Y(cy), (_emojiHover == i ? 31 : 26) * s);
         }
         if (items.Length == 0)
-            g.CenterText("사용한 이모지가 여기에 표시돼요", label, muted, X(0), Y(EmojiTop), r.Width, EmojiRows * EmojiCell * s);
+            g.CenterText(T("사용한 이모지가 여기에 표시돼요", "Emoji you use will show up here"), label, muted, X(0), Y(EmojiTop), r.Width, EmojiRows * EmojiCell * s);
         if (EmojiBar(r) is { } bar)
         {
             var t = bar.Thumb;
@@ -185,6 +185,6 @@ internal sealed unsafe partial class EditorWindow
             Stickers.Draw(g, preview, X(32), Y(footer + 25), 40 * s);
             g.Text(Stickers.Name(preview), label, 0xFFFFFFFF, X(62), Y(footer + 17));
         }
-        g.CenterText("Noto Emoji 정보", small, _emojiHover == EmojiLicense ? accent : muted, X(236), Y(footer), 102 * s, 50 * s);
+        g.CenterText(T("Noto Emoji 정보", "Noto Emoji"), small, _emojiHover == EmojiLicense ? accent : muted, X(236), Y(footer), 102 * s, 50 * s);
     }
 }

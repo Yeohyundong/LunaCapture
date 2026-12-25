@@ -12,7 +12,7 @@ internal static class EditableImageFile
     {
         string stem = Path.GetFileNameWithoutExtension(sourceName);
         if (stem.Length > 220) stem = stem[..(char.IsHighSurrogate(stem[219]) ? 219 : 220)];
-        return stem + "_편집본.png";
+        return T(stem + "_편집본.png", stem + "_edited.png");
     }
 
     // 같은 이름의 작업물이나 원본이 저장 폴더에 있어도 덮어쓰지 않는다.

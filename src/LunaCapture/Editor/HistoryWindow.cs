@@ -28,7 +28,7 @@ internal sealed unsafe partial class HistoryWindow : NativeWindow
     int _anchor = -1;
     HistoryPeriod _period;
     int _kind;
-    string _periodLabel = "전체 기간";
+    string _periodLabel = T("전체 기간", "Any time");
     long _totalBytes, _visibleBytes;
     int? _thumbGrab;
 
@@ -59,7 +59,7 @@ internal sealed unsafe partial class HistoryWindow : NativeWindow
         User32.GetMonitorInfoW(User32.MonitorFromPoint(cursor, Win.MONITOR_DEFAULTTONEAREST), &mi);
         var work = mi.rcWork;
 
-        CreateHandle(0, Win.WS_OVERLAPPEDWINDOW, work.Left, work.Top, 200, 200, "LunaCapture 캡처 기록");
+        CreateHandle(0, Win.WS_OVERLAPPEDWINDOW, work.Left, work.Top, 200, 200, T("LunaCapture 캡처 기록", "LunaCapture History"));
         int dark = 1;
         Dwmapi.DwmSetWindowAttribute(Handle, Dwmapi.DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(int));
         ApplyScale(User32.GetDpiForWindow(Handle) / 96f);
@@ -246,7 +246,7 @@ internal sealed unsafe partial class HistoryWindow : NativeWindow
         if (HistoryDeleteButton.Contains(cell, _s, x, y))
         {
             _lastClickIndex = -1;
-            DeleteEntries([_entries[i]], "이 기록을 삭제할까요?");
+            DeleteEntries([_entries[i]], T("이 기록을 삭제할까요?", "Delete this capture?"));
             return;
         }
         bool toggle = Win.IsKeyDown(Win.VK_CONTROL) || Inside(CheckRect(cell), x, y);
@@ -324,15 +324,15 @@ internal sealed unsafe partial class HistoryWindow : NativeWindow
         if (e.Kind == "image") _onEdit(e);
         else if (e.FilePath != null && File.Exists(e.FilePath))
             Shell32.ShellExecuteW(0, "open", e.FilePath, null, null, Win.SW_SHOW);
-        else ShowStatus("파일이 없어요 (지워졌거나 옮겨졌어요)");
+        else ShowStatus(T("파일이 없어요 (지워졌거나 옮겨졌어요)", "The file is missing (deleted or moved)"));
     }
 
     void CopySelected()
     {
-        if (_selection.Count > 1) { ShowStatus("복사할 기록 한 개만 선택해 주세요."); return; }
+        if (_selection.Count > 1) { ShowStatus(T("복사할 기록 한 개만 선택해 주세요.", "Select just one capture to copy.")); return; }
         if (Selected is not { } e) return;
         _onCopy(e);
-        ShowStatus(e.Kind == "image" ? "이미지를 클립보드에 복사했어요" : "파일을 클립보드에 복사했어요");
+        ShowStatus(e.Kind == "image" ? T("이미지를 클립보드에 복사했어요", "Image copied to the clipboard") : T("파일을 클립보드에 복사했어요", "File copied to the clipboard"));
     }
 
     void JoinSelected()
@@ -341,7 +341,7 @@ internal sealed unsafe partial class HistoryWindow : NativeWindow
         var selected = _entries.Where(e => _selection.Contains(e.Id)).ToArray();
         if (selected.Length != _selection.Count || selected.Any(e => e.Kind != "image"))
         {
-            ShowStatus("사진만 선택하면 이어 붙일 수 있어요.");
+            ShowStatus(T("사진만 선택하면 이어 붙일 수 있어요.", "Select only pictures to join them."));
             return;
         }
         Confirming = true;
@@ -350,7 +350,7 @@ internal sealed unsafe partial class HistoryWindow : NativeWindow
     }
 
     void DeleteSelected() => DeleteEntries(_entries.Where(e => _selection.Contains(e.Id)).ToList(),
-        $"선택한 기록 {_selection.Count}개를 삭제할까요?");
+        T($"선택한 기록 {_selection.Count}개를 삭제할까요?", $"Delete the {Qty(_selection.Count, "selected capture")}?"));
 
     void DeleteEntries(List<HistoryEntry> entries, string question)
     {
@@ -373,17 +373,17 @@ internal sealed unsafe partial class HistoryWindow : NativeWindow
         bool image = e.Kind == "image";
         bool exists = e.FilePath != null && File.Exists(e.FilePath);
         nint menu = User32.CreatePopupMenu();
-        User32.AppendMenuW(menu, Win.MF_STRING, 1, image ? "다시 편집하기\tEnter" : "열기\tEnter");
-        User32.AppendMenuW(menu, Win.MF_STRING | (_selection.Count > 1 ? 1u : 0u), 2, "복사\tCtrl+C");
+        User32.AppendMenuW(menu, Win.MF_STRING, 1, image ? T("다시 편집하기\tEnter", "Edit again\tEnter") : T("열기\tEnter", "Open\tEnter"));
+        User32.AppendMenuW(menu, Win.MF_STRING | (_selection.Count > 1 ? 1u : 0u), 2, T("복사\tCtrl+C", "Copy\tCtrl+C"));
         if (image && _selection.Count == 1 && PinImage != null)
-            User32.AppendMenuW(menu, Win.MF_STRING, 6, "화면에 고정");
-        if (_selection.Count >= 2) User32.AppendMenuW(menu, Win.MF_STRING, 5, "이어 붙이기…");
-        User32.AppendMenuW(menu, Win.MF_STRING | (exists ? 0u : 0x1u), 3, "파일 위치 열기");
+            User32.AppendMenuW(menu, Win.MF_STRING, 6, T("화면에 고정", "Pin to screen"));
+        if (_selection.Count >= 2) User32.AppendMenuW(menu, Win.MF_STRING, 5, T("이어 붙이기…", "Join images…"));
+        User32.AppendMenuW(menu, Win.MF_STRING | (exists ? 0u : 0x1u), 3, T("파일 위치 열기", "Show in folder"));
         User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
-        User32.AppendMenuW(menu, Win.MF_STRING, 4, $"선택 {_selection.Count}개 삭제\tDel");
+        User32.AppendMenuW(menu, Win.MF_STRING, 4, T($"선택 {_selection.Count}개 삭제\tDel", $"Delete {_selection.Count} selected\tDel"));
         POINT pt = new() { X = x, Y = y };
         User32.ClientToScreen(Handle, &pt);
-        int cmd = User32.TrackPopupMenu(menu, Win.TPM_RIGHTBUTTON | Win.TPM_RETURNCMD | Win.TPM_NONOTIFY, pt.X, pt.Y, 0, Handle, 0);
+        int cmd = LunaMenu.Track(menu, pt.X, pt.Y, Handle);
         User32.DestroyMenu(menu);
         switch (cmd)
         {
@@ -467,9 +467,9 @@ internal sealed unsafe partial class HistoryWindow : NativeWindow
     static string When(DateTime t)
     {
         var today = DateTime.Today;
-        if (t.Date == today) return $"오늘 {t:HH:mm}";
-        if (t.Date == today.AddDays(-1)) return $"어제 {t:HH:mm}";
-        return $"{t.Month}월 {t.Day}일 {t:HH:mm}";
+        if (t.Date == today) return T($"오늘 {t:HH:mm}", $"Today {t:HH:mm}");
+        if (t.Date == today.AddDays(-1)) return T($"어제 {t:HH:mm}", $"Yesterday {t:HH:mm}");
+        return T($"{t.Month}월 {t.Day}일 {t:HH:mm}", $"{t:MMM d HH:mm}");
     }
 
     void Paint()
@@ -483,7 +483,7 @@ internal sealed unsafe partial class HistoryWindow : NativeWindow
         {
             g.FillRect(Bg, 0, 0, _cw, _ch);
             if (_entries.Count == 0)
-                g.CenterText(Filtered ? "조건에 맞는 기록이 없어요. 종류나 기간을 바꿔 보세요." : $"아직 기록이 없어요 · {AppSettings.Current.CaptureShortcut}로 캡처해 보세요", _body!, TextSub, 0, HeaderH, _cw, _ch - HeaderH);
+                g.CenterText(Filtered ? T("조건에 맞는 기록이 없어요. 종류나 기간을 바꿔 보세요.", "Nothing matches. Try another type or period.") : T($"아직 기록이 없어요 · {AppSettings.Current.CaptureShortcut}로 캡처해 보세요", $"No captures yet · Press {AppSettings.Current.CaptureShortcut} to capture"), _body!, TextSub, 0, HeaderH, _cw, _ch - HeaderH);
 
             // 셀 배경·글자 (미리보기 그림은 아래에서 GDI로)
             for (int i = 0; i < _entries.Count; i++)
@@ -496,7 +496,7 @@ internal sealed unsafe partial class HistoryWindow : NativeWindow
 
                 float ty = r.Top + Px(12) + Px(150) + Px(10);
                 g.Text(When(e.Created), _body!, TextMain, r.Left + Px(12), ty);
-                string info = $"{e.Width}×{e.Height}" + (e.EditedFrom != null ? " 수정본" : "") + (e.Kind == "image" && e.Items.Count > 0 ? $" · 편집 {e.Items.Count}개" : "");
+                string info = $"{e.Width}×{e.Height}" + (e.EditedFrom != null ? T(" 수정본", " Edited") : "") + (e.Kind == "image" && e.Items.Count > 0 ? T($" · 편집 {e.Items.Count}개", $" · {Qty(e.Items.Count, "edit")}") : "");
                 g.Text(info, _small!, TextSub, r.Left + Px(12), ty + Px(22));
                 HistoryDeleteButton.Draw(g, r, _s, i == _deleteHover);
 

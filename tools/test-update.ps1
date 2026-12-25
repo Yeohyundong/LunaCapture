@@ -17,7 +17,7 @@ foreach ($name in $legacy.Keys) {
     $source.Replace('namespace LunaCapture.Services;', "using LunaCapture.Services;`nnamespace LunaCapture.$name;") |
         Set-Content -LiteralPath (Join-Path $testRoot "$name.cs") -Encoding utf8
 }
-foreach ($file in 'UpdateInstaller', 'UpdateService', 'ReleaseChannel', 'ReleaseNotes') {
+foreach ($file in 'Lang', 'UpdateInstaller', 'UpdateService', 'ReleaseChannel', 'ReleaseNotes') {
     Copy-Item -LiteralPath "src/LunaCapture/Services/$file.cs" -Destination $testRoot
 }
 Copy-Item -LiteralPath 'src/LunaCapture.Maintenance/Maintenance.cs' -Destination $testRoot

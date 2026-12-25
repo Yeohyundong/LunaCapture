@@ -6,9 +6,9 @@ namespace LunaCapture.Editor;
 internal sealed unsafe partial class EditorWindow
 {
     const int LineStrip = 6;
-    static readonly string[] Routes = ["직선", "L자형", "곡선"];
-    static readonly string[] LineLabels = ["선 종류", "시작점", "끝점"];
-    static readonly string[] Ends = ["일반선", "점", "화살표", "네모"];
+    static string[] Routes => [T("직선", "Line"), T("L자형", "Elbow"), T("곡선", "Curve")];
+    static string[] LineLabels => [T("선 종류", "Type"), T("시작점", "Start"), T("끝점", "End")];
+    static string[] Ends => [T("일반선", "Plain"), T("점", "Dot"), T("화살표", "Arrow"), T("네모", "Square")];
 
     (LineRoute Route, LineEnd Start, LineEnd End) LineStyle
     {
@@ -21,7 +21,7 @@ internal sealed unsafe partial class EditorWindow
         }
     }
 
-    internal static string LineOptionTip(int id) => id < 3 ? Routes[id] : $"{LineLabels[id / 4]} 모양을 {Ends[id % 4]}로 설정";
+    internal static string LineOptionTip(int id) => id < 3 ? Routes[id] : T($"{LineLabels[id / 4]} 모양을 {Ends[id % 4]}로 설정", $"Set {LineLabels[id / 4]} to {Ends[id % 4]}");
 
     static RectF LineCell(int row, int col)
     {
@@ -95,7 +95,7 @@ internal sealed unsafe partial class EditorWindow
                 icon.Draw(null!, g);
             }
         }
-        string hint = $"{Routes[(int)style.Route]} (시작 {Ends[(int)style.Start]}, 끝 {Ends[(int)style.End]})";
+        string hint = T($"{Routes[(int)style.Route]} (시작 {Ends[(int)style.Start]}, 끝 {Ends[(int)style.End]})", $"{Routes[(int)style.Route]} (start {Ends[(int)style.Start]}, end {Ends[(int)style.End]})");
         g.Text(hint, small, 0xFFD0C9FF, rect.Left + (rect.Width - g.MeasureWidth(hint, small)) / 2, rect.Top + 130*k);
     }
 

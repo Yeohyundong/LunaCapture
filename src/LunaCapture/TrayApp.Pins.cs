@@ -17,13 +17,13 @@ internal sealed unsafe partial class TrayApp
             if (HistoryStore.LoadForJoin(entry.Id) is { } image) { PinPhoto(image); return; }
         }
         catch (Exception ex) { Log.Error(ex); }
-        Notify("화면 고정","사진이나 편집 기록을 읽을 수 없어요.",Win.NIIF_WARNING);
+        Notify(T("화면 고정", "Pin to screen"),T("사진이나 편집 기록을 읽을 수 없어요.", "Couldn't read the picture or its edits."),Win.NIIF_WARNING);
     }
 
     void PinPhoto(PixelImage image)
     {
         var pin = new PinnedImageWindow(image,_pins.Count,p => _pins.Remove(p),EditPin,
-            message => Notify("화면 고정",message,Win.NIIF_INFO));
+            message => Notify(T("화면 고정", "Pin to screen"),message,Win.NIIF_INFO));
         _pins.Add(pin);
     }
 
@@ -39,7 +39,7 @@ internal sealed unsafe partial class TrayApp
         catch (Exception ex)
         {
             Log.Error(ex);
-            Notify("화면 고정","편집 창을 열지 못했어요. 고정한 사진은 그대로 남아 있어요.",Win.NIIF_WARNING);
+            Notify(T("화면 고정", "Pin to screen"),T("편집 창을 열지 못했어요. 고정한 사진은 그대로 남아 있어요.", "Couldn't open the editor. The pinned picture is still there."),Win.NIIF_WARNING);
         }
     }
 
@@ -47,9 +47,9 @@ internal sealed unsafe partial class TrayApp
     {
         if (_pins.Count == 0) return;
         if (_pins.Any(p => p.ClickThrough))
-            User32.AppendMenuW(menu,Win.MF_STRING,CmdRestorePins,"클릭 통과 해제");
-        User32.AppendMenuW(menu,Win.MF_STRING,CmdGatherPins,"고정 창 모으기");
-        User32.AppendMenuW(menu,Win.MF_STRING,CmdClosePins,$"고정 창 모두 닫기 ({_pins.Count}개)");
+            User32.AppendMenuW(menu,Win.MF_STRING,CmdRestorePins,T("클릭 통과 해제", "Turn off click-through"));
+        User32.AppendMenuW(menu,Win.MF_STRING,CmdGatherPins,T("고정 창 모으기", "Gather pinned pictures"));
+        User32.AppendMenuW(menu,Win.MF_STRING,CmdClosePins,T($"고정 창 모두 닫기 ({_pins.Count}개)", $"Close all pinned pictures ({_pins.Count})"));
         User32.AppendMenuW(menu,Win.MF_SEPARATOR,0,null);
     }
 

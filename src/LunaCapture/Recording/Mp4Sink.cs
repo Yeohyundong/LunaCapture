@@ -38,9 +38,9 @@ internal sealed unsafe class Mp4Sink : IFrameSink
 
         try
         {
-            MF.Check(MF.CoInitializeEx(0, MF.COINIT_MULTITHREADED), "COM 시작");
+            MF.Check(MF.CoInitializeEx(0, MF.COINIT_MULTITHREADED), T("COM 시작", "Starting COM"));
             _comInit = true;
-            MF.Check(MF.MFStartup(MF.MF_VERSION, 0), "Media Foundation 시작");
+            MF.Check(MF.MFStartup(MF.MF_VERSION, 0), T("Media Foundation 시작", "Starting Media Foundation"));
             _mfStarted = true;
             if (timeline != null) _audio = new Mp4Audio(options, timeline);
             CreateWriter();
@@ -71,16 +71,16 @@ internal sealed unsafe class Mp4Sink : IFrameSink
         nint attrs = 0, outType = 0, inType = 0, enc = 0;
         try
         {
-            MF.Check(MF.MFCreateAttributes(&attrs, 1), "속성 생성");
+            MF.Check(MF.MFCreateAttributes(&attrs, 1), T("속성 생성", "Creating attributes"));
             MF.SetUInt32(attrs, MF.READWRITE_ENABLE_HARDWARE_TRANSFORMS, 1);
             // 기본 속도 제한을 유지해 인코더가 밀릴 때 이 작업 스레드에서 기다린다.
             // 캡처 스레드는 고정 크기 큐를 사용한다.
             nint writer;
-            MF.Check(MF.MFCreateSinkWriterFromURL(_path, 0, attrs, &writer), "MP4 파일 생성");
+            MF.Check(MF.MFCreateSinkWriterFromURL(_path, 0, attrs, &writer), T("MP4 파일 생성", "Creating MP4 file"));
             _writer = writer;
 
             // 출력: H.264
-            MF.Check(MF.MFCreateMediaType(&outType), "출력 형식");
+            MF.Check(MF.MFCreateMediaType(&outType), T("출력 형식", "Output format"));
             MF.SetGuid(outType, MF.MT_MAJOR_TYPE, MF.MediaType_Video);
             MF.SetGuid(outType, MF.MT_SUBTYPE, MF.VideoFormat_H264);
             MF.SetUInt32(outType, MF.MT_AVG_BITRATE, (uint)_bitrate);
@@ -92,11 +92,11 @@ internal sealed unsafe class Mp4Sink : IFrameSink
             MF.SetUInt32(outType, MF.MT_YUV_MATRIX, 1);       // BT.709
             MF.SetUInt32(outType, MF.MT_VIDEO_NOMINAL_RANGE, 2); // 16-235
             uint stream;
-            MF.Check(MF.AddStream(_writer, outType, &stream), "비디오 스트림 추가");
+            MF.Check(MF.AddStream(_writer, outType, &stream), T("비디오 스트림 추가", "Adding video stream"));
             _stream = stream;
 
             // 입력: NV12 (우리가 직접 변환)
-            MF.Check(MF.MFCreateMediaType(&inType), "입력 형식");
+            MF.Check(MF.MFCreateMediaType(&inType), T("입력 형식", "Input format"));
             MF.SetGuid(inType, MF.MT_MAJOR_TYPE, MF.MediaType_Video);
             MF.SetGuid(inType, MF.MT_SUBTYPE, MF.VideoFormat_NV12);
             MF.SetUInt32(inType, MF.MT_INTERLACE_MODE, 2);
@@ -108,7 +108,7 @@ internal sealed unsafe class Mp4Sink : IFrameSink
             MF.SetUInt32(inType, MF.MT_VIDEO_NOMINAL_RANGE, 2);
 
             // 용량을 예측 가능하게: 고정 비트레이트(CBR). 지원 안 하는 인코더면 기본값으로 재시도.
-            MF.Check(MF.MFCreateAttributes(&enc, 2), "인코더 설정");
+            MF.Check(MF.MFCreateAttributes(&enc, 2), T("인코더 설정", "Encoder settings"));
             MF.SetUInt32(enc, MF.CODECAPI_AVEncCommonRateControlMode, 0); // CBR
             MF.SetUInt32(enc, MF.CODECAPI_AVEncCommonMeanBitRate, (uint)_bitrate);
             int hr = MF.SetInputMediaType(_writer, _stream, inType, enc);
@@ -117,10 +117,10 @@ internal sealed unsafe class Mp4Sink : IFrameSink
                 Log.Info($"CBR 설정 실패(0x{hr:X8}), 기본 설정으로 재시도");
                 hr = MF.SetInputMediaType(_writer, _stream, inType, 0);
             }
-            MF.Check(hr, "입력 형식 설정");
+            MF.Check(hr, T("입력 형식 설정", "Setting input format"));
 
             _audio?.AddStream(_writer);
-            MF.Check(MF.BeginWriting(_writer), "녹화 시작");
+            MF.Check(MF.BeginWriting(_writer), T("녹화 시작", "Starting recording"));
             _began = true;
         }
         finally
@@ -146,20 +146,20 @@ internal sealed unsafe class Mp4Sink : IFrameSink
         nint buffer = 0, sample = 0;
         try
         {
-            MF.Check(MF.MFCreateMemoryBuffer(nv12Size, &buffer), "버퍼 생성");
+            MF.Check(MF.MFCreateMemoryBuffer(nv12Size, &buffer), T("버퍼 생성", "Creating buffer"));
             byte* dst;
             uint max, cur;
-            MF.Check(MF.Lock(buffer, &dst, &max, &cur), "버퍼 잠금");
+            MF.Check(MF.Lock(buffer, &dst, &max, &cur), T("버퍼 잠금", "Locking buffer"));
             ConvertToNv12(frame, dst);
             MF.Unlock(buffer);
             MF.SetCurrentLength(buffer, nv12Size);
 
-            MF.Check(MF.MFCreateSample(&sample), "샘플 생성");
+            MF.Check(MF.MFCreateSample(&sample), T("샘플 생성", "Creating sample"));
             MF.AddBuffer(sample, buffer);
             long videoTime = (timestampMs - _firstTs) * 10_000;
             MF.SetSampleTime(sample, videoTime);
             MF.SetSampleDuration(sample, _frameDuration);
-            MF.Check(MF.WriteSample(_writer, _stream, sample), "프레임 쓰기");
+            MF.Check(MF.WriteSample(_writer, _stream, sample), T("프레임 쓰기", "Writing frame"));
             _frames++;
             _videoEnd = videoTime + _frameDuration;
             // 오디오 장치의 패킷 도착 시간을 확보한 뒤 영상 타임라인까지 기록한다.
@@ -223,7 +223,7 @@ internal sealed unsafe class Mp4Sink : IFrameSink
         {
             _audio?.Poll();
             _audio?.WriteThrough(_writer, Math.Min(_videoEnd, endTimestampMs * 10_000), finishing: true);
-            MF.Check(MF.FinalizeWriter(_writer), "MP4 마무리");
+            MF.Check(MF.FinalizeWriter(_writer), T("MP4 마무리", "Finishing MP4"));
         }
         RefreshFileSize();
     }

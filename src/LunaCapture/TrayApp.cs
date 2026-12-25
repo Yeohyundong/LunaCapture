@@ -132,7 +132,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
         {
             _busy = false;
             Log.Error(ex);
-            Notify("캡처 실패", ex.Message, Win.NIIF_WARNING);
+            Notify(T("캡처 실패", "Capture failed"), ex.Message, Win.NIIF_WARNING);
         }
     }
 
@@ -197,14 +197,14 @@ internal sealed unsafe partial class TrayApp : NativeWindow
             catch (Exception ex) { Log.Error(ex); }
         }
 
-        string info = !ready && !result.HasOutput ? "이전 편집을 유지했어요." : $"{result.Status} ({image.Width}×{image.Height})";
+        string info = !ready && !result.HasOutput ? T("이전 편집을 유지했어요.", "Your previous edit was kept.") : $"{result.Status} ({image.Width}×{image.Height})";
         if (!ready && !result.HasOutput && result.Error != null) info += "\n" + result.Error;
-        if (!ready && Settings.AutoCopyImage) info += "\n기존 클립보드를 유지했어요.";
+        if (!ready && Settings.AutoCopyImage) info += T("\n기존 클립보드를 유지했어요.", "\nThe clipboard was left as it was.");
         if (result.Path != null) info += $"\n{Path.GetFileName(result.Path)}";
-        else if (!result.HasOutput) info += "\n캡처를 보관하지 못했어요. 기존 편집을 마친 뒤 다시 캡처해 주세요.";
-        Notify(result.HasOutput ? "캡처 완료" : "캡처를 보관하지 못했어요", info,
+        else if (!result.HasOutput) info += T("\n캡처를 보관하지 못했어요. 기존 편집을 마친 뒤 다시 캡처해 주세요.", "\nThis capture couldn't be stored. Finish your current edit and capture again.");
+        Notify(result.HasOutput ? T("캡처 완료", "Captured") : T("캡처를 보관하지 못했어요", "Couldn't store the capture"), info,
             result.Error == null && result.HasOutput ? Win.NIIF_INFO : Win.NIIF_WARNING,
-            result.Path is { } path ? () => OpenInExplorer(path) : null, "폴더 열기");
+            result.Path is { } path ? () => OpenInExplorer(path) : null, T("폴더 열기", "Open folder"));
         MemoryTrimmer.Trim();
     }
 
@@ -240,7 +240,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
                 if (result.Error == null) return;
                 if (result.RequiresAttention)
                     throw new IOException(result.Status);
-                Notify("편집 결과 확인", result.Status, Win.NIIF_WARNING);
+                Notify(T("편집 결과 확인", "Check your edited image"), result.Status, Win.NIIF_WARNING);
             },
         };
     }
@@ -281,42 +281,41 @@ internal sealed unsafe partial class TrayApp : NativeWindow
         User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
         if (IsRecording)
         {
-            User32.AppendMenuW(menu, Win.MF_STRING, CmdRecord, $"녹화 정지\t{_captureShortcut}");
+            User32.AppendMenuW(menu, Win.MF_STRING, CmdRecord, T($"녹화 정지\t{_captureShortcut}", $"Stop recording\t{_captureShortcut}"));
         }
         else
         {
-            User32.AppendMenuW(menu, Win.MF_STRING, CmdRegion, $"사진 캡처\t{_captureShortcut}");
-            string repeat = _hasRepeatKey ? $"직전 영역 다시 캡처\t{_repeatShortcut}" : "직전 영역 다시 캡처";
+            User32.AppendMenuW(menu, Win.MF_STRING, CmdRegion, T($"사진 캡처\t{_captureShortcut}", $"Capture\t{_captureShortcut}"));
+            string repeat = _hasRepeatKey ? T($"직전 영역 다시 캡처\t{_repeatShortcut}", $"Capture last area again\t{_repeatShortcut}") : T("직전 영역 다시 캡처", "Capture last area again");
             User32.AppendMenuW(menu, _lastArea is { Available: true } ? Win.MF_STRING : 1u, CmdRepeat, repeat);
             nint delay = CaptureCountdown.CreateMenu();
-            if (delay != 0 && User32.AppendMenuW(menu, 0x10 /* MF_POPUP */, (nuint)delay, "지연 캡처") == 0)
+            if (delay != 0 && User32.AppendMenuW(menu, 0x10 /* MF_POPUP */, (nuint)delay, T("지연 캡처", "Delayed capture")) == 0)
                 User32.DestroyMenu(delay);
-            User32.AppendMenuW(menu, Win.MF_STRING, CmdRecord, $"녹화 (GIF, 동영상)\t{_captureShortcut} → Tab");
+            User32.AppendMenuW(menu, Win.MF_STRING, CmdRecord, T($"녹화 (GIF, 동영상)\t{_captureShortcut} → Tab", $"Record (GIF, video)\t{_captureShortcut} → Tab"));
         }
         AppendPins(menu);
-        User32.AppendMenuW(menu, Win.MF_STRING, CmdHistory, $"캡처 기록\t{_historyShortcut}");
-        User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenEditor, "편집 창 열기");
-        User32.AppendMenuW(menu, Win.MF_STRING, CmdNewCanvas, "새 캔버스…");
-        User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenFile, "이미지 파일 열기…");
-        User32.AppendMenuW(menu, Win.MF_STRING, CmdJoinFiles, "이미지 이어 붙이기…");
+        User32.AppendMenuW(menu, Win.MF_STRING, CmdHistory, T($"캡처 기록\t{_historyShortcut}", $"History\t{_historyShortcut}"));
+        User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenEditor, T("편집 창 열기", "Open editor"));
+        User32.AppendMenuW(menu, Win.MF_STRING, CmdNewCanvas, T("새 캔버스…", "New canvas…"));
+        User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenFile, T("이미지 파일 열기…", "Open image file…"));
+        User32.AppendMenuW(menu, Win.MF_STRING, CmdJoinFiles, T("이미지 이어 붙이기…", "Join images…"));
         User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
-        User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenImageFolder, "이미지와 GIF 폴더 열기");
-        User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenVideoFolder, "동영상 폴더 열기");
+        User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenImageFolder, T("이미지와 GIF 폴더 열기", "Open image and GIF folder"));
+        User32.AppendMenuW(menu, Win.MF_STRING, CmdOpenVideoFolder, T("동영상 폴더 열기", "Open video folder"));
 
         User32.AppendMenuW(menu, Win.MF_STRING, CmdCheckUpdate, UpdateMenuText);
-        User32.AppendMenuW(menu, Win.MF_STRING, CmdUpdateHistory, "업데이트 내역");
-        User32.AppendMenuW(menu, Win.MF_STRING, CmdWelcome, "사용 안내");
-        User32.AppendMenuW(menu, Win.MF_STRING, CmdFeedback, "이거 고쳐주세요! ✉");
-        User32.AppendMenuW(menu, Win.MF_STRING, CmdSettings, "설정");
+        User32.AppendMenuW(menu, Win.MF_STRING, CmdUpdateHistory, T("업데이트 내역", "Release notes"));
+        User32.AppendMenuW(menu, Win.MF_STRING, CmdWelcome, T("사용 안내", "How to use"));
+        User32.AppendMenuW(menu, Win.MF_STRING, CmdFeedback, T("이거 고쳐주세요! ✉", "Please fix this! ✉"));
+        User32.AppendMenuW(menu, Win.MF_STRING, CmdSettings, T("설정", "Settings"));
 
         User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
-        User32.AppendMenuW(menu, Win.MF_STRING, CmdExit, "종료");
+        User32.AppendMenuW(menu, Win.MF_STRING, CmdExit, T("종료", "Quit"));
 
         POINT pt;
         User32.GetCursorPos(&pt);
         User32.SetForegroundWindow(Handle); // 없으면 메뉴 밖 클릭 시 메뉴가 안 닫힘
-        uint cmd = (uint)User32.TrackPopupMenu(menu, Win.TPM_RIGHTBUTTON | Win.TPM_RETURNCMD | Win.TPM_NONOTIFY,
-            pt.X, pt.Y, 0, Handle, 0);
+        uint cmd = (uint)LunaMenu.Track(menu, pt.X, pt.Y, Handle);
         User32.PostMessageW(Handle, Win.WM_NULL, 0, 0);
         User32.DestroyMenu(menu);
 
@@ -343,7 +342,7 @@ internal sealed unsafe partial class TrayApp : NativeWindow
                 else if (CanvasDialog.Show(Handle, null, true) is { } spec && _editor == null)
                 {
                     try { OpenEditor(MakeBlankCanvas(spec.Build(null)), EditorWindow.BlankCanvasStatus); }
-                    catch (OutOfMemoryException) { LunaPopup.Alert(Handle, CanvasDialog.MemoryError, "새 캔버스"); }
+                    catch (OutOfMemoryException) { LunaPopup.Alert(Handle, CanvasDialog.MemoryError, T("새 캔버스", "New canvas")); }
                 }
                 break;
             case CmdOpenFile: OpenImageFromTray(); break;

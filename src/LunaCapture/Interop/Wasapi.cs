@@ -73,15 +73,15 @@ internal static unsafe partial class Wasapi
         nint enumerator = 0, endpoint = 0, client = 0;
         Guid clsid = new("BCDE0395-E52F-467C-8E3D-C4579291692E");
         Guid iid = new("A95664D2-9614-4F35-A746-DE8DB63617E6");
-        string source = microphone ? "기본 마이크" : "기본 출력 장치";
+        string source = microphone ? T("기본 마이크", "Default microphone") : T("기본 출력 장치", "Default output device");
         try
         {
-            MF.Check(CoCreateInstance(&clsid, 0, 1, &iid, &enumerator), "오디오 장치 검색");
+            MF.Check(CoCreateInstance(&clsid, 0, 1, &iid, &enumerator), T("오디오 장치 검색", "Finding audio devices"));
             MF.Check(((delegate* unmanaged<nint, int, int, nint*, int>)Slot(enumerator, 4))(
-                enumerator, microphone ? 1 : 0, 0, &endpoint), source + " 찾기");
+                enumerator, microphone ? 1 : 0, 0, &endpoint), T(source + " 찾기", source + ": finding"));
             iid = AudioClient;
             MF.Check(((delegate* unmanaged<nint, Guid*, uint, nint, nint*, int>)Slot(endpoint, 3))(
-                endpoint, &iid, 1, 0, &client), source + " 열기");
+                endpoint, &iid, 1, 0, &client), T(source + " 열기", source + ": opening"));
             return client;
         }
         finally
@@ -100,19 +100,19 @@ internal static unsafe partial class Wasapi
         {
             Guid handlerId = ActivationHandler;
             MF.Check(((delegate* unmanaged<nint, Guid*, nint*, int>)Slot(unknown, 0))(
-                unknown, &handlerId, &handler), "앱 소리 콜백 연결");
+                unknown, &handlerId, &handler), T("앱 소리 콜백 연결", "Connecting app sound"));
             // ActivateAudioInterfaceAsync는 호출이 돌아오기 전에 활성화 매개변수를 복사한다.
             var activation = new ProcessActivation { ActivationType = 1, ProcessId = pid };
             var variant = new ActivationVariant { Type = 65, Size = (uint)sizeof(ProcessActivation), Data = (nint)(&activation) };
             var iid = AudioClient;
-            MF.Check(ActivateAudioInterfaceAsync("VAD\\Process_Loopback", &iid, &variant, handler, &operation), "앱 소리 열기");
+            MF.Check(ActivateAudioInterfaceAsync("VAD\\Process_Loopback", &iid, &variant, handler, &operation), T("앱 소리 열기", "Opening app sound"));
             if (!callback.Completion.Task.Wait(TimeSpan.FromSeconds(5)))
-                throw new IOException("앱 소리 응답 시간이 초과됐어요.");
+                throw new IOException(T("앱 소리 응답 시간이 초과됐어요.", "App sound didn't respond in time."));
             nint client = 0;
             int result;
             MF.Check(((delegate* unmanaged<nint, int*, nint*, int>)Slot(operation, 3))(
-                operation, &result, &client), "앱 소리 활성화 확인");
-            MF.Check(result, "앱 소리 활성화");
+                operation, &result, &client), T("앱 소리 활성화 확인", "Checking app sound"));
+            MF.Check(result, T("앱 소리 활성화", "Starting app sound"));
             return client;
         }
         finally

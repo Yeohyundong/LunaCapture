@@ -75,6 +75,9 @@ internal abstract unsafe class PanelWindow : NativeWindow
     /// <summary>하위 클래스가 그리면서 Items에 버튼 영역을 등록한다.</summary>
     protected abstract void Render(Gfx g);
 
+    /// <summary>Render보다 먼저 그리는 공통 바탕.</summary>
+    protected virtual void RenderBase(Gfx g) { }
+
     protected HitItem AddItem(string id, RECT r, Action onClick, bool enabled = true)
     {
         var item = new HitItem { Id = id, Rect = r, OnClick = onClick, Enabled = enabled };
@@ -173,6 +176,7 @@ internal abstract unsafe class PanelWindow : NativeWindow
             using (var g = new Gfx(_back.Dc))
             {
                 g.FillRect(PanelBg, 0, 0, Width, Height);
+                RenderBase(g);
                 Render(g);
                 g.Rect(PanelBorder, 1, 0.5f, 0.5f, Width - 1, Height - 1);
             }

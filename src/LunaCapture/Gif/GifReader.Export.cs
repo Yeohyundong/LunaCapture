@@ -11,11 +11,11 @@ internal sealed unsafe partial class GifReader
     {
         if (first < 0 || last < first || last >= Frames.Count ||
             (first > 0 && (DecodedIndex != first || canvas.Length != checked(Width * Height))))
-            throw new ArgumentException("저장할 GIF 구간을 확인하세요.");
+            throw new ArgumentException(T("저장할 GIF 구간을 확인하세요.", "Check the GIF range to save."));
         bool cropped = crop != default;
         if (cropped && (crop.X < 0 || crop.Y < 0 || crop.Width <= 0 || crop.Height <= 0 ||
             crop.X > Width - crop.Width || crop.Y > Height - crop.Height))
-            throw new ArgumentException("크롭 영역을 확인하세요.");
+            throw new ArgumentException(T("크롭 영역을 확인하세요.", "Check the crop area."));
 
         string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
@@ -78,7 +78,7 @@ internal sealed unsafe partial class GifReader
         {
             var f = Frames[i];
             if (f.Disposal > 1 || f.PaletteOffset < 0)
-                throw new InvalidDataException("이 GIF는 크롭을 지원하지 않습니다.");
+                throw new InvalidDataException(T("이 GIF는 크롭을 지원하지 않습니다.", "Cropping isn't supported for this GIF."));
             int left = Math.Max(crop.X, f.X), top = Math.Max(crop.Y, f.Y);
             int w = Math.Min(crop.X + crop.Width, f.X + f.W) - left;
             int h = Math.Min(crop.Y + crop.Height, f.Y + f.H) - top;
@@ -95,7 +95,7 @@ internal sealed unsafe partial class GifReader
             {
                 int n = checked(f.W * f.H);
                 if (_indices.Length < n) _indices = new byte[n];
-                if (DecodeLzw(f, _indices, n) != n) throw new InvalidDataException("GIF 프레임이 손상되었습니다.");
+                if (DecodeLzw(f, _indices, n) != n) throw new InvalidDataException(T("GIF 프레임이 손상되었습니다.", "A GIF frame is damaged."));
                 for (int row = 0; row < f.H; row++)
                 {
                     int dy = f.Y + (f.Interlaced ? InterlacedRow(row, f.H) : row) - top;

@@ -206,7 +206,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         bool newInput = Editing is { } text && (text.IsMeaningful || text.Composing.Length > 0);
         if (_numberEditing is { } number)
         {
-            if (!int.TryParse(_numberDraft, out int n) || n < 1) return "번호를 확인한 뒤 다시 시도해 주세요.";
+            if (!int.TryParse(_numberDraft, out int n) || n < 1) return T("번호를 확인한 뒤 다시 시도해 주세요.", "Check the number and try again.");
             newInput = n != number.Number;
         }
         bool needsOutput = newInput || HasEdits || (_doc.PendingCapture && !_output.HasWholeResult);
@@ -215,9 +215,9 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
 
     bool ConfirmDiscard() => _output.HasWholeResult || _output.Confirm(Handle,
         _output.Partial
-            ? "이미지의 일부만 저장하거나 복사했어요. 지금 닫으면 전체 편집본은 남지 않아요.\n\n전체 이미지는 Ctrl+Shift+C로 복사하거나 Ctrl+Shift+S로 저장할 수 있어요. 이 작업을 버릴까요?"
-            : "저장하거나 복사하지 않은 이미지가 있어요. 이 작업을 버릴까요?",
-        "이미지 확인", "버리기");
+            ? T("이미지의 일부만 저장하거나 복사했어요. 지금 닫으면 전체 편집본은 남지 않아요.\n\n전체 이미지는 Ctrl+Shift+C로 복사하거나 Ctrl+Shift+S로 저장할 수 있어요. 이 작업을 버릴까요?", "You saved or copied only part of the image. If you close now, the full edited image is lost.\n\nPress Ctrl+Shift+C to copy the whole image or Ctrl+Shift+S to save it. Discard this work?")
+            : T("저장하거나 복사하지 않은 이미지가 있어요. 이 작업을 버릴까요?", "This image hasn't been saved or copied. Discard this work?"),
+        T("이미지 확인", "Unsaved image"), T("버리기", "Discard"));
 
     /// <summary>바꾼 게 있으면 문서의 저장 동작(파일·클립보드·기록 갱신)을 부른다.</summary>
     bool SaveIfChanged(bool allowDiscard = false)
@@ -236,11 +236,11 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         catch (Exception ex)
         {
             Log.Error(ex);
-            string error = "편집한 이미지를 저장하거나 복사하는 중에 문제가 생겼어요.\n" + ex.Message;
+            string error = T("편집한 이미지를 저장하거나 복사하는 중에 문제가 생겼어요.\n" + ex.Message, "Something went wrong while saving or copying your edited image.\n" + ex.Message);
             if (allowDiscard)
-                return _output.Confirm(Handle, error + "\n\n저장하지 않고 닫을까요?",
-                    "편집본 저장 실패", "저장 없이 닫기");
-            _output.Error(Handle, error + "\n계속 편집할 수 있어요.");
+                return _output.Confirm(Handle, T(error + "\n\n저장하지 않고 닫을까요?", error + "\n\nClose without saving?"),
+                    T("편집본 저장 실패", "Couldn't save your edits"), T("저장 없이 닫기", "Close without saving"));
+            _output.Error(Handle, T(error + "\n계속 편집할 수 있어요.", error + "\nYou can keep editing."));
             return false;
         }
         _undo.Clear();
@@ -256,8 +256,8 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     }
 
     string DocumentTitle() => _doc.OpenedFileName is { } name
-        ? $"LunaCapture 편집 — {name} ({_base.Width}×{_base.Height}, 원본 유지)"
-        : $"LunaCapture 편집 — {_base.Width}×{_base.Height}";
+        ? T($"LunaCapture 편집 — {name} ({_base.Width}×{_base.Height}, 원본 유지)", $"LunaCapture Editor — {name} ({_base.Width}×{_base.Height}, original kept)")
+        : T($"LunaCapture 편집 — {_base.Width}×{_base.Height}", $"LunaCapture Editor — {_base.Width}×{_base.Height}");
 
     void SetWindowTitle(string title)
     {
@@ -292,7 +292,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             {
                 _panel.Load();
                 HistoryDeleted?.Invoke();
-                ShowStatus("기록만 삭제했어요. 저장한 파일은 그대로 남아 있어요.");
+                ShowStatus(T("기록만 삭제했어요. 저장한 파일은 그대로 남아 있어요.", "Removed from history. Your saved files are still there."));
                 Invalidate();
             }
             return;
@@ -302,11 +302,11 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         if (e.Kind != "image")
         {
             if (e.FilePath != null && File.Exists(e.FilePath)) Shell32.ShellExecuteW(0, "open", e.FilePath, null, null, Win.SW_SHOW);
-            else ShowStatus("파일이 없어요 (지워졌거나 옮겨졌어요)");
+            else ShowStatus(T("파일이 없어요 (지워졌거나 옮겨졌어요)", "The file is missing (deleted or moved)"));
             return;
         }
         var doc = _openEntry!(e);
-        if (doc == null) { ShowStatus("이 캡처의 원본을 찾을 수 없어요"); return; }
+        if (doc == null) { ShowStatus(T("이 캡처의 원본을 찾을 수 없어요", "Couldn't find the original of this capture")); return; }
         SwitchTo(doc);
     }
 
@@ -808,7 +808,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         {
             _mode = DragMode.None;
             if (_marquee is { } m && (m.Width < 2 || m.Height < 2)) _marquee = null;
-            if (_marquee != null) ShowStatus("선택한 영역을 Ctrl+C로 복사하거나 Ctrl+S로 저장할 수 있어요.");
+            if (_marquee != null) ShowStatus(T("선택한 영역을 Ctrl+C로 복사하거나 Ctrl+S로 저장할 수 있어요.", "Press Ctrl+C to copy the selected area or Ctrl+S to save it."));
             Invalidate();
             return;
         }
@@ -957,7 +957,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             case ItemKind.Settings: ShowSettings(); break;
             case ItemKind.Done: Close(allowDiscard: true); break;
             case ItemKind.History:
-                if (_panel == null) { ShowStatus("이 편집 창에서는 기록을 볼 수 없어요"); break; }
+                if (_panel == null) { ShowStatus(T("이 편집 창에서는 기록을 볼 수 없어요", "History isn't available in this editor window")); break; }
                 Services.AppSettings.Current.EditorHistoryPanel = !Services.AppSettings.Current.EditorHistoryPanel;
                 Services.AppSettings.Save();
                 OnResize(_clientW, _clientH);
@@ -1155,7 +1155,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     {
         ShowPorts(null, null);
         if (PaintOpen) _stripOpen = false;
-        if (tool == Tool.Arrow) ShowStatus("보라색 점에서 다른 도형까지 끌어 연결하세요.");
+        if (tool == Tool.Arrow) ShowStatus(T("보라색 점에서 다른 도형까지 끌어 연결하세요.", "Drag from a purple dot to another shape to connect them."));
         if (_tool != tool) _showMaskResult = true;
         if (StripMode != 0 && tool == StripTool)
         {
@@ -1350,7 +1350,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
                 g.FillRoundRect(chosen ? 0xFF51477B : 0xFF383840, r.Left + x * _scale, r.Top + y * _scale, w * _scale, 28 * _scale, 5 * _scale);
                 g.Text(text, label, 0xFFF0F0F5, r.Left + (x + 9) * _scale, r.Top + (y + 6) * _scale);
             }
-            g.Text("배지 위치", label, 0xFFB9B9C5, r.Left + 10 * _scale, r.Top + 92 * _scale);
+            g.Text(T("배지 위치", "Badge"), label, 0xFFB9B9C5, r.Left + 10 * _scale, r.Top + 92 * _scale);
             for (int i = 0; i < 4; i++)
             {
                 int col = i is 1 or 2 ? 1 : 0, row = i >= 2 ? 1 : 0;
@@ -1362,12 +1362,12 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             float anchorX = r.Left + 119 * _scale, anchorY = r.Top + 99 * _scale;
             g.Line(_color | 0xFF000000, 2 * _scale, anchorX, anchorY, r.Left + 174 * _scale, anchorY);
             g.Line(_color | 0xFF000000, 2 * _scale, anchorX, anchorY, anchorX, r.Top + 148 * _scale);
-            g.Text("글자", label, 0xFFB9B9C5, r.Left + 12 * _scale, r.Top + 166 * _scale);
+            g.Text(T("글자", "Text"), label, 0xFFB9B9C5, r.Left + 12 * _scale, r.Top + 166 * _scale);
             Option("A−", 64, 160, 40, false);
             Option($"{CurrentTextSize:0.#}", 106, 160, 52, false);
             Option("A+", 160, 160, 42, false);
-            g.Text("드래그하면 박스도 그려요.", hint, 0xFFE4E0FF, r.Left + 10 * _scale, r.Top + 202 * _scale);
-            g.Text("그리는 방향에 따라 위치가 반전돼요", hint, 0xFFB9B9C5, r.Left + 10 * _scale, r.Top + 220 * _scale);
+            g.Text(T("드래그하면 박스도 그려요.", "Drag to add a box."), hint, 0xFFE4E0FF, r.Left + 10 * _scale, r.Top + 202 * _scale);
+            g.Text(T("그리는 방향에 따라 위치가 반전돼요", "Position follows the drag."), hint, 0xFFB9B9C5, r.Left + 10 * _scale, r.Top + 220 * _scale);
         }
         for (int i = 0; i < StripCount; i++)
         {
@@ -1400,7 +1400,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             {
                 if (size != CurrentTextSize) ChangeTextSize(size - CurrentTextSize);
             }
-            else ShowStatus("글자 크기는 8부터 144까지 입력할 수 있어요.");
+            else ShowStatus(T("글자 크기는 8부터 144까지 입력할 수 있어요.", "Text size can be from 8 to 144."));
         }
         Invalidate();
     }
@@ -1565,7 +1565,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         catch (InvalidOperationException ex)
         {
             Log.Error(ex);
-            _output.Error(Handle,"이미지를 다시 만들지 못했어요. 현재 작업을 유지해요.");
+            _output.Error(Handle,T("이미지를 다시 만들지 못했어요. 현재 작업을 유지해요.", "Couldn't rebuild the image. Your current work is kept."));
             return;
         }
         to.Push(current);
@@ -1718,17 +1718,17 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             return true;
         }
 
-        if (_selected != item) ShowStatus("Ctrl+D로 복제하고 방향키로 옮길 수 있어요.");
+        if (_selected != item) ShowStatus(T("Ctrl+D로 복제하고 방향키로 옮길 수 있어요.", "Press Ctrl+D to duplicate and use the arrow keys to move."));
         bool moveBadge = _tool != Tool.Objects && item is NumberAnnotation badge && badge.HitBadge(p, 2 / _zoom);
         if (!clickOnly) BeginDrag(moveBadge ? DragMode.BadgeMove : DragMode.Move, p);
         _selected = item;
         if (item is ArrowAnnotation arrow) ShowStatus(arrow.Route == LineRoute.Elbow
-            ? "노란 마름모를 끌면 선이 꺾이는 위치가 바뀌어요."
-            : "선을 더블클릭하면 모양을 바꿀 수 있어요.");
+            ? T("노란 마름모를 끌면 선이 꺾이는 위치가 바뀌어요.", "Drag the yellow diamond to change where the line bends.")
+            : T("선을 더블클릭하면 모양을 바꿀 수 있어요.", "Double-click the line to change its look."));
         if (item is BubbleAnnotation)
-            ShowStatus("말풍선을 끌어 옮기거나 더블클릭해서 글을 고치세요.");
-        if (moveBadge) ShowStatus("테두리를 끌면 번호와 박스가 함께 움직여요.");
-        if (item is RectAnnotation rect) ShowStatus(rect.Tail != null ? TailHint : "위에서 도형 안쪽과 테두리 색을 따로 바꿀 수 있어요.");
+            ShowStatus(T("말풍선을 끌어 옮기거나 더블클릭해서 글을 고치세요.", "Drag the bubble to move it or double-click to edit the text."));
+        if (moveBadge) ShowStatus(T("테두리를 끌면 번호와 박스가 함께 움직여요.", "Drag the outline to move the number and box together."));
+        if (item is RectAnnotation rect) ShowStatus(rect.Tail != null ? TailHint : T("위에서 도형 안쪽과 테두리 색을 따로 바꿀 수 있어요.", "You can change the fill and outline colors separately above."));
         Invalidate();
         return true;
     }
@@ -1754,7 +1754,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         }
         if (_items.SequenceEqual(next))
         {
-            ShowStatus(move is ZMove.Front or ZMove.Forward ? "이미 맨 앞이에요" : "이미 맨 뒤예요");
+            ShowStatus(move is ZMove.Front or ZMove.Forward ? T("이미 맨 앞이에요", "Already at the front") : T("이미 맨 뒤예요", "Already at the back"));
             return;
         }
         PushUndo();
@@ -1763,10 +1763,10 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         RebuildCommitted();
         ShowStatus(move switch
         {
-            ZMove.Front => "맨 앞으로 옮겼어요",
-            ZMove.Forward => "한 칸 앞으로 옮겼어요",
-            ZMove.Backward => "한 칸 뒤로 옮겼어요",
-            _ => "맨 뒤로 옮겼어요",
+            ZMove.Front => T("맨 앞으로 옮겼어요", "Brought to the front"),
+            ZMove.Forward => T("한 칸 앞으로 옮겼어요", "Moved forward one step"),
+            ZMove.Backward => T("한 칸 뒤로 옮겼어요", "Moved back one step"),
+            _ => T("맨 뒤로 옮겼어요", "Sent to the back"),
         });
     }
 
@@ -2099,7 +2099,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     }
 
     internal Action<PixelImage>? Pin { get; init; }
-    internal const string PinnedStatus = "고정한 사진의 사본을 열었어요.";
+    internal static string PinnedStatus => T("고정한 사진의 사본을 열었어요.", "Opened a copy of the pinned picture.");
 
     internal void EditPinned(PixelImage image, Func<PixelImage,EditorDocument> make)
     {
@@ -2114,15 +2114,15 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     void PinPhoto()
     {
         if (!CanJoin || !FinishNumberEdit(true)) return;
-        if (Pin == null) { ShowStatus("미리보기에서는 고정할 수 없어요."); return; }
+        if (Pin == null) { ShowStatus(T("미리보기에서는 고정할 수 없어요.", "You can't pin from the preview.")); return; }
         _stripOpen = false;
         try
         {
             var photo = RegionRect() is { } r ? RegionImage(r) : Composite();
             Pin(photo);
-            ShowOutputStatus("화면에 고정했어요. 휠로 크기를 바꾸고 우클릭으로 설정을 열 수 있어요.");
+            ShowOutputStatus(T("화면에 고정했어요. 휠로 크기를 바꾸고 우클릭으로 설정을 열 수 있어요.", "Pinned to the screen. Scroll to resize and right-click for options."));
         }
-        catch (Exception ex) { Log.Error(ex); _output.Error(Handle,"사진을 고정하지 못했어요. 크기를 줄여 보세요."); }
+        catch (Exception ex) { Log.Error(ex); _output.Error(Handle,T("사진을 고정하지 못했어요. 크기를 줄여 보세요.", "Couldn't pin the picture. Try a smaller size.")); }
     }
 
     PixelImage Composite()
@@ -2155,9 +2155,9 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
     void CopyImage(PixelImage image, bool region)
     {
         bool complete = image.Width == _base.Width && image.Height == _base.Height;
-        string target = region ? "선택한 영역을" : "전체 이미지를";
+        string target = region ? T("선택한 영역을", "Selected area") : T("전체 이미지를", "Whole image");
         bool ok = _output.Copy(Handle, image, null, complete);
-        ShowOutputStatus(ok ? $"{target} 복사했어요. ({image.Width}×{image.Height})" : "복사하지 못했어요. 다시 시도해 주세요.");
+        ShowOutputStatus(ok ? T($"{target} 복사했어요. ({image.Width}×{image.Height})", $"{target} copied. ({image.Width}×{image.Height})") : T("복사하지 못했어요. 다시 시도해 주세요.", "Couldn't copy. Please try again."));
     }
 
     void OpenSaveFolder()
@@ -2167,19 +2167,19 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             string folder = AppSettings.Current.ImageFolderOrDefault;
             Directory.CreateDirectory(folder);
             if (Shell32.ShellExecuteW(Handle, "open", folder, null, null, Win.SW_SHOW) <= 32)
-                ShowStatus("저장 폴더를 열지 못했어요");
+                ShowStatus(T("저장 폴더를 열지 못했어요", "Couldn't open the save folder"));
         }
         catch (Exception ex)
         {
             Log.Error(ex);
-            ShowStatus("저장 폴더를 열지 못했어요");
+            ShowStatus(T("저장 폴더를 열지 못했어요", "Couldn't open the save folder"));
         }
     }
 
     void SaveImageAs(PixelImage image, bool region)
     {
         string name = _doc.SuggestedFileName ?? Capture.CaptureFileName.Create(null, DateTime.Now, "png");
-        if (region) name = Path.GetFileNameWithoutExtension(name) + "_영역.png";
+        if (region) name = T(Path.GetFileNameWithoutExtension(name) + "_영역.png", Path.GetFileNameWithoutExtension(name) + "_area.png");
         if (_pickingImages || _closing) return;
         string? path;
         _pickingImages = true;
@@ -2192,19 +2192,19 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
             if (!complete && _doc.AutomaticPath is { } auto &&
                 string.Equals(Path.GetFullPath(path), Path.GetFullPath(auto), StringComparison.OrdinalIgnoreCase))
             {
-                _output.Error(Handle, "전체 이미지의 자동 저장 파일이에요. 선택 영역은 다른 이름으로 저장해 주세요.");
+                _output.Error(Handle, T("전체 이미지의 자동 저장 파일이에요. 선택 영역은 다른 이름으로 저장해 주세요.", "That is the auto-saved file of the whole image. Save the selected area under another name."));
                 return;
             }
             _output.Save(image, path, complete);
-            string saved = region ? "선택한 영역을 저장했어요." : "전체 이미지를 저장했어요.";
-            if (ImageSaveFormat.IsJpg(path) && image.HasTransparency()) saved = "저장했어요. 투명한 부분은 흰색으로 채웠어요.";
+            string saved = region ? T("선택한 영역을 저장했어요.", "Selected area saved.") : T("전체 이미지를 저장했어요.", "Whole image saved.");
+            if (ImageSaveFormat.IsJpg(path) && image.HasTransparency()) saved = T("저장했어요. 투명한 부분은 흰색으로 채웠어요.", "Saved. Transparent parts were filled with white.");
             string file = Path.GetFileName(path);
             ShowOutputStatus(file.Length <= 36 ? $"{saved} ({file})" : saved);
         }
         catch (Exception ex)
         {
             Log.Error(ex);
-            _output.Error(Handle, "이미지를 저장하지 못했어요. 다른 위치나 이름으로 다시 시도해 주세요.\n" + ex.Message);
+            _output.Error(Handle, T("이미지를 저장하지 못했어요. 다른 위치나 이름으로 다시 시도해 주세요.\n" + ex.Message, "Couldn't save the image. Try another location or name.\n" + ex.Message));
         }
     }
 
@@ -2278,7 +2278,7 @@ internal sealed unsafe partial class EditorWindow : NativeWindow
         {
             _closing = false;
             Log.Error(ex);
-            _output.Error(Handle, "편집 내용을 확정하지 못했어요. 계속 편집할 수 있어요.");
+            _output.Error(Handle, T("편집 내용을 확정하지 못했어요. 계속 편집할 수 있어요.", "Couldn't finish your edits. You can keep editing."));
             return false;
         }
         Destroy();

@@ -87,15 +87,15 @@ internal static unsafe partial class Installer
         using var updateLock = new Mutex(false, "LunaCapture.UpdateInstaller");
         bool locked;
         try { locked = updateLock.WaitOne(0); } catch (AbandonedMutexException) { locked = true; }
-        if (!locked) throw new InvalidOperationException("자동 업데이트를 준비 중입니다. 기존 앱의 작업을 마무리하고 종료한 뒤 다시 시도해 주세요.");
+        if (!locked) throw new InvalidOperationException(T("자동 업데이트를 준비 중입니다. 기존 앱의 작업을 마무리하고 종료한 뒤 다시 시도해 주세요.", "An automatic update is being prepared. Finish your work in the running app, quit it and try again."));
         try { InstallCore(autoStart); } finally { updateLock.ReleaseMutex(); }
     }
 
     static void InstallCore(bool autoStart)
     {
         if (InstalledVersion is { } installed && installed >= CurrentVersion)
-            throw new InvalidOperationException("이미 같은 버전 이상이 설치돼 있어요.");
-        CloseIdleInstance("설치");
+            throw new InvalidOperationException(T("이미 같은 버전 이상이 설치돼 있어요.", "This version or a newer one is already installed."));
+        CloseIdleInstance(T("설치", "install"));
         Directory.CreateDirectory(InstallDir);
         string next = InstalledExe + ".next";
         File.Copy(CurrentExe, next, overwrite: true);
@@ -110,7 +110,7 @@ internal static unsafe partial class Installer
             if (File.Exists(src)) File.Copy(src, Path.Combine(InstallDir, txt), overwrite: true);
         }
 
-        CreateShortcut(ShortcutPath, InstalledExe, "가벼운 화면 캡처 · GIF · 동영상 녹화");
+        CreateShortcut(ShortcutPath, InstalledExe, T("가벼운 화면 캡처 · GIF · 동영상 녹화", "Lightweight screen, GIF and video capture"));
         RegisterUninstall();
         if (autoStart) StartupRegistration.Set(true, InstalledExe);
         else if (StartupRegistration.IsRegistered) StartupRegistration.Set(true, InstalledExe); // 이미 켜져 있었으면 새 위치로
@@ -124,7 +124,7 @@ internal static unsafe partial class Installer
     // 실행 중인 파일은 종료 후에만 삭제할 수 있다. 고유한 이름으로 바꿔 재설치본과 분리한다.
     public static void RetireExecutable()
     {
-        if (!IsRunningInstalled) throw new InvalidOperationException("설치된 앱에서 제거해 주세요.");
+        if (!IsRunningInstalled) throw new InvalidOperationException(T("설치된 앱에서 제거해 주세요.", "Please uninstall it from the installed app."));
         RetireExecutable(InstalledExe, Environment.ProcessId);
     }
 
@@ -133,7 +133,7 @@ internal static unsafe partial class Installer
         string dir = Path.GetDirectoryName(exe)!;
         if (!UninstallPlan.PlainDirectory(dir) || Path.GetFileName(exe) != "LunaCapture.exe" ||
             (File.GetAttributes(exe) & FileAttributes.ReparsePoint) != 0)
-            throw new IOException("설치된 실행 파일을 확인할 수 없어요.");
+            throw new IOException(T("설치된 실행 파일을 확인할 수 없어요.", "Couldn't verify the installed app file."));
         string id = Guid.NewGuid().ToString("N");
         string retired = Path.Combine(dir, $"LunaCapture-{id}.tmp");
         using var ready = new EventWaitHandle(false, EventResetMode.ManualReset, "LunaCapture.Removal." + id);
@@ -166,8 +166,8 @@ internal static unsafe partial class Installer
             }
             try { [IO.Directory]::Delete($dir, $false) } catch { }
             """);
-        using var helper = Process.Start(psi) ?? throw new IOException("제거 도우미를 실행할 수 없어요.");
-        if (!ready.WaitOne(5000) || helper.HasExited) throw new IOException("제거 도우미를 시작할 수 없어요.");
+        using var helper = Process.Start(psi) ?? throw new IOException(T("제거 도우미를 실행할 수 없어요.", "Couldn't run the uninstall helper."));
+        if (!ready.WaitOne(5000) || helper.HasExited) throw new IOException(T("제거 도우미를 시작할 수 없어요.", "Couldn't start the uninstall helper."));
         File.Move(exe, retired);
     }
 
@@ -189,11 +189,11 @@ internal static unsafe partial class Installer
         uint pid;
         User32.GetWindowThreadProcessId(window, &pid);
         if (SendMessageTimeoutW(window, SafeUpdateClose, 0, 0, 2, 1000, out nuint allowed) == 0 || allowed != 1)
-            throw new InvalidOperationException($"열린 작업을 마무리하고 트레이에서 앱을 종료한 뒤 다시 {action}해 주세요.");
+            throw new InvalidOperationException(T($"열린 작업을 마무리하고 트레이에서 앱을 종료한 뒤 다시 {action}해 주세요.", $"Finish your open work, quit the app from the tray, then {action} again."));
         try
         {
             using var process = Process.GetProcessById((int)pid);
-            if (!process.WaitForExit(5000)) throw new InvalidOperationException("기존 앱이 아직 종료 중입니다. 잠시 후 다시 시도해 주세요.");
+            if (!process.WaitForExit(5000)) throw new InvalidOperationException(T("기존 앱이 아직 종료 중입니다. 잠시 후 다시 시도해 주세요.", "The running app is still closing. Please try again in a moment."));
         }
         catch (ArgumentException) { /* The app already exited after acknowledging SafeUpdateClose. */ }
     }

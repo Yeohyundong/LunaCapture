@@ -107,11 +107,11 @@ internal sealed unsafe partial class EditorWindow
     }
 
     // 실제 메뉴와 클릭 영역을 같은 좌표로 배치한다.
-    static readonly (int X, int Y, int W, string Label)[] MaskButtons =
+    static (int X, int Y, int W, string Label)[] MaskButtons =>
     [
-        (78, 8, 76, "모자이크"), (160, 8, 76, "블러"), (242, 8, 76, "딤드"),
-        (78, 42, 117, "안쪽"), (201, 42, 117, "바깥쪽"),
-        (78, 110, 240, "영역 강조"),
+        (78, 8, 76, T("모자이크", "Mosaic")), (160, 8, 76, T("블러", "Blur")), (242, 8, 76, T("딤드", "Dim")),
+        (78, 42, 117, T("안쪽", "Inside")), (201, 42, 117, T("바깥쪽", "Outside")),
+        (78, 110, 240, T("영역 강조", "Highlight area")),
     ];
 
     int HitMaskStrip(RECT r, int x, int y)
@@ -136,11 +136,11 @@ internal sealed unsafe partial class EditorWindow
         using var label = new GdiFont(UiFonts.Medium, 14 * _scale, false);
         using var hint = new GdiFont(UiFonts.Medium, 12 * _scale, false);
         var options = CurrentMaskOptions;
-        g.Text("가림 방식", label, 0xFFCECED8, r.Left + 10 * _scale, r.Top + 14 * _scale);
-        g.Text("적용 범위", label, 0xFFCECED8, r.Left + 10 * _scale, r.Top + 48 * _scale);
-        g.Text(Dimming ? "어둡기" : "적용 강도", label, 0xFFCECED8, r.Left + 10 * _scale, r.Top + 82 * _scale);
-        g.Text("강조선", label, 0xFFCECED8, r.Left + 10 * _scale, r.Top + 116 * _scale);
-        g.Text("발광 강도", label, CanAdjustMaskGlow ? 0xFFCECED8 : 0xFF9D9DAA,
+        g.Text(T("가림 방식", "Style"), label, 0xFFCECED8, r.Left + 10 * _scale, r.Top + 14 * _scale);
+        g.Text(T("적용 범위", "Apply to"), label, 0xFFCECED8, r.Left + 10 * _scale, r.Top + 48 * _scale);
+        g.Text(Dimming ? T("어둡기", "Darkness") : T("적용 강도", "Strength"), label, 0xFFCECED8, r.Left + 10 * _scale, r.Top + 82 * _scale);
+        g.Text(T("강조선", "Outline"), label, 0xFFCECED8, r.Left + 10 * _scale, r.Top + 116 * _scale);
+        g.Text(T("발광 강도", "Glow"), label, CanAdjustMaskGlow ? 0xFFCECED8 : 0xFF9D9DAA,
             r.Left + 10 * _scale, r.Top + (GlowY - 8) * _scale);
         DrawMaskSlider(g, r, label, StrengthY, Dimming ? MaskStrength / 100f : (MaskStrength - MinMaskStrength) / (float)(MaxMaskStrength - MinMaskStrength),
             Dimming ? $"{MaskStrength}%" : $"{MaskStrength} px", enabled: true);
@@ -152,11 +152,11 @@ internal sealed unsafe partial class EditorWindow
             bool enabled = i != 5 || options.Outside;
             bool chosen = i == (int)options.Method || i == (options.Outside ? 4 : 3) || (i == 5 && enabled && MaskHighlight);
             g.FillRoundRect(chosen ? 0xFF51477B : 0xFF383840, x, y, option.W * _scale, 28 * _scale, 5 * _scale);
-            string text = enabled ? option.Label : "바깥쪽에서 사용";
+            string text = enabled ? option.Label : T("바깥쪽에서 사용", "Outside only");
             g.CenterText(text, label, enabled ? 0xFFF0F0F5 : 0xFF9D9DAA, x, y, option.W * _scale, 28 * _scale);
             if (i == 5) DrawMaskHighlightCheck(g, x + (option.W - 24) * _scale, y + 7 * _scale, enabled, chosen);
         }
-        string help = options.Outside ? "남길 영역을 그린 뒤 Space로 확인하세요." : "가릴 영역을 드래그";
+        string help = options.Outside ? T("남길 영역을 그린 뒤 Space로 확인하세요.", "Draw the areas to keep, then press Space to check.") : T("가릴 영역을 드래그", "Drag over what you want to hide");
         g.Text(help, hint, 0xFFE4E0FF, r.Left + 10 * _scale, r.Top + 180 * _scale);
     }
 

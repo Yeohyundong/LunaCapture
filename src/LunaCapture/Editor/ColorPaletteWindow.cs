@@ -106,8 +106,8 @@ internal sealed partial class DetailedColorWindow : ValuePanel
         {
             SetColor((uint)Math.Round(a * 255 / 100) << 24 | (uint)r << 16 | (uint)g << 8 | b); SyncInputs(); return true;
         }
-        _error = _lastField == 10 ? "색상 코드는 #RRGGBB 또는 #RRGGBBAA로 입력하세요."
-            : "RGB는 0~255, 불투명도는 0~100으로 입력하세요.";
+        _error = _lastField == 10 ? T("색상 코드는 #RRGGBB 또는 #RRGGBBAA로 입력하세요.", "Enter a color code as #RRGGBB or #RRGGBBAA.")
+            : T("RGB는 0~255, 불투명도는 0~100으로 입력하세요.", "Use 0 to 255 for RGB and 0 to 100 for opacity.");
         Invalidate(); return false;
     }
 
@@ -149,9 +149,9 @@ internal sealed partial class DetailedColorWindow : ValuePanel
     NativeWindow? _picker;
     protected override void Render(Gfx g)
     {
-        Label(g, "맞춤 색상", 20, 18, 18);
-        Button(g, "close", "×", 370, 10, 40, Destroy);
-        Button(g, "eyedropper", "스포이드", 20, 55, 115, () =>
+        Label(g, T("맞춤 색상", "Custom color"), 20, 21, 18);
+        CloseButton(g, 430);
+        Button(g, "eyedropper", T("스포이드", "Eyedropper"), 20, 55, 115, () =>
         {
             if (_picker != null) return;
             User32.ShowWindow(Handle, 0);
@@ -166,7 +166,7 @@ internal sealed partial class DetailedColorWindow : ValuePanel
                 Invalidate();
             });
         });
-        Label(g, "화면을 클릭해 색을 고르세요. Esc로 취소해요.", 150, 63, 12);
+        Label(g, T("화면을 클릭해 색을 고르세요. Esc로 취소해요.", "Click the screen to pick a color. Esc to cancel."), 150, 63, 12);
         DrawDetail(g);
     }
     protected override void OnDestroyed()
@@ -177,25 +177,25 @@ internal sealed partial class DetailedColorWindow : ValuePanel
 
     void DrawDetail(Gfx g)
     {
-        Label(g, "채도와 명도", 20, 102);
+        Label(g, T("채도와 명도", "Saturation and brightness"), 20, 102);
         for (int y = 0; y < 160; y += 4) for (int x = 0; x < 390; x += 4)
             g.FillRect(Hsv(_h, x / 389.0, 1 - y / 159.0), Px(20 + x), Px(132 + y), Px(Math.Min(4, 390 - x)), Px(4));
         g.Ellipse(0xFFFFFFFF, Px(2), Px(20 + (float)_sat * 390 - 5), Px(132 + (1 - (float)_value) * 160 - 5), Px(10), Px(10));
-        Label(g, "색조", 20, 305);
-        Label(g, "불투명도", 20, 340);
+        Label(g, T("색조", "Hue"), 20, 305);
+        Label(g, T("불투명도", "Opacity"), 20, 340);
         for (int x = 0; x < 300; x += 3) g.FillRect(Hsv(x * 359.0 / 299, 1, 1), Px(100 + x), Px(307), Px(3), Px(17));
         Checker(g, 100, 343, 300, 17);
         for (int x = 0; x < 300; x += 3) g.FillRect((_color & 0xFFFFFF) | (uint)(x * 255 / 299) << 24, Px(100 + x), Px(343), Px(3), Px(17));
         g.Ellipse(0xFFFFFFFF, Px(2), Px(100 + (float)_h / 360 * 300 - 5), Px(307 - 2), Px(10), Px(21));
         g.Ellipse(0xFFFFFFFF, Px(2), Px(100 + _alpha / 255f * 300 - 5), Px(341), Px(10), Px(21));
-        Label(g, "HEX (6자리 또는 8자리)", 20, 378, 11);
+        Label(g, T("HEX (6자리 또는 8자리)", "HEX (6 or 8 digits)"), 20, 378, 11);
         for (int i = 0; i < 4; i++) Label(g, new[] { "R", "G", "B", "A %" }[i], 165 + i * 63, 378);
-        Button(g, "preview", "값 적용", 20, 443, 100, () => { if (ReadInputs()) Invalidate(); });
+        Button(g, "preview", T("값 적용", "Apply"), 20, 443, 100, () => { if (ReadInputs()) Invalidate(); });
         Checker(g, 145, 444, 80, 30); g.FillRect(_color, Px(145), Px(444), Px(80), Px(30));
         Label(g, _error, 20, 487, 11, 0xFFFF9999);
-        Label(g, "확인하면 맞춤 색상에 저장됩니다 (최근 24개)", 20, 516, 12);
-        Button(g, "cancel", "취소", 220, 552, 85, Destroy);
-        Button(g, "save", "확인", 320, 552, 90, SaveCustom, primary: true);
+        Label(g, T("확인하면 맞춤 색상에 저장됩니다 (최근 24개)", "OK saves this to your custom colors (latest 24)"), 20, 516, 12);
+        Button(g, "cancel", T("취소", "Cancel"), 220, 552, 85, Destroy);
+        Button(g, "save", T("확인", "OK"), 320, 552, 90, SaveCustom, primary: true);
     }
 
     void Slide(int x, int y)

@@ -6,10 +6,10 @@ internal enum Arrangement { Left, CenterX, Right, Top, CenterY, Bottom, SpaceX, 
 
 internal sealed unsafe partial class EditorWindow
 {
-    internal static readonly string[] ArrangeNames =
+    internal static string[] ArrangeNames =>
     [
-        "왼쪽 맞춤", "가로 가운데 맞춤", "오른쪽 맞춤", "위쪽 맞춤", "세로 가운데 맞춤", "아래쪽 맞춤",
-        "가로 간격 같게", "세로 간격 같게"
+        T("왼쪽 맞춤", "Align left"), T("가로 가운데 맞춤", "Center horizontally"), T("오른쪽 맞춤", "Align right"), T("위쪽 맞춤", "Align top"), T("세로 가운데 맞춤", "Center vertically"), T("아래쪽 맞춤", "Align bottom"),
+        T("가로 간격 같게", "Space evenly across"), T("세로 간격 같게", "Space evenly down")
     ];
 
     static List<Annotation> DuplicateSelection(List<Annotation> selection)
@@ -42,7 +42,7 @@ internal sealed unsafe partial class EditorWindow
         _marquee = null;
         SetObjectSelection(copies);
         RebuildCommitted();
-        ShowStatus("복제한 객체를 방향키로 옮길 수 있어요.");
+        ShowStatus(T("복제한 객체를 방향키로 옮길 수 있어요.", "Use the arrow keys to move the copy."));
     }
 
     // 묶음에 연결된 선은 도형을 따라가므로 정렬 기준이나 간격 계산에서 제외한다.
@@ -58,8 +58,8 @@ internal sealed unsafe partial class EditorWindow
         bool vertical = action is Arrangement.Top or Arrangement.CenterY or Arrangement.Bottom or Arrangement.SpaceY;
         if (items.Length < (spacing ? 3 : selection.Count > 1 ? 2 : 1))
         {
-            ShowStatus(spacing ? "간격을 맞추려면 연결선을 제외하고 세 개 이상 선택하세요." :
-                "연결선을 제외하고 두 개 이상 선택하세요.");
+            ShowStatus(spacing ? T("간격을 맞추려면 연결선을 제외하고 세 개 이상 선택하세요.", "To space evenly, select three or more objects, not counting connectors.") :
+                T("연결선을 제외하고 두 개 이상 선택하세요.", "Select two or more objects, not counting connectors."));
             return;
         }
         using var g = MeasureGfx();
@@ -74,7 +74,7 @@ internal sealed unsafe partial class EditorWindow
         if (spacing)
         {
             float gap = (parts[^1].Start - min - parts[..^1].Sum(p => p.Size)) / (parts.Length - 1);
-            if (gap < 0) { ShowStatus("양 끝 객체를 조금 더 벌려 주세요. 간격을 맞추면 겹쳐요."); return; }
+            if (gap < 0) { ShowStatus(T("양 끝 객체를 조금 더 벌려 주세요. 간격을 맞추면 겹쳐요.", "Move the outer objects further apart. They would overlap if spaced evenly.")); return; }
             float next = min;
             for (int i = 0; i < parts.Length - 1; i++)
             {
@@ -95,7 +95,7 @@ internal sealed unsafe partial class EditorWindow
                 moves.Add((part.Item, min + (max - min - part.Size) * factor - part.Start));
         }
         moves.RemoveAll(m => MathF.Abs(m.Delta) < 0.0001f);
-        if (moves.Count == 0) { ShowStatus("이미 정렬되어 있어요."); return; }
+        if (moves.Count == 0) { ShowStatus(T("이미 정렬되어 있어요.", "Already aligned.")); return; }
         PushUndo();
         foreach (var (item, delta) in moves)
         {
@@ -104,7 +104,7 @@ internal sealed unsafe partial class EditorWindow
         }
         _stripOpen = false;
         RebuildCommitted();
-        ShowStatus(spacing ? "객체 사이의 간격을 맞췄어요." : "Ctrl+Z로 정렬을 되돌릴 수 있어요.");
+        ShowStatus(spacing ? T("객체 사이의 간격을 맞췄어요.", "Spacing is now even.") : T("Ctrl+Z로 정렬을 되돌릴 수 있어요.", "Press Ctrl+Z to undo the alignment."));
     }
 
     void AppendArrangementMenu(nint parent)
@@ -117,7 +117,7 @@ internal sealed unsafe partial class EditorWindow
             User32.AppendMenuW(menu, Win.MF_STRING, (nuint)(20 + i), ArrangeNames[i]);
         }
         if (User32.AppendMenuW(parent, 0x0010 /* MF_POPUP */, (nuint)menu,
-                _selected != null ? "이미지에 맞춰 정렬" : "선택한 객체 정렬") == 0)
+                _selected != null ? T("이미지에 맞춰 정렬", "Align to image") : T("선택한 객체 정렬", "Align selected objects")) == 0)
             User32.DestroyMenu(menu);
     }
 

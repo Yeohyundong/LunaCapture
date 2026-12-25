@@ -16,14 +16,14 @@ internal sealed unsafe partial class EditorWindow
     int _barHover = -1;
     GdiFont? _barFont;
 
-    static readonly (string Label, string Tip)[] BarActions =
+    static (string Label, string Tip)[] BarActions =>
     [
-        ("복사", "선택 영역만 클립보드에 복사 (Ctrl+C)"),
-        ("저장", "선택 영역만 파일로 저장 (Ctrl+S)"),
-        ("오려내기", "선택한 영역 오려내기 (Ctrl+X)"),
-        ("영역만 남기기", "선택 영역만 남기고 바깥은 잘라내기"),
-        ("강조", "선택 영역만 밝게, 나머지는 어둡게"),
-        ("그림 삽입", "선택 영역에 맞춰 그림 삽입 (Ctrl+I)"),
+        (T("복사", "Copy"), T("선택 영역만 클립보드에 복사 (Ctrl+C)", "Copy only the selected area to the clipboard (Ctrl+C)")),
+        (T("저장", "Save"), T("선택 영역만 파일로 저장 (Ctrl+S)", "Save only the selected area to a file (Ctrl+S)")),
+        (T("오려내기", "Cut out"), T("선택한 영역 오려내기 (Ctrl+X)", "Cut out the selected area (Ctrl+X)")),
+        (T("영역만 남기기", "Keep area"), T("선택 영역만 남기고 바깥은 잘라내기", "Keep only the selected area and crop the rest")),
+        (T("강조", "Highlight"), T("선택 영역만 밝게, 나머지는 어둡게", "Keep the selected area bright and dim the rest")),
+        (T("그림 삽입", "Insert picture"), T("선택 영역에 맞춰 그림 삽입 (Ctrl+I)", "Insert a picture that fits the selected area (Ctrl+I)")),
     ];
 
     void RunBarAction(int i)
@@ -141,26 +141,26 @@ internal sealed unsafe partial class EditorWindow
     {
         SetTool(Tool.Select);
         _marquee = new RectF(0, 0, _base.Width, _base.Height);
-        ShowStatus("전체를 선택했어요. 모서리를 끌어 범위를 바꿀 수 있어요.");
+        ShowStatus(T("전체를 선택했어요. 모서리를 끌어 범위를 바꿀 수 있어요.", "Everything is selected. Drag a corner to change the area."));
     }
 
     void ShowRegionMenu(int x, int y)
     {
         nint menu = User32.CreatePopupMenu();
-        User32.AppendMenuW(menu, Win.MF_STRING, 1, "복사\tCtrl+C");
-        User32.AppendMenuW(menu, Win.MF_STRING, 2, "저장…\tCtrl+S");
-        User32.AppendMenuW(menu, Win.MF_STRING, 3, "오려내기\tCtrl+X");
+        User32.AppendMenuW(menu, Win.MF_STRING, 1, T("복사\tCtrl+C", "Copy\tCtrl+C"));
+        User32.AppendMenuW(menu, Win.MF_STRING, 2, T("저장…\tCtrl+S", "Save…\tCtrl+S"));
+        User32.AppendMenuW(menu, Win.MF_STRING, 3, T("오려내기\tCtrl+X", "Cut out\tCtrl+X"));
         User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
-        User32.AppendMenuW(menu, Win.MF_STRING, 4, "영역만 남기기");
-        User32.AppendMenuW(menu, Win.MF_STRING, 5, "강조 (나머지 어둡게)");
+        User32.AppendMenuW(menu, Win.MF_STRING, 4, T("영역만 남기기", "Keep area"));
+        User32.AppendMenuW(menu, Win.MF_STRING, 5, T("강조 (나머지 어둡게)", "Highlight (dim the rest)"));
         User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
-        User32.AppendMenuW(menu, Win.MF_STRING, 8, "선택 영역 화면에 고정\tCtrl+P");
-        AppendPhotoCommands(menu, "선택 영역 ");
-        User32.AppendMenuW(menu, Win.MF_STRING, 7, "선택 영역에 그림 삽입…\tCtrl+I");
-        User32.AppendMenuW(menu, Win.MF_STRING, 6, "추가한 객체 모두 선택");
+        User32.AppendMenuW(menu, Win.MF_STRING, 8, T("선택 영역 화면에 고정\tCtrl+P", "Pin selected area to screen\tCtrl+P"));
+        AppendPhotoCommands(menu, T("선택 영역 ", "Selected area: "));
+        User32.AppendMenuW(menu, Win.MF_STRING, 7, T("선택 영역에 그림 삽입…\tCtrl+I", "Insert picture into selected area…\tCtrl+I"));
+        User32.AppendMenuW(menu, Win.MF_STRING, 6, T("추가한 객체 모두 선택", "Select all added objects"));
         POINT pt = new() { X = x, Y = y };
         User32.ClientToScreen(Handle, &pt);
-        int cmd = User32.TrackPopupMenu(menu, Win.TPM_RIGHTBUTTON | Win.TPM_RETURNCMD | Win.TPM_NONOTIFY, pt.X, pt.Y, 0, Handle, 0);
+        int cmd = LunaMenu.Track(menu, pt.X, pt.Y, Handle);
         User32.DestroyMenu(menu);
         if (cmd == 8) PinPhoto();
         else if ((PhotoTool)cmd is PhotoTool.Cutout or PhotoTool.Enhance) OpenPhotoTool((PhotoTool)cmd);
@@ -173,19 +173,19 @@ internal sealed unsafe partial class EditorWindow
     void ShowCanvasMenu(int x, int y)
     {
         nint menu = User32.CreatePopupMenu();
-        User32.AppendMenuW(menu, Win.MF_STRING | (ClipboardService.CanPaste ? 0u : 0x1u /* MF_GRAYED */), 1, "붙여넣기\tCtrl+V");
-        User32.AppendMenuW(menu, Win.MF_STRING, 4, "그림 삽입…\tCtrl+I");
+        User32.AppendMenuW(menu, Win.MF_STRING | (ClipboardService.CanPaste ? 0u : 0x1u /* MF_GRAYED */), 1, T("붙여넣기\tCtrl+V", "Paste\tCtrl+V"));
+        User32.AppendMenuW(menu, Win.MF_STRING, 4, T("그림 삽입…\tCtrl+I", "Insert picture…\tCtrl+I"));
         if (_tool == Tool.Rect)
         {
-            User32.AppendMenuW(menu, Win.MF_STRING, 5, "기본 사각형으로 그리기");
-            User32.AppendMenuW(menu, Win.MF_STRING, 6, "이미지 전체에 사각형 그리기");
+            User32.AppendMenuW(menu, Win.MF_STRING, 5, T("기본 사각형으로 그리기", "Draw as basic rectangle"));
+            User32.AppendMenuW(menu, Win.MF_STRING, 6, T("이미지 전체에 사각형 그리기", "Draw a rectangle around the whole image"));
         }
         AppendCanvasCommands(menu);
-        User32.AppendMenuW(menu, Win.MF_STRING, 2, "이미지 전체 영역 선택\tCtrl+A");
-        User32.AppendMenuW(menu, Win.MF_STRING, 3, "추가한 객체 모두 선택");
+        User32.AppendMenuW(menu, Win.MF_STRING, 2, T("이미지 전체 영역 선택\tCtrl+A", "Select whole image\tCtrl+A"));
+        User32.AppendMenuW(menu, Win.MF_STRING, 3, T("추가한 객체 모두 선택", "Select all added objects"));
         POINT pt = new() { X = x, Y = y };
         User32.ClientToScreen(Handle, &pt);
-        int cmd = User32.TrackPopupMenu(menu, Win.TPM_RIGHTBUTTON | Win.TPM_RETURNCMD | Win.TPM_NONOTIFY, pt.X, pt.Y, 0, Handle, 0);
+        int cmd = LunaMenu.Track(menu, pt.X, pt.Y, Handle);
         User32.DestroyMenu(menu);
         if (cmd == 41) PinPhoto();
         else if ((PhotoTool)cmd is PhotoTool.Cutout or PhotoTool.Enhance) OpenPhotoTool((PhotoTool)cmd);
@@ -250,7 +250,7 @@ internal sealed unsafe partial class EditorWindow
         _marquee = null;
         _selected = img;
         RebuildCommitted();
-        ShowStatus("오려냈어요. 원하는 위치로 끌어 옮기세요.");
+        ShowStatus(T("오려냈어요. 원하는 위치로 끌어 옮기세요.", "Cut out. Drag it where you want it."));
     }
 
     /// <summary>영역만 남기기: 영역만 남긴다. 그려 둔 주석도 같이 옮겨져서 계속 고칠 수 있다.</summary>
@@ -279,7 +279,7 @@ internal sealed unsafe partial class EditorWindow
         _marquee = null;
         ClearSelection();
         SetBase(cropped);
-        ShowStatus($"{r.Width}×{r.Height}로 잘랐어요. Ctrl+Z로 되돌릴 수 있어요.");
+        ShowStatus(T($"{r.Width}×{r.Height}로 잘랐어요. Ctrl+Z로 되돌릴 수 있어요.", $"Cropped to {r.Width}×{r.Height}. Press Ctrl+Z to undo."));
     }
 
     void SpotlightRegion()
@@ -291,7 +291,7 @@ internal sealed unsafe partial class EditorWindow
         _marquee = null;
         _selected = s;
         RebuildCommitted();
-        ShowStatus("다른 곳도 강조하려면 영역을 더 그리세요.");
+        ShowStatus(T("다른 곳도 강조하려면 영역을 더 그리세요.", "Draw more areas to highlight other parts too."));
     }
 
     void Paste()
@@ -300,7 +300,7 @@ internal sealed unsafe partial class EditorWindow
         var files = ClipboardService.GetFiles(Handle);
         if (files.Length > 0) { InsertFiles(files); return; }
         var img = ClipboardService.GetImage(Handle);
-        if (img == null) { ShowStatus("클립보드에 그림이 없어요"); return; }
+        if (img == null) { ShowStatus(T("클립보드에 그림이 없어요", "There is no picture on the clipboard")); return; }
         InsertImages([img]);
     }
 

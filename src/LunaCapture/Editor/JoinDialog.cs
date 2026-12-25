@@ -42,7 +42,7 @@ internal sealed unsafe partial class JoinDialog : PanelWindow
 
     void Layout(nint owner)
     {
-        PlacePanel(owner, "이미지 이어 붙이기", W,H);
+        PlacePanel(owner, T("이미지 이어 붙이기", "Join images"), W,H);
         Imm32.ImmAssociateContext(Handle,0);
     }
 
@@ -82,10 +82,10 @@ internal sealed unsafe partial class JoinDialog : PanelWindow
     string? Problem(ImageJoin? plan)
     {
         int bad = _photos.FindIndex(p => p.Preview == null);
-        if (bad >= 0) return $"{bad+1}번 사진을 읽을 수 없어요. 다시 고르거나 빼 주세요.";
-        if (_photos.Count < 2) return "사진을 두 장 이상 골라 주세요.";
-        if (_draft == "" || _match && _values[Side] == 0) return "크기와 간격을 확인해 주세요.";
-        return plan == null ? "이미지가 너무 커요. 크기나 간격을 줄여 주세요." : null;
+        if (bad >= 0) return T($"{bad+1}번 사진을 읽을 수 없어요. 다시 고르거나 빼 주세요.", $"Couldn't read picture {bad+1}. Choose it again or remove it.");
+        if (_photos.Count < 2) return T("사진을 두 장 이상 골라 주세요.", "Choose two or more pictures.");
+        if (_draft == "" || _match && _values[Side] == 0) return T("크기와 간격을 확인해 주세요.", "Check the size and spacing.");
+        return plan == null ? T("이미지가 너무 커요. 크기나 간격을 줄여 주세요.", "The image is too large. Reduce the size or spacing.") : null;
     }
 
     void FocusField(int field = -1)
@@ -129,7 +129,7 @@ internal sealed unsafe partial class JoinDialog : PanelWindow
             photo.Refresh();
             changed = true;
         }
-        if (changed) _message = "원본이 바뀌었어요. 새 미리보기를 확인해 주세요.";
+        if (changed) _message = T("원본이 바뀌었어요. 새 미리보기를 확인해 주세요.", "An original changed. Please check the new preview.");
         return !changed;
     }
 
@@ -162,20 +162,20 @@ internal sealed unsafe partial class JoinDialog : PanelWindow
                         User32.ForceForeground(Handle);
                     }
                 }
-                if (!_editing) { _message ??= "편집 창에서 하던 작업을 확인한 뒤 다시 시도해 주세요."; return; }
+                if (!_editing) { _message ??= T("편집 창에서 하던 작업을 확인한 뒤 다시 시도해 주세요.", "Check your work in the editor, then try again."); return; }
             }
             else if (!(_copied = _copy(result)))
             {
-                _message = "복사하지 못했어요. 잠시 후 다시 시도해 주세요.";
+                _message = T("복사하지 못했어요. 잠시 후 다시 시도해 주세요.", "Couldn't copy. Please try again in a moment.");
                 return;
             }
             Destroy();
         }
-        catch (OutOfMemoryException) { _message = "메모리가 부족해요. 크기나 장수를 줄여 주세요."; }
+        catch (OutOfMemoryException) { _message = T("메모리가 부족해요. 크기나 장수를 줄여 주세요.", "Not enough memory. Use a smaller size or fewer pictures."); }
         catch (Exception ex)
         {
             Log.Error(ex);
-            _message = reading >= 0 ? $"{reading+1}번 사진을 다시 확인해 주세요." : "완료하지 못했어요. 다시 시도해 주세요.";
+            _message = reading >= 0 ? T($"{reading+1}번 사진을 다시 확인해 주세요.", $"Please check picture {reading+1}.") : T("완료하지 못했어요. 다시 시도해 주세요.", "Couldn't finish. Please try again.");
         }
     }
 

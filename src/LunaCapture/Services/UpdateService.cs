@@ -7,7 +7,7 @@ using System.Text.Json;
 
 namespace LunaCapture.Services;
 
-internal sealed record PendingUpdate(string Directory, string Exe, string Version, string Sha256, string HelperSha256, string Notes);
+internal sealed record PendingUpdate(string Directory, string Exe, string Version, string Sha256, string HelperSha256, ReleaseNote[] Notes);
 internal sealed record UpdateResult(PendingUpdate? Update, string Message, bool Failed = false);
 internal enum UpdateChoice { Automatic, Reviewing, Apply }
 
@@ -21,17 +21,17 @@ internal static class UpdateService
 
     internal static string Explain(Exception ex) => ex switch
     {
-        System.ComponentModel.Win32Exception { NativeErrorCode: 740 } => "Windows가 업데이트 도우미에 관리자 권한을 요청했어요. (740)",
-        System.ComponentModel.Win32Exception win => $"업데이트 도우미를 시작하지 못했어요. (Windows {win.NativeErrorCode})",
-        UnauthorizedAccessException => "업데이트 파일에 접근할 권한이 없어요.",
+        System.ComponentModel.Win32Exception { NativeErrorCode: 740 } => T("Windows가 업데이트 도우미에 관리자 권한을 요청했어요. (740)", "The update helper needs administrator rights. (740)"),
+        System.ComponentModel.Win32Exception win => T($"업데이트 도우미를 시작하지 못했어요. (Windows {win.NativeErrorCode})", $"Couldn't start the update helper. (Windows {win.NativeErrorCode})"),
+        UnauthorizedAccessException => T("업데이트 파일에 접근할 권한이 없어요.", "No permission to access the update files."),
         HttpRequestException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests } =>
-            "GitHub 요청이 제한됐어요. 잠시 후 다시 시도하세요.",
-        HttpRequestException { StatusCode: { } status } => $"GitHub에서 파일을 받지 못했어요. (HTTP {(int)status})",
-        HttpRequestException => "GitHub에 연결할 수 없어요. 네트워크 연결을 확인하세요.",
-        OperationCanceledException or TimeoutException => "업데이트 응답 시간이 초과됐어요.",
-        InvalidDataException or JsonException => "배포 파일이나 버전 정보를 검증하지 못했어요.",
-        IOException => "업데이트 파일을 읽거나 쓸 수 없어요. 저장 공간과 파일 사용 여부를 확인하세요.",
-        _ => "업데이트를 완료하지 못했어요. 기존 버전을 계속 사용할 수 있어요."
+            T("GitHub 요청이 제한됐어요. 잠시 후 다시 시도하세요.", "GitHub is limiting requests. Please try again in a moment."),
+        HttpRequestException { StatusCode: { } status } => T($"GitHub에서 파일을 받지 못했어요. (HTTP {(int)status})", $"Couldn't download the file from GitHub. (HTTP {(int)status})"),
+        HttpRequestException => T("GitHub에 연결할 수 없어요. 네트워크 연결을 확인하세요.", "Couldn't connect to GitHub. Check your network connection."),
+        OperationCanceledException or TimeoutException => T("업데이트 응답 시간이 초과됐어요.", "The update took too long to respond."),
+        InvalidDataException or JsonException => T("배포 파일이나 버전 정보를 검증하지 못했어요.", "Couldn't verify the release file or version."),
+        IOException => T("업데이트 파일을 읽거나 쓸 수 없어요. 저장 공간과 파일 사용 여부를 확인하세요.", "Couldn't read or write the update files. Check your disk space."),
+        _ => T("업데이트를 완료하지 못했어요. 기존 버전을 계속 사용할 수 있어요.", "The update couldn't be completed. You can keep using the current version.")
     };
 
     internal static Version CheckBaseline(Version running, Version? installed) =>
@@ -51,7 +51,7 @@ internal static class UpdateService
             byte[] json = await ReadLimitedAsync(await response.Content.ReadAsStreamAsync().ConfigureAwait(false), 2 * 1024 * 1024, token).ConfigureAwait(false);
             using var doc = JsonDocument.Parse(json);
             var release = ParseRelease(doc.RootElement, current);
-            if (release == null) return new(null, "최신 버전이에요");
+            if (release == null) return new(null, T("최신 버전이에요", "You have the latest version"));
 
             using var assetRequest = new HttpRequestMessage(HttpMethod.Get, release.Value.Url);
             assetRequest.Headers.UserAgent.ParseAdd("LunaCapture/" + Installer.Version);
@@ -63,7 +63,7 @@ internal static class UpdateService
             string dir = Path.Combine(testCache ?? UpdateInstaller.CacheRoot, release.Value.Version + "-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
             var pending = Prepare(zip, dir, current, release.Value.Version);
-            return new(pending, "새 버전을 준비했어요. 열린 작업을 마치면 자동으로 적용돼요.");
+            return new(pending, T("새 버전을 준비했어요. 열린 작업을 마치면 자동으로 적용돼요.", "A new version is ready. It is applied when your open work is finished."));
         }
         catch (Exception ex) { Log.Error(ex); return new(null, Explain(ex), true); }
     }
@@ -75,9 +75,9 @@ internal static class UpdateService
         if (offered <= current || UpdateInstaller.FileVersion(files.Exe) != offered ||
             UpdateInstaller.FileVersion(Path.Combine(dir, UpdateInstaller.HelperName)) != offered)
             throw new InvalidDataException("업데이트 파일 버전이 Release 버전과 다릅니다");
-        string notes;
-        try { notes = ReleaseNotes.ForUpdate(current, offered, dir); }
-        catch (Exception ex) { Log.Error(ex); notes = version + " · 변경 내역을 불러오지 못했어요."; }
+        ReleaseNote[] notes;
+        try { notes = ReleaseNotes.EntriesForUpdate(current, offered, dir); }
+        catch (Exception ex) { Log.Error(ex); notes = [ReleaseNotes.Unavailable(offered)]; }
         return new(dir, files.Exe, version, files.Hash, files.HelperHash, notes);
     }
 

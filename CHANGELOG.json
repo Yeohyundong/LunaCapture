@@ -1,5 +1,24 @@
 [
   {
+    "version": "1.4.15",
+    "date": "2026-12-25",
+    "commits": [],
+    "changes": [
+      "영어로도 쓸 수 있어요. 지금 쓰는 화면은 한국어 그대로이고 [설정] → [시스템] → [언어]에서 바꿀 수 있어요.",
+      "[화질 개선]에 [정밀]이 생겼어요. 사진의 털이나 머리카락이 더 자연스러워져요. 처음 쓸 때 약 30MB를 내려받고 시간이 더 걸려요. 글자가 많은 캡처에는 [기본]이 좋아요.",
+      "[기본] 화질 개선도 결과가 조금 더 또렷해졌어요.",
+      "업데이트 내역을 버전별 카드로 보기 좋게 바꿨어요.",
+      "오른쪽 클릭 메뉴와 입력 칸, 날짜 선택 달력까지 앱 디자인에 맞췄어요."
+    ],
+    "changesEn": [
+      "LunaCapture now speaks English. Choose your language in [Settings] → [System] → [Language].",
+      "[Enhance quality] has a new [Detailed] option that makes fur and hair in photos look more natural. It downloads about 30 MB the first time and takes longer. For captures with a lot of text, use [Standard].",
+      "[Standard] enhancement results are slightly sharper.",
+      "Release notes are now shown as a card for each version.",
+      "Right-click menus, input boxes and the date picker now match the rest of the app."
+    ]
+  },
+  {
     "version": "1.4.14",
     "date": "2026-12-25",
     "commits": [],
@@ -8,6 +27,12 @@
       "이미지를 저장할 때 PNG와 JPG 중에서 고를 수 있어요. 마지막에 고른 형식을 기억해요. JPG는 투명한 부분이 흰색으로 바뀌고 자동 저장은 그대로 PNG예요.",
       "[이거 고쳐주세요!]에 [오류 기록 복사] 버튼이 생겼어요. 오류가 났을 때 누르고 내용 칸에 붙여 넣으면 원인을 찾는 데 도움이 돼요.",
       "[이거 고쳐주세요!]에서 개인정보 처리방침을 볼 수 있어요."
+    ],
+    "changesEn": [
+      "The first time you run LunaCapture, a guide shows how to capture, record and open your history. Open it again from [How to use] in the tray menu.",
+      "You can save images as PNG or JPG, and your last choice is remembered. JPG fills transparent parts with white. Automatic saving still uses PNG.",
+      "[Please fix this!] now has a [Copy error log] button. After an error, click it and paste the log into your message to help us find the cause.",
+      "You can read the privacy policy from [Please fix this!]."
     ]
   },
   {
@@ -19,6 +44,12 @@
       "자동 저장을 켜 두었다면 원본 파일을 덮어쓰지 않고 [파일명_편집본.png]를 따로 만들어요.",
       "영역 선택(E)의 [자르기]를 [영역만 남기기]로 바꿨어요. 선택한 부분만 남고 바깥은 잘려요.",
       "편집 창 오른쪽 위 버튼 일곱 개의 크기를 똑같이 맞췄어요."
+    ],
+    "changesEn": [
+      "Cropping, resizing, adding margins, changing the background or enhancing an image now keeps the original and adds the edited version to your history separately. You can switch to another image and still reopen the original.",
+      "With automatic saving on, your original file is no longer overwritten. The edited version is saved as its own file.",
+      "[Crop] in the area tool (E) is now called [Keep area]. The selected part stays and the rest is cropped.",
+      "The seven buttons at the top right of the editor are now the same size."
     ]
   },
   {
@@ -29,6 +60,11 @@
       "배경 제거는 필요한 파일을 처음 받을 때만 물어봐요. 그다음부터는 바로 시작해요. 이미지 위에 [지우는 중]이 보일 때 [취소]나 Esc로 멈출 수 있어요.",
       "화질을 2배나 4배로 개선해도 편집 화면의 이미지 크기와 위치는 그대로예요. 복사하거나 저장하면 개선된 해상도가 유지돼요.",
       "편집 창 상단의 배경 제거와 화질 개선 버튼을 아이콘으로 정리했어요. 마우스를 올리면 이름이 보여요."
+    ],
+    "changesEn": [
+      "Background removal asks only before its first download. After that it starts right away. Press [Cancel] or Esc while [Removing background] is shown to stop it.",
+      "Enhancing an image 2× or 4× keeps its size and position in the editor. Copies and saved files keep the higher resolution.",
+      "The background removal and enhance buttons at the top of the editor are now icons. Hover over them to see their names."
     ]
   },
   {

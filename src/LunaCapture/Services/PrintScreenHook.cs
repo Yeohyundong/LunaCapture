@@ -128,7 +128,7 @@ internal static unsafe partial class PrintScreenHook
         [
             ("picpick", "PicPick"), ("ShareX", "ShareX"), ("Greenshot", "Greenshot"), ("Lightshot", "Lightshot"),
             ("Snipaste", "Snipaste"), ("Snagit32", "Snagit"), ("SnagitCapture", "Snagit"), ("FSCapture", "FastStone Capture"),
-            ("Gyazo", "Gyazo"), ("ALCapture", "알캡처"), ("HoneyCam", "꿀캠"), ("Bandicam", "반디캠"), ("oCam", "오캠"),
+            ("Gyazo", "Gyazo"), ("ALCapture", T("알캡처", "ALCapture")), ("HoneyCam", T("꿀캠", "HoneyCam")), ("Bandicam", T("반디캠", "Bandicam")), ("oCam", T("오캠", "oCam")),
         ];
         foreach (var (process, name) in known)
         {

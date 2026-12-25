@@ -36,6 +36,10 @@ internal sealed unsafe partial class TrayApp
         switch (action)
         {
             case SettingAction.ToolbarChanged: _editor?.RefreshToolbar(); break;
+            case SettingAction.LanguageChanged:
+                _editor?.RefreshToolbar();
+                if (_history != null) User32.InvalidateRect(_history.Handle, null, 0);
+                break;
             case SettingAction.Hotkeys: OpenHotkeySettings(); break;
             case SettingAction.Takeover: SetTakeover(Settings.PrintScreenTakeover != true); break;
             case SettingAction.AutoUpdate: ToggleAutoUpdate(); break;
@@ -54,7 +58,7 @@ internal sealed unsafe partial class TrayApp
                 if (IsUpdateBusy || IsRecording || _recSetup != null || _recBar != null ||
                     _updateCheck != null || _updateHelper != null || _applyingUpdate || NativeWindow.HasOtherWindows(Handle, editor))
                 {
-                    LunaPopup.Alert(editor, "편집 이외에 열린 작업이나 업데이트를 마친 뒤 다시 시도해 주세요.", "LunaCapture 제거");
+                    LunaPopup.Alert(editor, T("편집 이외에 열린 작업이나 업데이트를 마친 뒤 다시 시도해 주세요.", "Finish any other open work or update first, then try again."), T("LunaCapture 제거", "Uninstall LunaCapture"));
                     break;
                 }
                 if (UninstallFlow.Run(editor, () => _editor == null || _editor.Close())) Destroy();

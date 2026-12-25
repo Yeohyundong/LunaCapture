@@ -49,7 +49,7 @@ internal sealed unsafe partial class EditorWindow
         _stripOpen = false;
         _marquee = null;
         SetObjectSelection(_items);
-        ShowStatus(_items.Count == 0 ? "선택할 객체 없음" : $"객체 {_items.Count}개를 선택했어요. Ctrl+C로 복사할 수 있어요.");
+        ShowStatus(_items.Count == 0 ? T("선택할 객체 없음", "Nothing to select") : T($"객체 {_items.Count}개를 선택했어요. Ctrl+C로 복사할 수 있어요.", $"Selected {Qty(_items.Count, "object")}. Press Ctrl+C to copy."));
     }
 
     void ToggleObjectSelection(Annotation hit)
@@ -59,7 +59,7 @@ internal sealed unsafe partial class EditorWindow
         var selection = SelectedObjects();
         if (!selection.Remove(hit)) selection.Add(hit);
         SetObjectSelection(selection);
-        ShowStatus(selection.Count == 0 ? "선택을 해제했어요." : $"객체 {selection.Count}개를 선택했어요.");
+        ShowStatus(selection.Count == 0 ? T("선택을 해제했어요.", "Selection cleared.") : T($"객체 {selection.Count}개를 선택했어요.", $"Selected {Qty(selection.Count, "object")}."));
     }
 
     void OnObjectToolDown(int x, int y, PointF p, bool shift, bool ctrl)
@@ -129,7 +129,7 @@ internal sealed unsafe partial class EditorWindow
         var selected = _items.Where(x => ObjectTransfer.Contains(rectangle, x.Bounds(g))).ToArray();
         SetObjectSelection(_objectSelectionBeforeDrag.Concat(selected));
         _objectSelectionBeforeDrag.Clear();
-        ShowStatus($"객체 {SelectedObjects().Count}개를 선택했어요. Ctrl을 누르고 끌면 복제할 수 있어요.");
+        ShowStatus(T($"객체 {SelectedObjects().Count}개를 선택했어요. Ctrl을 누르고 끌면 복제할 수 있어요.", $"Selected {Qty(SelectedObjects().Count, "object")}. Hold Ctrl and drag to make a copy."));
     }
 
     void DeleteObjects()
@@ -200,7 +200,7 @@ internal sealed unsafe partial class EditorWindow
     void FinishObjectResize()
     {
         _objectResizeSource = null;
-        ShowStatus($"크기를 {MathF.Round(_objectResizeFactor * 100)}%로 바꿨어요. Ctrl+Z로 되돌릴 수 있어요.");
+        ShowStatus(T($"크기를 {MathF.Round(_objectResizeFactor * 100)}%로 바꿨어요. Ctrl+Z로 되돌릴 수 있어요.", $"Resized to {MathF.Round(_objectResizeFactor * 100)}%. Press Ctrl+Z to undo."));
         Invalidate();
     }
 
@@ -222,15 +222,15 @@ internal sealed unsafe partial class EditorWindow
     void CopyObjects()
     {
         var items = SelectedObjects();
-        if (items.Count == 0) { ShowStatus("복사할 객체 선택 필요"); return; }
+        if (items.Count == 0) { ShowStatus(T("복사할 객체 선택 필요", "Select an object to copy")); return; }
         try
         {
             byte[] data = ObjectTransfer.Encode(items);
             var preview = Composer.Compose(new PixelImage(_base.Width, _base.Height), items);
             bool copied = _output.Copy(Handle, preview, data, complete: false);
-            ShowOutputStatus(copied ? $"객체 {items.Count}개를 복사했어요. Ctrl+V로 붙여넣을 수 있어요." : "선택한 객체를 복사하지 못했어요. 다시 시도해 주세요.");
+            ShowOutputStatus(copied ? T($"객체 {items.Count}개를 복사했어요. Ctrl+V로 붙여넣을 수 있어요.", $"Copied {Qty(items.Count, "object")}. Press Ctrl+V to paste.") : T("선택한 객체를 복사하지 못했어요. 다시 시도해 주세요.", "Couldn't copy the selected objects. Please try again."));
         }
-        catch (Exception ex) { Log.Error(ex); ShowOutputStatus("선택한 객체를 복사하지 못했어요. 다시 시도해 주세요."); }
+        catch (Exception ex) { Log.Error(ex); ShowOutputStatus(T("선택한 객체를 복사하지 못했어요. 다시 시도해 주세요.", "Couldn't copy the selected objects. Please try again.")); }
     }
 
     bool TryPasteObjects()
@@ -246,7 +246,7 @@ internal sealed unsafe partial class EditorWindow
                 var area = RegionRect();
                 if (!ImagePlacement.FitGroup(items, ObjectTransfer.Bounds(items, g), area ?? CanvasRect, area != null))
                 {
-                    ShowStatus("공간이 부족해요. 영역을 넓히거나 그림을 나눠서 붙여넣어 주세요.");
+                    ShowStatus(T("공간이 부족해요. 영역을 넓히거나 그림을 나눠서 붙여넣어 주세요.", "Not enough room. Make the area larger or paste fewer pictures at a time."));
                     return true;
                 }
             }
@@ -270,9 +270,9 @@ internal sealed unsafe partial class EditorWindow
             _stripOpen = false;
             SetObjectSelection(items);
             RebuildCommitted();
-            ShowStatus($"객체 {items.Count}개를 붙여넣었어요. 드래그하면 함께 움직여요.");
+            ShowStatus(T($"객체 {items.Count}개를 붙여넣었어요. 드래그하면 함께 움직여요.", $"Pasted {Qty(items.Count, "object")}. Drag to move them together."));
         }
-        catch (Exception ex) { Log.Error(ex); ShowStatus("객체 붙여넣기 실패"); }
+        catch (Exception ex) { Log.Error(ex); ShowStatus(T("객체 붙여넣기 실패", "Couldn't paste the objects")); }
         return true;
     }
 
@@ -292,7 +292,7 @@ internal sealed unsafe partial class EditorWindow
         _overlapPick = _selected;
         _lastClickItem = null;
         _lastClickTick = 0;
-        ShowStatus($"Alt를 누르고 클릭하면 겹친 객체를 차례로 선택해요. ({index + 1}/{hits.Count})");
+        ShowStatus(T($"Alt를 누르고 클릭하면 겹친 객체를 차례로 선택해요. ({index + 1}/{hits.Count})", $"Alt+click again to select the next object underneath. ({index + 1}/{hits.Count})"));
         return true;
     }
 
@@ -303,47 +303,47 @@ internal sealed unsafe partial class EditorWindow
         {
             if (_selected is RectAnnotation or BubbleAnnotation)
             {
-                User32.AppendMenuW(menu, Win.MF_STRING, 5, "도형 모양 바꾸기\tR");
+                User32.AppendMenuW(menu, Win.MF_STRING, 5, T("도형 모양 바꾸기\tR", "Change shape\tR"));
                 if (_selected is RectAnnotation)
                 {
-                    User32.AppendMenuW(menu, Win.MF_STRING, 14, "기본 사각형으로 되돌리기");
-                    User32.AppendMenuW(menu, Win.MF_STRING, 15, "이미지 전체에 맞추기");
+                    User32.AppendMenuW(menu, Win.MF_STRING, 14, T("기본 사각형으로 되돌리기", "Reset to basic rectangle"));
+                    User32.AppendMenuW(menu, Win.MF_STRING, 15, T("이미지 전체에 맞추기", "Fit to whole image"));
                 }
                 User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
             }
             if (HasObjectSelection)
             {
                 if (AnnotationStyle.Read(_selected) != null)
-                    User32.AppendMenuW(menu, Win.MF_STRING, 32, "서식 복사\tCtrl+Alt+C");
+                    User32.AppendMenuW(menu, Win.MF_STRING, 32, T("서식 복사\tCtrl+Alt+C", "Copy style\tCtrl+Alt+C"));
                 if (_copiedStyle != null && SelectedObjects().Any(item => AnnotationStyle.Read(item)?.Kind == _copiedStyle.Kind))
-                    User32.AppendMenuW(menu, Win.MF_STRING, 33, "서식 붙여넣기\tCtrl+Alt+V");
+                    User32.AppendMenuW(menu, Win.MF_STRING, 33, T("서식 붙여넣기\tCtrl+Alt+V", "Paste style\tCtrl+Alt+V"));
                 if (_selected is RectAnnotation || MixedShapes)
-                    User32.AppendMenuW(menu, Win.MF_STRING, 34, "도형 스타일…");
+                    User32.AppendMenuW(menu, Win.MF_STRING, 34, T("도형 스타일…", "Shape styles…"));
                 AppendArrangementMenu(menu);
                 string[] keys = ["Ctrl+Shift+↑", "Ctrl+↑", "Ctrl+↓", "Ctrl+Shift+↓"];
                 for (int i = 0; i < OrderNames.Length; i++)
                     User32.AppendMenuW(menu, Win.MF_STRING, (nuint)(10 + i), OrderNames[i] + "\t" + keys[i]);
                 if (Overlaps(ToImage(x, y)).Count > 1)
-                    User32.AppendMenuW(menu, Win.MF_STRING, 6, "겹친 다음 객체 선택\tAlt+클릭");
+                    User32.AppendMenuW(menu, Win.MF_STRING, 6, T("겹친 다음 객체 선택\tAlt+클릭", "Select next object underneath\tAlt+Click"));
                 User32.AppendMenuW(menu, Win.MF_SEPARATOR, 0, null);
             }
             uint available = Win.MF_STRING | (HasObjectSelection ? 0u : 1u);
-            User32.AppendMenuW(menu, available, 16, "객체 복제\tCtrl+D");
-            User32.AppendMenuW(menu, available, 1, "객체 복사\tCtrl+C");
-            User32.AppendMenuW(menu, Win.MF_STRING, 7, "그림 삽입…\tCtrl+I");
+            User32.AppendMenuW(menu, available, 16, T("객체 복제\tCtrl+D", "Duplicate\tCtrl+D"));
+            User32.AppendMenuW(menu, available, 1, T("객체 복사\tCtrl+C", "Copy object\tCtrl+C"));
+            User32.AppendMenuW(menu, Win.MF_STRING, 7, T("그림 삽입…\tCtrl+I", "Insert picture…\tCtrl+I"));
             if (_selected is ImageAnnotation)
             {
-                AppendPhotoCommands(menu, "선택한 그림 ");
-                User32.AppendMenuW(menu, Win.MF_STRING, 8, "이미지를 캔버스에 맞추기");
-                User32.AppendMenuW(menu, Win.MF_STRING, 9, "이미지를 원본 크기로");
+                AppendPhotoCommands(menu, T("선택한 그림 ", "Selected picture: "));
+                User32.AppendMenuW(menu, Win.MF_STRING, 8, T("이미지를 캔버스에 맞추기", "Fit picture to canvas"));
+                User32.AppendMenuW(menu, Win.MF_STRING, 9, T("이미지를 원본 크기로", "Picture at original size"));
             }
-            User32.AppendMenuW(menu, Win.MF_STRING | (ClipboardService.CanPaste ? 0u : 1u), 2, "붙여넣기\tCtrl+V");
+            User32.AppendMenuW(menu, Win.MF_STRING | (ClipboardService.CanPaste ? 0u : 1u), 2, T("붙여넣기\tCtrl+V", "Paste\tCtrl+V"));
             if (!HasObjectSelection) AppendCanvasCommands(menu);
-            User32.AppendMenuW(menu, Win.MF_STRING, 3, "추가한 객체 모두 선택");
-            User32.AppendMenuW(menu, available, 4, "선택 객체 삭제\tDel");
+            User32.AppendMenuW(menu, Win.MF_STRING, 3, T("추가한 객체 모두 선택", "Select all added objects"));
+            User32.AppendMenuW(menu, available, 4, T("선택 객체 삭제\tDel", "Delete selected\tDel"));
             POINT point = new() { X = x, Y = y };
             User32.ClientToScreen(Handle, &point);
-            int command = User32.TrackPopupMenu(menu, Win.TPM_RIGHTBUTTON | Win.TPM_RETURNCMD | Win.TPM_NONOTIFY, point.X, point.Y, 0, Handle, 0);
+            int command = LunaMenu.Track(menu, point.X, point.Y, Handle);
             switch (command)
             {
                 case 30 or 31: OpenCanvas(command == 31); break;

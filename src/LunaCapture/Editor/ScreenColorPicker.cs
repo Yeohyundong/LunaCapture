@@ -18,7 +18,7 @@ internal sealed unsafe class ScreenColorPicker : NativeWindow
         int w = User32.GetSystemMetrics(Win.SM_CXVIRTUALSCREEN), h = User32.GetSystemMetrics(Win.SM_CYVIRTUALSCREEN);
         DwmFlush(); // Wait until the hidden palette windows disappear from the desktop.
         _screen = GdiSurface.CaptureScreen(x, y, w, h);
-        CreateHandle(Win.WS_EX_TOPMOST | Win.WS_EX_TOOLWINDOW, Win.WS_POPUP, x, y, w, h, "색상 스포이드 · 클릭해서 선택 · Esc 취소");
+        CreateHandle(Win.WS_EX_TOPMOST | Win.WS_EX_TOOLWINDOW, Win.WS_POPUP, x, y, w, h, T("색상 스포이드 · 클릭해서 선택 · Esc 취소", "Eyedropper · Click to pick · Esc to cancel"));
         User32.ShowWindow(Handle, Win.SW_SHOW);
         User32.ForceForeground(Handle);
     }

@@ -10,7 +10,7 @@ internal sealed unsafe class RegionSavePanel : ValuePanel
     readonly SavedRegion? _previous;
     readonly RECT _area, _desktop, _window;
     readonly string? _app;
-    readonly nint _name, _width, _height, _font;
+    readonly nint _name, _width, _height;
     readonly Action<bool, SavedRegion?> _completed;
     bool _follow, _changed;
     SavedRegion? _saved;
@@ -27,16 +27,14 @@ internal sealed unsafe class RegionSavePanel : ValuePanel
         _window = window;
         _app = app;
         _follow = app != null && (previous == null || previous.App == app);
-        string suggested = app is { Length: > 0 and <= 35 } ? app : "영역";
+        string suggested = app is { Length: > 0 and <= 35 } ? app : T("영역", "Area");
         string name = suggested;
         for (int i = 2; NameExists(name); i++) name = $"{suggested} {i}";
-        _name = Edit(previous?.Name ?? name, 20, 74, 340, 201);
-        _width = Edit(area.Width.ToString(), 20, 136, 160, 202);
-        _height = Edit(area.Height.ToString(), 200, 136, 160, 203);
-        _font = Gdi32.CreateFontW(-Px(15), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, "맑은 고딕");
+        _name = Edit(previous?.Name ?? name, 20, 72, 340, 201);
+        _width = Edit(area.Width.ToString(), 20, 134, 160, 202);
+        _height = Edit(area.Height.ToString(), 200, 134, 160, 203);
         foreach (var field in Fields)
         {
-            SendMessageW(field, 0x30 /* WM_SETFONT */, _font, 1);
             SendMessageW(field, 0xC5 /* EM_SETLIMITTEXT */, field == _name ? 40 : 6, 0);
             SetWindowSubclass(field, &EditProc, 1, Handle);
         }
@@ -49,34 +47,30 @@ internal sealed unsafe class RegionSavePanel : ValuePanel
 
     protected override void Render(Gfx g)
     {
-        Label(g, _previous == null ? "새 영역 저장" : "저장 영역 수정", 20, 15, 18);
-        Label(g, "이름", 20, 51);
-        Label(g, "가로 (px)", 20, 113);
-        Label(g, "세로 (px)", 200, 113);
+        Label(g, _previous == null ? T("새 영역 저장", "Save new area") : T("저장 영역 수정", "Edit saved area"), 20, 15, 18);
+        Label(g, T("이름", "Name"), 20, 51);
+        Label(g, T("가로 (px)", "Width (px)"), 20, 113);
+        Label(g, T("세로 (px)", "Height (px)"), 200, 113);
         if (_app != null)
         {
-            var check = new RECT(Px(20), Px(175), Px(360), Px(205));
-            g.FillRoundRect(_follow ? Accent : ItemBg, Px(20), Px(181), Px(18), Px(18), Px(4));
-            if (_follow) Label(g, "✓", 23, 181);
             string app = _app.Length <= 20 ? _app : _app[..19] + "…";
-            Label(g, $"{app} 창을 따라 이동", 46, 181);
-            AddItem("follow", check, () => _follow = !_follow);
+            CheckBox(g, "follow", T($"{app} 창을 따라 이동", $"Follow the {app} window"), _follow, 20, 174, 340, () => _follow = !_follow);
         }
-        else Label(g, "화면의 현재 위치에 고정", 20, 181);
+        else Label(g, T("화면의 현재 위치에 고정", "Keep at this place on the screen"), 20, 181);
         Label(g, _error, 20, 211, 12, 0xFFFFA09D);
-        if (_previous != null) Button(g, "delete", "삭제", 20, 242, 56, Delete);
-        Button(g, "cancel", "취소", 202, 242, 60, Destroy);
-        Button(g, "save", "영역 저장", 270, 242, 90, Save, primary: true);
+        if (_previous != null) Button(g, "delete", T("삭제", "Delete"), 20, 242, 56, Delete);
+        Button(g, "cancel", T("취소", "Cancel"), 202, 242, 60, Destroy);
+        Button(g, "save", T("영역 저장", "Save area"), 270, 242, 90, Save, primary: true);
     }
 
     void Save()
     {
         string name = Read(_name).Trim();
-        if (string.IsNullOrEmpty(name) || name.Any(char.IsControl)) _error = "영역 이름을 입력하세요.";
-        else if (NameExists(name)) _error = "같은 이름이 있어요. 다른 이름을 입력하세요.";
+        if (string.IsNullOrEmpty(name) || name.Any(char.IsControl)) _error = T("영역 이름을 입력하세요.", "Enter a name for the area.");
+        else if (NameExists(name)) _error = T("같은 이름이 있어요. 다른 이름을 입력하세요.", "That name is already used. Enter another name.");
         else if (!int.TryParse(Read(_width), out int width) || !int.TryParse(Read(_height), out int height)
             || width < 2 || height < 2 || width > _desktop.Width || height > _desktop.Height)
-            _error = $"가로 2~{_desktop.Width}, 세로 2~{_desktop.Height} 픽셀로 입력하세요.";
+            _error = T($"가로 2~{_desktop.Width}, 세로 2~{_desktop.Height} 픽셀로 입력하세요.", $"Enter a width of 2 to {_desktop.Width} and a height of 2 to {_desktop.Height} pixels.");
         else
         {
             int x = Math.Min(_area.Left, _desktop.Right - width);
@@ -90,7 +84,7 @@ internal sealed unsafe class RegionSavePanel : ValuePanel
 
     void Delete()
     {
-        if (LunaPopup.Confirm(Handle, $"‘{_previous!.Name}’ 영역을 삭제할까요?", "저장 영역 삭제", "삭제", danger: true))
+        if (LunaPopup.Confirm(Handle, T($"‘{_previous!.Name}’ 영역을 삭제할까요?", $"Delete the area “{_previous!.Name}”?"), T("저장 영역 삭제", "Delete saved area"), T("삭제", "Delete"), danger: true))
             Commit(null);
     }
 
@@ -98,7 +92,7 @@ internal sealed unsafe class RegionSavePanel : ValuePanel
     {
         if (!SavedRegion.Replace(_previous, next))
         {
-            _error = "설정을 저장하지 못했어요. 다시 시도해 주세요.";
+            _error = T("설정을 저장하지 못했어요. 다시 시도해 주세요.", "Couldn't save your settings. Please try again.");
             Invalidate();
             return;
         }
@@ -136,7 +130,6 @@ internal sealed unsafe class RegionSavePanel : ValuePanel
 
     protected override void OnDestroyed()
     {
-        if (_font != 0) Gdi32.DeleteObject(_font);
         base.OnDestroyed();
         _completed(_changed, _saved);
     }

@@ -11,7 +11,7 @@ internal sealed unsafe partial class EditorWindow
         _stripOpen = false;
         Invalidate();
         if (_showSettings != null) _showSettings();
-        else ShowStatus("미리보기에서는 설정을 변경할 수 없어요");
+        else ShowStatus(T("미리보기에서는 설정을 변경할 수 없어요", "You can't change settings in the preview"));
     }
 
     internal void RefreshToolbar()

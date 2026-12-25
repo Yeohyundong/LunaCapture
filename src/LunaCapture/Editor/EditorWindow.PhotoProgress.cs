@@ -15,14 +15,16 @@ internal sealed class PhotoJob : IDisposable
     internal readonly Task<PixelImage> Result;
     internal volatile string Status;
 
-    internal PhotoJob(PixelImage input, int scale, ImageAnnotation? layer, RECT? area, bool flatten, bool download)
+    internal PhotoJob(PixelImage input, int scale, ImageAnnotation? layer, RECT? area, bool flatten, bool download,
+        bool precise = false)
     {
         Layer = layer;
         Area = area;
         Scale = scale;
         Flatten = flatten;
-        string working = scale == 1 ? "지우는 중" : "화질 개선 중";
-        Status = download ? "다운로드 준비 중" : working;
+        string working = scale == 1 ? T("지우는 중", "Removing background") :
+            precise ? T("정밀 개선 중", "Enhancing in detail") : T("화질 개선 중", "Enhancing");
+        Status = download ? T("다운로드 준비 중", "Preparing download") : working;
         var token = _cancel.Token;
         Result = Task.Run(async () =>
         {
@@ -30,14 +32,14 @@ internal sealed class PhotoJob : IDisposable
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
                 timeout.CancelAfter(TimeSpan.FromMinutes(10));
-                await PhotoModels.Prepare(scale, text => Status = text, timeout.Token);
+                await PhotoModels.Prepare(scale, text => Status = text, timeout.Token, precise);
             }
             token.ThrowIfCancellationRequested();
             Status = working;
             return await PhotoWorker.Run(input, scale, text =>
             {
                 if (scale != 1) Status = text;
-            }, token);
+            }, token, precise);
         }, token);
     }
 
@@ -91,7 +93,7 @@ internal sealed unsafe partial class EditorWindow
         g.CenterText(message, font, 0xFFFFFFFF, x + Px(45), y, w - Px(136), h);
         _photoCancel = new RECT(x + w - Px(76), y + Px(8), x + w - Px(8), y + h - Px(8));
         g.FillRoundRect(0xFF41404F, _photoCancel.Left, _photoCancel.Top, _photoCancel.Width, _photoCancel.Height, Px(7));
-        g.CenterText("취소 Esc", font, 0xFFE8E5FF, _photoCancel.Left, _photoCancel.Top, _photoCancel.Width, _photoCancel.Height);
+        g.CenterText(T("취소 Esc", "Cancel Esc"), font, 0xFFE8E5FF, _photoCancel.Left, _photoCancel.Top, _photoCancel.Width, _photoCancel.Height);
     }
 
     void DrawPhotoSpinner(Gfx g)

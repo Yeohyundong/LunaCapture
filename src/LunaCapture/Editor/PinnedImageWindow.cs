@@ -35,7 +35,7 @@ internal sealed unsafe partial class PinnedImageWindow : NativeWindow
         try
         {
             CreateHandle(Win.WS_EX_TOPMOST | Win.WS_EX_TOOLWINDOW | Win.WS_EX_LAYERED,
-                Win.WS_POPUP,work.Left,work.Top,1,1,"LunaCapture 화면 고정");
+                Win.WS_POPUP,work.Left,work.Top,1,1,T("LunaCapture 화면 고정", "LunaCapture pinned picture"));
             int inset = Px(32 + index%7 * 22);
             double fit = Math.Min(work.Width*.52/photo.Width,work.Height*.60/photo.Height);
             SetView(Math.Min(1,fit),work.Left+inset,work.Top+inset,work);
@@ -138,7 +138,7 @@ internal sealed unsafe partial class PinnedImageWindow : NativeWindow
             if (bar > Px(64))
             {
                 using var font = new GdiFont(UiFonts.Medium,Px(12),false);
-                g.CenterText($"{zoom*100:0}%   불투명도 {opacity}%",font,0xFFFFFFFF,x,Px(3),bar-Px(64),Px(29));
+                g.CenterText(T($"{zoom*100:0}%   불투명도 {opacity}%", $"{zoom*100:0}%   Opacity {opacity}%"),font,0xFFFFFFFF,x,Px(3),bar-Px(64),Px(29));
             }
             Icons.Draw(g,IconKind.Sliders,w-Px(50),Px(17),Px(15),0xFFE7E3FF);
             Icons.Draw(g,IconKind.Close,w-Px(19),Px(17),Px(13),0xFFFFFFFF);
@@ -169,12 +169,12 @@ internal sealed unsafe partial class PinnedImageWindow : NativeWindow
         _hover = false;
         _click = 0;
         Redraw(_opacity);
-        if (ClickThrough) _notice("클릭이 뒤 창으로 전달돼요. 트레이에서 [클릭 통과 해제]를 누르면 돌아와요.");
+        if (ClickThrough) _notice(T("클릭이 뒤 창으로 전달돼요. 트레이에서 [클릭 통과 해제]를 누르면 돌아와요.", "Clicks now go to the window behind. Choose [Turn off click-through] in the tray menu to undo."));
     }
 
     void Copy()
     {
-        _notice(ClipboardService.SetImage(Handle,_photo) ? "고정한 사진을 원래 크기로 복사했어요." : "다시 복사해 주세요.");
+        _notice(ClipboardService.SetImage(Handle,_photo) ? T("고정한 사진을 원래 크기로 복사했어요.", "Copied the pinned picture at its original size.") : T("다시 복사해 주세요.", "Please copy again."));
     }
 
     void ShowMenu()
@@ -186,18 +186,17 @@ internal sealed unsafe partial class PinnedImageWindow : NativeWindow
             void Add(int id,string label,bool check=false) =>
                 User32.AppendMenuW(menu,check ? Win.MF_CHECKED : Win.MF_STRING,(nuint)id,label);
             void Line() => User32.AppendMenuW(menu,Win.MF_SEPARATOR,0,null);
-            Add(1,"편집 창에서 열기\t더블클릭");
-            Add(2,"원본 크기로 복사\tCtrl+C");
-            Add(3,"원본 크기로 보기 (화면 안에서)\tCtrl+0");
+            Add(1,T("편집 창에서 열기\t더블클릭", "Open in editor\tDouble-click"));
+            Add(2,T("원본 크기로 복사\tCtrl+C", "Copy at original size\tCtrl+C"));
+            Add(3,T("원본 크기로 보기 (화면 안에서)\tCtrl+0", "Show at original size (fits screen)\tCtrl+0"));
             Line();
-            foreach (int p in new[] {100,75,50,25}) Add(p,$"불투명도 {p}%",_opacity == p);
-            Add(4,"클릭 통과 켜기");
+            foreach (int p in new[] {100,75,50,25}) Add(p,T($"불투명도 {p}%", $"Opacity {p}%"),_opacity == p);
+            Add(4,T("클릭 통과 켜기", "Turn on click-through"));
             Line();
-            Add(5,"고정 창 닫기\tEsc");
+            Add(5,T("고정 창 닫기\tEsc", "Close pinned picture\tEsc"));
             POINT pt;
             User32.GetCursorPos(&pt);
-            command = User32.TrackPopupMenu(menu,Win.TPM_RIGHTBUTTON|Win.TPM_RETURNCMD|Win.TPM_NONOTIFY,
-                pt.X,pt.Y,0,Handle,0);
+            command = LunaMenu.Track(menu, pt.X, pt.Y, Handle);
         }
         finally { User32.DestroyMenu(menu); }
         _click = 0;

@@ -10,17 +10,17 @@ internal sealed class ColorPaletteWindow : ValuePanel
     uint _color;
     NativeWindow? _detail;
     bool _choosingMood;
-    static readonly (string Name, uint[] Colors)[] Moods =
+    static (string Name, uint[] Colors)[] Moods =>
     [
-        ("Soft lavender · 라벤더", [0xFFDCD7EB, 0xFFA6B3D8, 0xFFB88EAC, 0xFF986578, 0xFF49465E, 0xFFF1EDF6]),
-        ("Peach sunset · 피치 선셋", [0xFF48224E, 0xFFAA4465, 0xFFFCA7A2, 0xFFFFD5BD, 0xFFFFF4E7, 0xFFC87373]),
-        ("Garden picnic · 가든", [0xFFBC4B51, 0xFF5E8C75, 0xFFF4A259, 0xFFF6E8A6, 0xFF8CB369, 0xFFF4F1DE]),
-        ("Vintage rose · 빈티지 로즈", [0xFF87B9AB, 0xFFFFF0E9, 0xFFF4C4D6, 0xFFAF7291, 0xFF542E3C, 0xFFC7A8B5]),
-        ("Pop summer · 팝 서머", [0xFFD71938, 0xFFFFBD39, 0xFF398BBC, 0xFF174D69, 0xFF13786B, 0xFFFFEAC2]),
-        ("Coastal dusk · 해안의 저녁", [0xFF7C2D19, 0xFFFF7A27, 0xFFFFE4A5, 0xFF176A71, 0xFF082B3B, 0xFF89B7B2]),
-        ("Ocean breeze · 오션", [0xFFFFAA2B, 0xFFF4EAD1, 0xFF8DC2CC, 0xFF3F9DB6, 0xFF0F5C71, 0xFFD9EBE7]),
-        ("Modern contrast · 모던", [0xFFFFC438, 0xFFE91F47, 0xFF38B6AB, 0xFFF1F8F8, 0xFF102535, 0xFF81A6BA]),
-        ("Warm neutral · 뉴트럴", [0xFFA47864, 0xFFFFBE98, 0xFF955251, 0xFFE5D5C5, 0xFF78685C, 0xFFF5EFE7])
+        (T("Soft lavender · 라벤더", "Soft lavender"), [0xFFDCD7EB, 0xFFA6B3D8, 0xFFB88EAC, 0xFF986578, 0xFF49465E, 0xFFF1EDF6]),
+        (T("Peach sunset · 피치 선셋", "Peach sunset"), [0xFF48224E, 0xFFAA4465, 0xFFFCA7A2, 0xFFFFD5BD, 0xFFFFF4E7, 0xFFC87373]),
+        (T("Garden picnic · 가든", "Garden picnic"), [0xFFBC4B51, 0xFF5E8C75, 0xFFF4A259, 0xFFF6E8A6, 0xFF8CB369, 0xFFF4F1DE]),
+        (T("Vintage rose · 빈티지 로즈", "Vintage rose"), [0xFF87B9AB, 0xFFFFF0E9, 0xFFF4C4D6, 0xFFAF7291, 0xFF542E3C, 0xFFC7A8B5]),
+        (T("Pop summer · 팝 서머", "Pop summer"), [0xFFD71938, 0xFFFFBD39, 0xFF398BBC, 0xFF174D69, 0xFF13786B, 0xFFFFEAC2]),
+        (T("Coastal dusk · 해안의 저녁", "Coastal dusk"), [0xFF7C2D19, 0xFFFF7A27, 0xFFFFE4A5, 0xFF176A71, 0xFF082B3B, 0xFF89B7B2]),
+        (T("Ocean breeze · 오션", "Ocean breeze"), [0xFFFFAA2B, 0xFFF4EAD1, 0xFF8DC2CC, 0xFF3F9DB6, 0xFF0F5C71, 0xFFD9EBE7]),
+        (T("Modern contrast · 모던", "Modern contrast"), [0xFFFFC438, 0xFFE91F47, 0xFF38B6AB, 0xFFF1F8F8, 0xFF102535, 0xFF81A6BA]),
+        (T("Warm neutral · 뉴트럴", "Warm neutral"), [0xFFA47864, 0xFFFFBE98, 0xFF955251, 0xFFE5D5C5, 0xFF78685C, 0xFFF5EFE7])
     ];
 
     public ColorPaletteWindow(nint owner, uint color, Action<uint> apply, Action closed, string? title = null) : base(owner, 430, 610, closed)
@@ -61,8 +61,8 @@ internal sealed class ColorPaletteWindow : ValuePanel
 
     protected override void Render(Gfx g)
     {
-        Label(g, _title ?? "색상 팔레트", 20, 18, 17);
-        Button(g, "close", "×", 370, 10, 40, Destroy);
+        Label(g, _title ?? T("색상 팔레트", "Color palette"), 20, 21, 18);
+        CloseButton(g, 430);
         if (_choosingMood) { DrawMoods(g); return; }
 
         Label(g, "My color", 20, 65, 14);
@@ -72,28 +72,28 @@ internal sealed class ColorPaletteWindow : ValuePanel
             Swatch(g, "custom" + i, colors[i], 65 + i % 12 * 28, 97 + i / 12 * 32, 20);
         Line(g, 168);
 
-        Label(g, "추천 컬러", 20, 185, 14);
-        Button(g, "moods", "팔레트 선택", 285, 177, 125, () => { _choosingMood = true; Invalidate(); });
+        Label(g, T("추천 컬러", "Suggested colors"), 20, 185, 14);
+        Button(g, "moods", T("팔레트 선택", "Choose palette"), 285, 177, 125, () => { _choosingMood = true; Invalidate(); });
         var mood = Moods[Math.Clamp(AppSettings.Current.RecommendedPalette, 0, Moods.Length - 1)];
         Label(g, mood.Name, 20, 219, 12);
         for (int i = 0; i < mood.Colors.Length; i++) Swatch(g, "mood" + i, mood.Colors[i], 22 + i * 65, 246, 32);
         Line(g, 297);
 
-        Label(g, "기본 팔레트", 20, 315, 14);
+        Label(g, T("기본 팔레트", "Basic palette"), 20, 315, 14);
         for (int row = 0; row < 7; row++) for (int col = 0; col < 12; col++)
         {
             uint c = row == 0 ? Hsv(0, 0, col / 11.0) : Hsv(col * 30, row == 1 ? 1 : 0.25 + (row - 2) * 0.18, row <= 2 ? 1 : 1 - (row - 2) * 0.14);
             Swatch(g, $"basic{row}-{col}", c, 22 + col * 32, 346 + row * 29, 22);
         }
         Line(g, 556);
-        Button(g, "transparent", "투명", 20, 563, 85, () => Choose(0));
+        Button(g, "transparent", T("투명", "None"), 20, 563, 85, () => Choose(0));
         Label(g, $"#{_color & 0xFFFFFF:X6} · A {Math.Round((_color >> 24) * 100.0 / 255)}%", 160, 570, 12);
     }
 
     void DrawMoods(Gfx g)
     {
-        Label(g, "무드에 맞는 팔레트를 선택하세요", 20, 65, 14);
-        Button(g, "back", "뒤로", 325, 59, 85, () => { _choosingMood = false; Invalidate(); });
+        Label(g, T("무드에 맞는 팔레트를 선택하세요", "Choose a palette that fits the mood"), 20, 65, 14);
+        Button(g, "back", T("뒤로", "Back"), 325, 59, 85, () => { _choosingMood = false; Invalidate(); });
         for (int i = 0; i < Moods.Length; i++)
         {
             int index = i, x = 20 + i % 3 * 134, y = 113 + i / 3 * 142;
@@ -111,6 +111,6 @@ internal sealed class ColorPaletteWindow : ValuePanel
                 AppSettings.Save(); _choosingMood = false; Invalidate();
             });
         }
-        Label(g, "선택한 무드는 추천 컬러 영역에 고정됩니다", 20, 555, 12);
+        Label(g, T("선택한 무드는 추천 컬러 영역에 고정됩니다", "The palette you choose stays in Suggested colors"), 20, 555, 12);
     }
 }

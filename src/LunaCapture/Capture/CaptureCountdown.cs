@@ -19,7 +19,7 @@ internal sealed unsafe class CaptureCountdown : NativeWindow
         nint menu = User32.CreatePopupMenu();
         if (menu != 0)
             foreach (int seconds in new[] { 3, 5, 10 })
-                User32.AppendMenuW(menu, Win.MF_STRING, (nuint)seconds, $"{seconds}초 후 캡처");
+                User32.AppendMenuW(menu, Win.MF_STRING, (nuint)seconds, T($"{seconds}초 후 캡처", $"Capture in {seconds} seconds"));
         return menu;
     }
 
@@ -46,7 +46,7 @@ internal sealed unsafe class CaptureCountdown : NativeWindow
         if (User32.SetTimer(Handle, 1, 30, 0) == 0)
         {
             Destroy();
-            throw new InvalidOperationException("타이머를 시작하지 못했어요.");
+            throw new InvalidOperationException(T("타이머를 시작하지 못했어요.", "Couldn't start the timer."));
         }
         User32.ShowWindow(Handle, 4 /* SW_SHOWNOACTIVATE */);
     }
@@ -107,9 +107,9 @@ internal sealed unsafe class CaptureCountdown : NativeWindow
         using var hint = new GdiFont(UiFonts.Medium, 13 * s, false);
         g.FillRect(0xFF25252D, 0, 0, 286 * s, 50 * s);
         g.FillRoundRect(0xFF705EDC, 8 * s, 8 * s, 46 * s, 34 * s, 9 * s);
-        g.CenterText($"{seconds}초", title, 0xFFFFFFFF, 8 * s, 8 * s, 46 * s, 34 * s);
-        g.CenterText(fixedArea ? "후 선택 영역 캡처" : "후 화면이 멈춰요", title, 0xFFFFFFFF, 58 * s, 0, 124 * s, 50 * s);
+        g.CenterText(T($"{seconds}초", $"{seconds}s"), title, 0xFFFFFFFF, 8 * s, 8 * s, 46 * s, 34 * s);
+        g.CenterText(fixedArea ? T("후 선택 영역 캡처", "until capture") : T("후 화면이 멈춰요", "until freeze"), title, 0xFFFFFFFF, 58 * s, 0, 124 * s, 50 * s);
         g.FillRoundRect(0xFF41414E, 187 * s, 9 * s, 90 * s, 32 * s, 8 * s);
-        g.CenterText("취소 (Esc)", hint, 0xFFE6E6EC, 187 * s, 9 * s, 90 * s, 32 * s);
+        g.CenterText(T("취소 (Esc)", "Cancel (Esc)"), hint, 0xFFE6E6EC, 187 * s, 9 * s, 90 * s, 32 * s);
     }
 }

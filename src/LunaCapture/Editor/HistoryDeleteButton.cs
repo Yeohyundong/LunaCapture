@@ -30,17 +30,17 @@ internal static class HistoryDeleteButton
         g.FillRect(color, x + 8 * scale, y + 6 * scale, scale, 6 * scale);
     }
 
-    public static bool Confirm(nint owner, string question, HistorySummary summary, string action = "삭제")
+    public static bool Confirm(nint owner, string question, HistorySummary summary, string? action = null)
     {
-        string text = $"{question}\n\n{summary.Description}\n\n원본과 편집 정보, 미리보기를 지워요. 되돌릴 수 없어요.\n별도로 저장한 이미지·GIF·동영상 파일은 유지돼요.";
-        return LunaPopup.Confirm(owner, text, "캡처 기록 정리", action, danger: true);
+        string text = T($"{question}\n\n{summary.Description}\n\n원본과 편집 정보, 미리보기를 지워요. 되돌릴 수 없어요.\n별도로 저장한 이미지·GIF·동영상 파일은 유지돼요.", $"{question}\n\n{summary.Description}\n\nThis deletes the originals, edits and previews. You can't undo this.\nImages, GIFs and videos you saved separately are kept.");
+        return LunaPopup.Confirm(owner, text, T("캡처 기록 정리", "Clean up history"), action ?? T("삭제", "Delete"), danger: true);
     }
 
     public static bool Delete(nint owner, HistoryEntry entry)
     {
-        if (!Confirm(owner, "이 캡처 기록을 삭제할까요?", HistoryStore.Summarize([entry]))) return false;
+        if (!Confirm(owner, T("이 캡처 기록을 삭제할까요?", "Delete this capture from your history?"), HistoryStore.Summarize([entry]))) return false;
         bool deleted = HistoryStore.Delete(entry.Id);
-        if (!deleted) LunaPopup.Alert(owner, "기록을 완전히 삭제하지 못했어요. 잠시 후 다시 시도해 주세요.", "삭제 실패", warning: true);
+        if (!deleted) LunaPopup.Alert(owner, T("기록을 완전히 삭제하지 못했어요. 잠시 후 다시 시도해 주세요.", "Couldn't delete everything. Please try again in a moment."), T("삭제 실패", "Couldn't delete"), warning: true);
         return deleted;
     }
 }

@@ -44,15 +44,15 @@ internal sealed unsafe class Mp4Audio : IDisposable
         nint output = 0, input = 0;
         try
         {
-            MF.Check(MF.MFCreateMediaType(&output), "AAC 형식 생성");
+            MF.Check(MF.MFCreateMediaType(&output), T("AAC 형식 생성", "Creating AAC format"));
             SetFormat(output, Aac, AacBytesPerSecond);
             uint stream;
-            MF.Check(MF.AddStream(writer, output, &stream), "오디오 스트림 추가");
+            MF.Check(MF.AddStream(writer, output, &stream), T("오디오 스트림 추가", "Adding audio stream"));
             _stream = stream;
-            MF.Check(MF.MFCreateMediaType(&input), "PCM 형식 생성");
+            MF.Check(MF.MFCreateMediaType(&input), T("PCM 형식 생성", "Creating PCM format"));
             SetFormat(input, Pcm, Rate * BytesPerFrame);
-            MF.Check(MF.SetUInt32(input, BlockAlignment, BytesPerFrame), "PCM 블록 크기 설정");
-            MF.Check(MF.SetInputMediaType(writer, stream, input, 0), "오디오 입력 형식 설정");
+            MF.Check(MF.SetUInt32(input, BlockAlignment, BytesPerFrame), T("PCM 블록 크기 설정", "Setting PCM block size"));
+            MF.Check(MF.SetInputMediaType(writer, stream, input, 0), T("오디오 입력 형식 설정", "Setting audio input format"));
         }
         finally
         {
@@ -63,12 +63,12 @@ internal sealed unsafe class Mp4Audio : IDisposable
 
     static void SetFormat(nint type, Guid subtype, uint bytesPerSecond)
     {
-        MF.Check(MF.SetGuid(type, MF.MT_MAJOR_TYPE, AudioType), "오디오 종류 설정");
-        MF.Check(MF.SetGuid(type, MF.MT_SUBTYPE, subtype), "오디오 코덱 설정");
-        MF.Check(MF.SetUInt32(type, Channels, 2), "오디오 채널 설정");
-        MF.Check(MF.SetUInt32(type, SampleRate, Rate), "오디오 샘플 속도 설정");
-        MF.Check(MF.SetUInt32(type, BitsPerSample, 16), "오디오 샘플 크기 설정");
-        MF.Check(MF.SetUInt32(type, BytesPerSecond, bytesPerSecond), "오디오 비트레이트 설정");
+        MF.Check(MF.SetGuid(type, MF.MT_MAJOR_TYPE, AudioType), T("오디오 종류 설정", "Setting audio type"));
+        MF.Check(MF.SetGuid(type, MF.MT_SUBTYPE, subtype), T("오디오 코덱 설정", "Setting audio codec"));
+        MF.Check(MF.SetUInt32(type, Channels, 2), T("오디오 채널 설정", "Setting audio channels"));
+        MF.Check(MF.SetUInt32(type, SampleRate, Rate), T("오디오 샘플 속도 설정", "Setting audio sample rate"));
+        MF.Check(MF.SetUInt32(type, BitsPerSample, 16), T("오디오 샘플 크기 설정", "Setting audio sample size"));
+        MF.Check(MF.SetUInt32(type, BytesPerSecond, bytesPerSecond), T("오디오 비트레이트 설정", "Setting audio bitrate"));
     }
 
     public void Start()
@@ -100,18 +100,18 @@ internal sealed unsafe class Mp4Audio : IDisposable
         uint bytes = (uint)(frames * BytesPerFrame);
         try
         {
-            MF.Check(MF.MFCreateMemoryBuffer(bytes, &buffer), "오디오 버퍼 생성");
+            MF.Check(MF.MFCreateMemoryBuffer(bytes, &buffer), T("오디오 버퍼 생성", "Creating audio buffer"));
             byte* data;
-            MF.Check(MF.Lock(buffer, &data, null, null), "오디오 버퍼 잠금");
+            MF.Check(MF.Lock(buffer, &data, null, null), T("오디오 버퍼 잠금", "Locking audio buffer"));
             try { Mix((short*)data, frames); }
             finally { MF.Unlock(buffer); }
-            MF.Check(MF.SetCurrentLength(buffer, bytes), "오디오 버퍼 길이 설정");
-            MF.Check(MF.MFCreateSample(&sample), "오디오 샘플 생성");
-            MF.Check(MF.AddBuffer(sample, buffer), "오디오 샘플 설정");
+            MF.Check(MF.SetCurrentLength(buffer, bytes), T("오디오 버퍼 길이 설정", "Setting audio buffer length"));
+            MF.Check(MF.MFCreateSample(&sample), T("오디오 샘플 생성", "Creating audio sample"));
+            MF.Check(MF.AddBuffer(sample, buffer), T("오디오 샘플 설정", "Setting audio sample"));
             long start = FrameTime(_written);
-            MF.Check(MF.SetSampleTime(sample, start), "오디오 시간 설정");
-            MF.Check(MF.SetSampleDuration(sample, FrameTime(_written + frames) - start), "오디오 길이 설정");
-            MF.Check(MF.WriteSample(writer, _stream, sample), "오디오 저장");
+            MF.Check(MF.SetSampleTime(sample, start), T("오디오 시간 설정", "Setting audio time"));
+            MF.Check(MF.SetSampleDuration(sample, FrameTime(_written + frames) - start), T("오디오 길이 설정", "Setting audio duration"));
+            MF.Check(MF.WriteSample(writer, _stream, sample), T("오디오 저장", "Saving audio"));
         }
         finally
         {
@@ -162,19 +162,19 @@ internal sealed unsafe class Mp4Audio : IDisposable
             try
             {
                 if (app != null && CaptureFileName.AppProcessId(app.Window) != app.ProcessId)
-                    throw new IOException("선택한 앱 창을 다시 선택해 주세요.");
+                    throw new IOException(T("선택한 앱 창을 다시 선택해 주세요.", "Please choose the app window again."));
                 _client = app != null ? Wasapi.OpenProcess(app.ProcessId) : Wasapi.OpenEndpoint(microphone);
                 uint flags = Wasapi.AutoConvertPcm | (microphone ? 0 : Wasapi.Loopback);
                 if (app != null) flags |= Wasapi.EventCallback;
-                string label = microphone ? "마이크" : app?.Name ?? "PC 소리";
-                MF.Check(Wasapi.Initialize(_client, flags, Rate), label + " 형식 초기화");
+                string label = microphone ? T("마이크", "Microphone") : app?.Name ?? T("PC 소리", "PC sound");
+                MF.Check(Wasapi.Initialize(_client, flags, Rate), T(label + " 형식 초기화", label + ": preparing format"));
                 if (app != null)
                 {
                     _event = new EventWaitHandle(false, EventResetMode.AutoReset);
-                    MF.Check(Wasapi.SetEvent(_client, _event.SafeWaitHandle.DangerousGetHandle()), "앱 소리 이벤트 연결");
+                    MF.Check(Wasapi.SetEvent(_client, _event.SafeWaitHandle.DangerousGetHandle()), T("앱 소리 이벤트 연결", "Connecting app sound event"));
                 }
                 nint capture;
-                MF.Check(Wasapi.GetCapture(_client, &capture), label + " 캡처 연결");
+                MF.Check(Wasapi.GetCapture(_client, &capture), T(label + " 캡처 연결", label + ": connecting"));
                 _capture = capture;
             }
             catch
@@ -186,7 +186,7 @@ internal sealed unsafe class Mp4Audio : IDisposable
 
         public void Start()
         {
-            MF.Check(Wasapi.Start(_client), "오디오 녹음 시작");
+            MF.Check(Wasapi.Start(_client), T("오디오 녹음 시작", "Starting audio recording"));
             _started = true;
         }
 
@@ -195,12 +195,12 @@ internal sealed unsafe class Mp4Audio : IDisposable
             while (true)
             {
                 uint frames, flags;
-                MF.Check(Wasapi.NextPacket(_capture, &frames), "오디오 읽기");
+                MF.Check(Wasapi.NextPacket(_capture, &frames), T("오디오 읽기", "Reading audio"));
                 if (frames == 0) return;
                 short* data;
                 ulong qpc;
                 int hr = Wasapi.GetPacket(_capture, &data, &frames, &flags, &qpc);
-                MF.Check(hr, "오디오 패킷 읽기");
+                MF.Check(hr, T("오디오 패킷 읽기", "Reading audio packet"));
                 if (frames == 0) return;
                 try
                 {

@@ -46,8 +46,8 @@ internal sealed unsafe partial class EditorWindow
         using var label = new GdiFont(UiFonts.Medium, 14*k, false);
         using var small = new GdiFont(UiFonts.Medium, 12*k, false);
         g.FillRoundRect(0xFF292933, x, y, rect.Width, rect.Height, 10*k);
-        g.Text("기본 스타일", label, white, x+14*k, y+8*k);
-        g.Text("내 스타일", label, white, x+14*k, y+100*k);
+        g.Text(T("기본 스타일", "Basic styles"), label, white, x+14*k, y+8*k);
+        g.Text(T("내 스타일", "My styles"), label, white, x+14*k, y+100*k);
         var current = CurrentPreset;
         for (int i = 0; i <= Manage; i++)
         {
@@ -58,7 +58,7 @@ internal sealed unsafe partial class EditorWindow
             {
                 if (Presets.Count == 0) continue;
                 if (hover || _removeStyle) g.FillRoundRect(0xFF525268,l,t,w,h,6*k);
-                g.CenterText(_removeStyle ? "취소" : "삭제", small, muted, l,t,w,h);
+                g.CenterText(_removeStyle ? T("취소", "Cancel") : T("삭제", "Delete"), small, muted, l,t,w,h);
                 continue;
             }
             var sample = i < 4 ? BuiltIn[i].Style : Presets.ElementAtOrDefault(i-4);
@@ -78,16 +78,16 @@ internal sealed unsafe partial class EditorWindow
             Toolbar.StyleSample(g, sample, l+w/2, t+(i < 4 ? 18 : 22)*k, k*1.35f);
             if (i < 4) g.CenterText(BuiltIn[i].Name,small,white,l,t+31*k,w,20*k);
         }
-        string tip = _removeStyle ? "지울 스타일을 선택하세요." :
-            MixedShapes ? "선택한 객체 중 도형에만 적용돼요." :
-            Presets.Count == ShapePreset.Limit ? "새로 저장하려면 사용하지 않는 스타일을 지우세요." :
-            "+를 눌러 현재 스타일을 저장하세요.";
+        string tip = _removeStyle ? T("지울 스타일을 선택하세요.", "Choose a style to delete.") :
+            MixedShapes ? T("선택한 객체 중 도형에만 적용돼요.", "Applies only to the shapes in your selection.") :
+            Presets.Count == ShapePreset.Limit ? T("새로 저장하려면 사용하지 않는 스타일을 지우세요.", "To save a new one, delete a style you don't use.") :
+            T("+를 눌러 현재 스타일을 저장하세요.", "Press + to save the current style.");
         if (!_removeStyle && _shapeHover is >= 0 and < Manage &&
             (_shapeHover < 4 ? BuiltIn[_shapeHover].Style : Presets.ElementAtOrDefault(_shapeHover-4)) is { } s)
         {
-            string stroke = s.Stroke >> 24 == 0 ? "테두리 없음" : $"테두리 {s.Width:0.#}px";
-            tip = $"{stroke}    채우기 {Math.Round((s.Fill >> 24)*100.0/255)}%";
-            if (s.FontSize > 0) tip += $"    글자 {s.FontSize/_scale:0.#}";
+            string stroke = s.Stroke >> 24 == 0 ? T("테두리 없음", "No outline") : T($"테두리 {s.Width:0.#}px", $"Outline {s.Width:0.#}px");
+            tip = T($"{stroke}    채우기 {Math.Round((s.Fill >> 24)*100.0/255)}%", $"{stroke}    Fill {Math.Round((s.Fill >> 24)*100.0/255)}%");
+            if (s.FontSize > 0) tip += T($"    글자 {s.FontSize/_scale:0.#}", $"    Text {s.FontSize/_scale:0.#}");
         }
         g.CenterText(tip,small,muted,x,y+180*k,rect.Width,28*k);
     }

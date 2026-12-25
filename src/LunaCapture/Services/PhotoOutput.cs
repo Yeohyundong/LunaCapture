@@ -26,14 +26,14 @@ internal sealed class PhotoOutput(string? fileName = null, string? openedFileNam
             {
                 string saved = (Path != null, Recorded) switch
                 {
-                    (true, true) => "파일과 캡처 기록에 저장했어요.",
-                    (true, false) => "파일로 저장했어요.",
-                    (false, true) => "캡처 기록에 저장했어요.",
+                    (true, true) => T("파일과 캡처 기록에 저장했어요.", "Saved to a file and to your history."),
+                    (true, false) => T("파일로 저장했어요.", "Saved to a file."),
+                    (false, true) => T("캡처 기록에 저장했어요.", "Saved to your history."),
                     _ => ""
                 };
-                if (Copied) saved += (saved.Length > 0 ? " " : "") + "이미지를 복사했어요.";
+                if (Copied) saved += T((saved.Length > 0 ? " " : "") + "이미지를 복사했어요.", (saved.Length > 0 ? " " : "") + "Image copied.");
                 if (Error != null) return saved.Length > 0 ? saved + " " + Error : Error;
-                return saved.Length > 0 ? saved : "자동 저장이 꺼져 있어요. Ctrl+S로 저장하거나 Ctrl+C로 복사하세요.";
+                return saved.Length > 0 ? saved : T("자동 저장이 꺼져 있어요. Ctrl+S로 저장하거나 Ctrl+C로 복사하세요.", "Auto save is off. Press Ctrl+S to save or Ctrl+C to copy.");
             }
         }
     }
@@ -53,7 +53,7 @@ internal sealed class PhotoOutput(string? fileName = null, string? openedFileNam
         {
             try { copied = copy(image); }
             catch (Exception ex) { Log.Error(ex); }
-            if (!copied) Failed("이미지를 복사하지 못했어요.");
+            if (!copied) Failed(T("이미지를 복사하지 못했어요.", "Couldn't copy the image."));
         }
         if (settings.AutoSaveImage)
         {
@@ -77,7 +77,7 @@ internal sealed class PhotoOutput(string? fileName = null, string? openedFileNam
                 }
                 SavedPath = path;
             }
-            catch (Exception ex) { Log.Error(ex); Failed("파일을 저장하지 못했어요."); }
+            catch (Exception ex) { Log.Error(ex); Failed(T("파일을 저장하지 못했어요.", "Couldn't save the file.")); }
         }
         if (settings.KeepHistory)
         {
@@ -98,7 +98,7 @@ internal sealed class PhotoOutput(string? fileName = null, string? openedFileNam
                 HistoryId = HistoryStore.AddImage(original, path, image, items);
                 recorded = HistoryId != null;
             }
-            if (!recorded) Failed("캡처 기록에 저장하지 못했어요.");
+            if (!recorded) Failed(T("캡처 기록에 저장하지 못했어요.", "Couldn't save to your history."));
         }
         return new(path, copied, recorded, error);
     }

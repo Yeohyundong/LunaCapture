@@ -4,7 +4,7 @@ using LunaCapture.Services;
 
 namespace LunaCapture.Editor;
 
-internal enum SettingAction { Hotkeys, ToolbarChanged, Takeover, AutoUpdate, HistoryChanged, CheckUpdates, Notes, Feedback, Uninstall }
+internal enum SettingAction { Hotkeys, ToolbarChanged, Takeover, AutoUpdate, HistoryChanged, CheckUpdates, Notes, Feedback, Uninstall, LanguageChanged }
 
 internal sealed class SettingsWindow : ValuePanel
 {
@@ -12,9 +12,10 @@ internal sealed class SettingsWindow : ValuePanel
     const int Margin = 24, ContentWidth = PanelWidth - 2 * Margin;
     const int ListTop = 120, RowHeight = 68, TextLeft = 40, IconTextLeft = 76;
     const uint Surface = 0xFF2A2B35, Subtle = 0xFF393A47, Lilac = 0xFFC3B8FF;
-    static readonly string[] Tabs = ["캡처와 녹화", "저장과 기록", "폴더와 파일명", "시스템"];
-    static readonly string[] Names = ["앱 이름 먼저", "날짜와 시간 먼저", "Luna 고정"];
-    static readonly string[] Limits = HistoryStore.MaxOptions.Select(n => $"{n}개").ToArray();
+    static string[] Tabs => [T("캡처와 녹화", "Capture"), T("저장과 기록", "Saving"), T("폴더와 파일명", "Folders"), T("시스템", "System")];
+    static string[] Names => [T("앱 이름 먼저", "App name first"), T("날짜와 시간 먼저", "Date first"), T("Luna 고정", "Always Luna")];
+    static string[] Languages => [T("자동", "Automatic"), "한국어", "English"];
+    static string[] Limits => HistoryStore.MaxOptions.Select(n => T($"{n}개", $"{n}")).ToArray();
     static AppSettings Settings => AppSettings.Current;
     readonly Action<SettingAction> _action;
     readonly Func<string> _updateText;
@@ -102,15 +103,13 @@ internal sealed class SettingsWindow : ValuePanel
         void Label(string text, GdiFont font, uint color, int x, int centerY) =>
             g.Text(text, font, color, Px(x), Px(centerY) - g.LineHeight(font) / 2);
 
-        Label("설정", heading, TextMain, Margin, 32);
+        Label(T("설정", "Settings"), heading, TextMain, Margin, 32);
         string version = "LunaCapture " + Installer.Version;
-        float versionX = Px(Margin + 12) + g.MeasureWidth("설정", heading);
+        float versionX = Px(Margin + 12) + g.MeasureWidth(T("설정", "Settings"), heading);
         float versionWidth = g.MeasureWidth(version, caption) + Px(18);
         g.FillRoundRect(Surface, versionX, Px(20), versionWidth, Px(24), Px(8));
         g.CenterText(version, caption, TextSub, versionX, Px(20), versionWidth, Px(24));
-        AddItem("close", Box(504, 15, 34, 34), Destroy);
-        if (IsHover("close")) g.FillRoundRect(ItemHover, Px(504), Px(15), Px(34), Px(34), Px(9));
-        Icons.Draw(g, IconKind.Close, Px(521), Px(32), Px(18), IsHover("close") ? TextMain : TextSub);
+        CloseButton(g, PanelWidth);
 
         for (int i = 0; i < Tabs.Length; i++)
         {
@@ -125,7 +124,7 @@ internal sealed class SettingsWindow : ValuePanel
         float tabCenter = Px(Margin + (_page + 0.5f) * ContentWidth / Tabs.Length);
         float underline = g.MeasureWidth(Tabs[_page], body) + Px(24);
         g.FillRoundRect(Accent, tabCenter - underline / 2, Px(101), underline, Px(3), Px(1.5f));
-        int rows = _page == 0 ? 6 : 4;
+        int rows = _page == 0 ? 6 : _page == 3 ? 5 : 4;
         int height = 4 * RowHeight / rows;
         g.FillRoundRect(Surface, Px(Margin), Px(ListTop), Px(ContentWidth), Px(rows * height), Px(14));
         for (int i = 1; i < rows; i++)
@@ -161,78 +160,84 @@ internal sealed class SettingsWindow : ValuePanel
 
         if (_page == 0)
         {
-            Row(0, "editor", "캡처 후 편집 창 열기", Settings.ManualOnly
-                ? "저장, 복사, 기록이 모두 꺼져 있어 항상 열려요." : "이미지에 바로 글자나 도형을 추가해요.",
+            Row(0, "editor", T("캡처 후 편집 창 열기", "Open the editor after capturing"), Settings.ManualOnly
+                ? T("저장, 복사, 기록이 모두 꺼져 있어 항상 열려요.", "Always opens because saving, copying and history are all off.") : T("이미지에 바로 글자나 도형을 추가해요.", "Add text and shapes to your image right away."),
                 ToggleEditor, Settings.ShouldOpenEditor, IconKind.Camera);
-            Row(1, "adjust", "캡처 전에 항상 영역 조정", "드래그한 뒤 위치와 크기를 맞추고 Enter로 확정해요.",
+            Row(1, "adjust", T("캡처 전에 항상 영역 조정", "Always adjust the area before capturing"), T("드래그한 뒤 위치와 크기를 맞추고 Enter로 확정해요.", "After dragging, set the position and size, then press Enter."),
                 () => Save(Settings.AdjustCaptureArea, v => Settings.AdjustCaptureArea = v, !Settings.AdjustCaptureArea), Settings.AdjustCaptureArea, IconKind.Sliders);
-            Row(2, "trim", "GIF 녹화 후 자르기 창 열기", "남길 구간과 화면 영역을 선택해요.",
+            Row(2, "trim", T("GIF 녹화 후 자르기 창 열기", "Open the trim window after recording a GIF"), T("남길 구간과 화면 영역을 선택해요.", "Choose the time range and the part of the screen to keep."),
                 () => Save(Settings.OpenGifTrim, v => Settings.OpenGifTrim = v, !Settings.OpenGifTrim), Settings.OpenGifTrim, IconKind.Crop);
-            Row(3, "cursor", "녹화할 때 커서 표시", "GIF와 동영상에 마우스 포인터를 함께 담아요.",
+            Row(3, "cursor", T("녹화할 때 커서 표시", "Show the cursor in recordings"), T("GIF와 동영상에 마우스 포인터를 함께 담아요.", "Includes the mouse pointer in GIFs and videos."),
                 () => Save(Settings.ShowCursor, v => Settings.ShowCursor = v, !Settings.ShowCursor), Settings.ShowCursor, IconKind.Cursor);
-            Row(4, "shortcutLabels", "툴바에 단축키 표시", "캡처 화면과 편집 창의 버튼에 단축키를 함께 보여줘요.",
+            Row(4, "shortcutLabels", T("툴바에 단축키 표시", "Show shortcuts on the toolbar"), T("캡처 화면과 편집 창의 버튼에 단축키를 함께 보여줘요.", "Shows shortcuts on capture and editor buttons."),
                 ToggleToolbarShortcuts, Settings.ShowToolbarShortcuts, IconKind.Keyboard);
-            Row(5, "keys", "캡처 단축키 설정하기", null, () => Open(SettingAction.Hotkeys), icon: IconKind.Keyboard);
+            Row(5, "keys", T("캡처 단축키 설정하기", "Set capture shortcuts"), null, () => Open(SettingAction.Hotkeys), icon: IconKind.Keyboard);
         }
         else if (_page == 1)
         {
-            Row(0, "saveImage", "이미지 자동 저장", Settings.AutoSaveImage
-                ? "캡처와 편집 결과를 저장 폴더에 PNG로 저장해요." : "저장 폴더에 이미지를 남기려면 Ctrl+S를 누르세요.",
+            Row(0, "saveImage", T("이미지 자동 저장", "Save images automatically"), Settings.AutoSaveImage
+                ? T("캡처와 편집 결과를 저장 폴더에 PNG로 저장해요.", "Saves captures and edits to your folder as PNG.") : T("저장 폴더에 이미지를 남기려면 Ctrl+S를 누르세요.", "Press Ctrl+S to save an image to your folder."),
                 () => Save(Settings.AutoSaveImage, v => Settings.AutoSaveImage = v, !Settings.AutoSaveImage), Settings.AutoSaveImage);
-            Row(1, "copyImage", "클립보드 자동 복사", Settings.AutoCopyImage
-                ? "캡처 직후와 편집 완료 시 이미지를 복사해요." : "이미지는 Ctrl+C로 직접 복사할 수 있어요.",
+            Row(1, "copyImage", T("클립보드 자동 복사", "Copy to the clipboard automatically"), Settings.AutoCopyImage
+                ? T("캡처 직후와 편집 완료 시 이미지를 복사해요.", "Copies the image after a capture and when you finish editing.") : T("이미지는 Ctrl+C로 직접 복사할 수 있어요.", "Press Ctrl+C to copy an image yourself."),
                 () => Save(Settings.AutoCopyImage, v => Settings.AutoCopyImage = v, !Settings.AutoCopyImage), Settings.AutoCopyImage);
-            Row(2, "history", "캡처 기록 보관", Settings.KeepHistory
-                ? (HistoryStore.RetentionDays > 0 ? $"최근 {HistoryStore.RetentionDays}간 보관해요. 기록 창에서 기간을 바꿀 수 있어요."
-                    : "이미지 원본과 편집 정보, 녹화 목록을 PC에 보관해요.")
-                : "기존 기록은 유지돼요. 다시 켜면 볼 수 있어요.",
+            Row(2, "history", T("캡처 기록 보관", "Keep capture history"), Settings.KeepHistory
+                ? (HistoryStore.RetentionDays > 0 ? T($"최근 {HistoryStore.RetentionDays}일간 보관해요. 기록 창에서 기간을 바꿀 수 있어요.", $"Keeps the last {HistoryStore.RetentionDays} days. Change this in the History window.")
+                    : T("이미지 원본과 편집 정보, 녹화 목록을 PC에 보관해요.", "Keeps originals, edits and a list of recordings on this PC."))
+                : T("기존 기록은 유지돼요. 다시 켜면 볼 수 있어요.", "Existing history is kept. Turn this on to see it again."),
                 ToggleHistory, Settings.KeepHistory);
             int y = ListTop + 3 * RowHeight;
             if (Settings.KeepHistory)
             {
-                Label("기록 보관 개수", body, TextMain, TextLeft, y + RowHeight / 2);
+                Label(T("기록 보관 개수", "Captures to keep"), body, TextMain, TextLeft, y + RowHeight / 2);
                 Choices(g, "limit", y + 16, Limits, Array.IndexOf(HistoryStore.MaxOptions, Settings.HistoryMax), detail, ChangeLimit);
             }
-            else Label(Settings.ManualOnly ? "편집 창이 항상 열려요. Ctrl+S로 저장하거나 Ctrl+C로 복사하세요."
-                : "기록 보관을 켜면 보관 개수를 선택할 수 있어요.", detail, TextSub, TextLeft, y + RowHeight / 2);
+            else Label(Settings.ManualOnly ? T("편집 창이 항상 열려요. Ctrl+S로 저장하거나 Ctrl+C로 복사하세요.", "The editor always opens. Press Ctrl+S to save or Ctrl+C to copy.")
+                : T("기록 보관을 켜면 보관 개수를 선택할 수 있어요.", "Turn on history to choose how many captures to keep."), detail, TextSub, TextLeft, y + RowHeight / 2);
         }
         else if (_page == 2)
         {
-            Row(0, "image", "이미지와 GIF 저장 폴더", Settings.ImageFolderOrDefault, () => Folder(false), icon: IconKind.Folder);
-            Row(1, "video", "동영상 저장 폴더", Settings.VideoFolderOrDefault, () => Folder(true), icon: IconKind.Folder);
+            Row(0, "image", T("이미지와 GIF 저장 폴더", "Image and GIF folder"), Settings.ImageFolderOrDefault, () => Folder(false), icon: IconKind.Folder);
+            Row(1, "video", T("동영상 저장 폴더", "Video folder"), Settings.VideoFolderOrDefault, () => Folder(true), icon: IconKind.Folder);
             int y = ListTop + 2 * RowHeight;
-            Label("저장 파일 이름", body, TextMain, TextLeft, y + RowHeight / 2);
+            Label(T("저장 파일 이름", "File names"), body, TextMain, TextLeft, y + RowHeight / 2);
             var style = Settings.FileNameStyle;
             Choices(g, "name", y + 16, Names, (int)style, detail, i => Save(style, v => Settings.FileNameStyle = v, (CaptureNameStyle)i));
-            Label("파일 이름 예시", body, TextMain, TextLeft, y + RowHeight + 22);
+            Label(T("파일 이름 예시", "Example file name"), body, TextMain, TextLeft, y + RowHeight + 22);
             Label(CaptureFileName.Create("Chrome", _example, "png", style), detail, TextSub, TextLeft, y + RowHeight + 46);
         }
         else
         {
-            if (StorePackage.IsPackaged) Row(0, "store", "업데이트", "Microsoft Store가 새 버전을 설치해요. 눌러서 확인할 수 있어요.",
+            if (StorePackage.IsPackaged) Row(0, "store", T("업데이트", "Updates"), T("Microsoft Store가 새 버전을 설치해요. 눌러서 확인할 수 있어요.", "Microsoft Store installs new versions. Click to check for one."),
                 () => Open(SettingAction.CheckUpdates));
-            else Row(0, "auto", "자동 업데이트", "열린 편집 창과 녹화 작업을 마친 뒤 적용해요.",
+            else Row(0, "auto", T("자동 업데이트", "Update automatically"), T("열린 편집 창과 녹화 작업을 마친 뒤 적용해요.", "Updates once open editors and recordings are finished."),
                 () => _action(SettingAction.AutoUpdate), Settings.AutoUpdate);
             if (_startupUnavailable)
             {
-                Label("Windows 시작 시 자동 실행", body, TextSub, TextLeft, ListTop + RowHeight + 23);
-                Label("이 PC에서는 시작 프로그램 설정을 확인할 수 없어요.", detail, TextSub, TextLeft, ListTop + RowHeight + 46);
+                Label(T("Windows 시작 시 자동 실행", "Start with Windows"), body, TextSub, TextLeft, ListTop + height + height / 2 - 11);
+                Label(T("이 PC에서는 시작 프로그램 설정을 확인할 수 없어요.", "Startup settings can't be checked on this PC."), detail, TextSub, TextLeft, ListTop + height + height / 2 + 12);
             }
-            else Row(1, "startup", "Windows 시작 시 자동 실행", "로그인하면 트레이에서 캡처를 준비해요.", ToggleStartup, _startup);
-            Row(2, "takeover", "PrtSc 키 우선 사용", "다른 앱과 단축키가 겹칠 때 LunaCapture가 먼저 사용해요.",
+            else Row(1, "startup", T("Windows 시작 시 자동 실행", "Start with Windows"), T("로그인하면 트레이에서 캡처를 준비해요.", "Gets ready to capture in the tray when you sign in."), ToggleStartup, _startup);
+            Row(2, "takeover", T("PrtSc 키 우선 사용", "Use the PrtSc key first"), T("다른 앱과 단축키가 겹칠 때 LunaCapture가 먼저 사용해요.", "LunaCapture gets the key when another app wants it too."),
                 () => _action(SettingAction.Takeover), Settings.PrintScreenTakeover == true);
+            int languageY = ListTop + 3 * height;
+            // 다른 언어로 잘못 바꿔도 찾을 수 있게 두 언어로 적는다.
+            Label("언어 / Language", body, TextMain, TextLeft, languageY + height / 2);
+            Choices(g, "language", languageY + (height - 36) / 2, Languages, Math.Max(0, Array.IndexOf(Lang.Options, Settings.Language)), detail, ChangeLanguage);
+            int last = ListTop + 4 * height + height / 2;
             if (Installer.IsRunningInstalled)
             {
-                Label("업데이트 내역", body, IsHover("notes") ? Lilac : TextMain, TextLeft, 358);
-                AddItem("notes", Box(26, 325, 300, 59), () => Open(SettingAction.Notes));
-                Icons.Draw(g, IconKind.Chevron, Px(155), Px(358), Px(16), IsHover("notes") ? Lilac : TextSub);
-                AddItem("uninstall", Box(353, 333, 170, 50), () => Open(SettingAction.Uninstall));
-                g.CenterText("LunaCapture 제거", button, IsHover("uninstall") ? 0xFFFF8996 : 0xFFF3ACB9, Px(353), Px(333), Px(170), Px(50));
+                string notes = T("업데이트 내역", "Release notes");
+                Label(notes, body, IsHover("notes") ? Lilac : TextMain, TextLeft, last);
+                AddItem("notes", Box(26, last - height / 2 + 2, 300, height - 4), () => Open(SettingAction.Notes));
+                Icons.Draw(g, IconKind.Chevron, Px(TextLeft + 14) + g.MeasureWidth(notes, body), Px(last), Px(16), IsHover("notes") ? Lilac : TextSub);
+                AddItem("uninstall", Box(353, last - 23, 170, 46), () => Open(SettingAction.Uninstall));
+                g.CenterText(T("LunaCapture 제거", "Uninstall"), button, IsHover("uninstall") ? 0xFFFF8996 : 0xFFF3ACB9, Px(353), Px(last - 23), Px(170), Px(46));
             }
-            else Row(3, "notes", "업데이트 내역", "버전별로 추가된 기능과 변경 사항을 확인해요.", () => Open(SettingAction.Notes));
+            else Row(4, "notes", T("업데이트 내역", "Release notes"), T("버전별로 추가된 기능과 변경 사항을 확인해요.", "See what was added and changed in each version."), () => Open(SettingAction.Notes));
         }
 
-        Footer(g, "feedback", Box(Margin, 408, 164, 40), "이거 고쳐주세요!", IconKind.Message, button, SettingAction.Feedback);
+        Footer(g, "feedback", Box(Margin, 408, 164, 40), T("이거 고쳐주세요!", "Please fix this!"), IconKind.Message, button, SettingAction.Feedback);
         int updateWidth = Math.Clamp((int)MathF.Ceiling(g.MeasureWidth(_update, button) / S) + 59, 156, 340);
         Footer(g, "check", Box(PanelWidth - Margin - updateWidth, 408, updateWidth, 40), _update, IconKind.Refresh, button, SettingAction.CheckUpdates);
 
@@ -259,16 +264,16 @@ internal sealed class SettingsWindow : ValuePanel
         float left = Px(IconTextLeft), top = Px(centerY - 10), bottom = Px(centerY + 10);
         string repeat = CaptureHotkey.NormalizeRepeat(Settings.RepeatShortcut, Settings.CaptureShortcut, Settings.HistoryShortcut).ToString();
         float WidthOf(string label, string chord) => g.MeasureWidth(label, font) + g.MeasureWidth(chord, font) + Px(18);
-        float width = WidthOf("캡처", capture) + WidthOf("기록", history) + WidthOf("직전 영역", repeat) + Px(30);
+        float width = WidthOf(T("캡처", "Capture"), capture) + WidthOf(T("기록", "History"), history) + WidthOf(T("직전 영역", "Last area"), repeat) + Px(30);
         g.Text(title, body, TextMain, left, top - g.LineHeight(body) / 2);
         if (left + width > Px(484))
         {
-            g.Text("화면 캡처, 기록 열기, 직전 영역 다시 캡처", font, TextSub, left, bottom - g.LineHeight(font) / 2);
+            g.Text(T("화면 캡처, 기록 열기, 직전 영역 다시 캡처", "Capture, open history, capture last area again"), font, TextSub, left, bottom - g.LineHeight(font) / 2);
             return;
         }
-        float end = Key(left, bottom, "캡처", capture);
-        end = Key(end + Px(15), bottom, "기록", history);
-        Key(end + Px(15), bottom, "직전 영역", repeat);
+        float end = Key(left, bottom, T("캡처", "Capture"), capture);
+        end = Key(end + Px(15), bottom, T("기록", "History"), history);
+        Key(end + Px(15), bottom, T("직전 영역", "Last area"), repeat);
     }
 
     void Choices(Gfx g, string id, int y, string[] values, int selected, GdiFont font, Action<int> select)
@@ -309,12 +314,12 @@ internal sealed class SettingsWindow : ValuePanel
         return "…" + text[hi..];
     }
 
-    bool Save<T>(T previous, Action<T> write, T next)
+    bool Save<TValue>(TValue previous, Action<TValue> write, TValue next)
     {
         write(next);
         if (AppSettings.TrySave()) return true;
         write(previous);
-        LunaPopup.Alert(Handle, "설정을 저장하지 못했어요. 폴더 권한과 남은 공간을 확인해 주세요.", "LunaCapture", warning: true);
+        LunaPopup.Alert(Handle, T("설정을 저장하지 못했어요. 폴더 권한과 남은 공간을 확인해 주세요.", "Couldn't save your settings. Check folder permissions and free space."), "LunaCapture", warning: true);
         return false;
     }
 
@@ -323,18 +328,27 @@ internal sealed class SettingsWindow : ValuePanel
         string? path;
         try
         {
-            path = FolderPicker.Pick(Handle, video ? "동영상 저장 폴더" : "이미지와 GIF 저장 폴더",
+            path = FolderPicker.Pick(Handle, video ? T("동영상 저장 폴더", "Video folder") : T("이미지와 GIF 저장 폴더", "Image and GIF folder"),
                 video ? Settings.VideoFolderOrDefault : Settings.ImageFolderOrDefault);
         }
         catch (Exception ex)
         {
             Log.Error(ex);
-            if (Handle != 0) LunaPopup.Alert(Handle, "폴더를 선택하지 못했어요. 기존 저장 위치를 유지합니다.", "LunaCapture", warning: true);
+            if (Handle != 0) LunaPopup.Alert(Handle, T("폴더를 선택하지 못했어요. 기존 저장 위치를 유지합니다.", "Couldn't choose the folder. The current folder is kept."), "LunaCapture", warning: true);
             return;
         }
         if (Handle == 0 || string.IsNullOrWhiteSpace(path)) return;
         if (video) Save(Settings.VideoFolder, v => Settings.VideoFolder = v, path);
         else Save(Settings.ImageFolder, v => Settings.ImageFolder = v, path);
+    }
+
+    void ChangeLanguage(int index)
+    {
+        if (!Save(Settings.Language, v => Settings.Language = v, Lang.Options[index])) return;
+        Lang.Use(Settings.Language);
+        _update = _updateText();
+        _action(SettingAction.LanguageChanged);
+        Invalidate();
     }
 
     void ToggleToolbarShortcuts()
@@ -347,7 +361,7 @@ internal sealed class SettingsWindow : ValuePanel
     {
         if (Settings.ManualOnly)
         {
-            LunaPopup.Alert(Handle, "편집 창을 끄려면 저장과 기록에서 자동 저장, 자동 복사, 기록 보관 중 하나를 먼저 켜 주세요.", "캡처 후 편집 창 열기");
+            LunaPopup.Alert(Handle, T("편집 창을 끄려면 저장과 기록에서 자동 저장, 자동 복사, 기록 보관 중 하나를 먼저 켜 주세요.", "To turn off the editor, first turn on automatic saving, copying or history under Saving."), T("캡처 후 편집 창 열기", "Open the editor after capturing"));
             return;
         }
         Save(Settings.OpenEditor, v => Settings.OpenEditor = v, !Settings.OpenEditor);
@@ -357,7 +371,7 @@ internal sealed class SettingsWindow : ValuePanel
     {
         int days = HistoryStore.RetentionDays;
         if (!Settings.KeepHistory && days > 0 && !LunaPopup.Confirm(Handle,
-            $"기록 보관과 최근 {days}일 자동 정리를 다시 켤까요?\n다음 정리 때 기간이 지난 기록 원본과 편집 정보가 삭제돼요.\n별도로 저장한 파일은 유지돼요.", "기록 보관 재개", "보관 재개")) return;
+            T($"기록 보관과 최근 {days}일 자동 정리를 다시 켤까요?\n다음 정리 때 기간이 지난 기록 원본과 편집 정보가 삭제돼요.\n별도로 저장한 파일은 유지돼요.", $"Turn on history and auto cleanup after {days} days again?\nOriginals and edits older than that are deleted at the next cleanup.\nFiles you saved separately are kept."), T("기록 보관 재개", "Turn history back on"), T("보관 재개", "Turn on"))) return;
         var previous = (Settings.HistoryMax, Settings.PausedHistoryMax);
         int restore = HistoryStore.MaxOptions.Contains(Settings.PausedHistoryMax) ? Settings.PausedHistoryMax : 100;
         var next = Settings.KeepHistory ? (0, Settings.HistoryMax) : (restore, restore);
@@ -370,7 +384,7 @@ internal sealed class SettingsWindow : ValuePanel
         int limit = HistoryStore.MaxOptions[index];
         if (Settings.HistoryMax == limit) return;
         bool reduce = limit < Settings.HistoryMax;
-        if (reduce && !HistoryDeleteButton.Confirm(Handle, $"최근 {limit}개를 남기고 이전 기록을 지울까요?",
+        if (reduce && !HistoryDeleteButton.Confirm(Handle, T($"최근 {limit}개를 남기고 이전 기록을 지울까요?", $"Keep the latest {limit} and delete older captures?"),
                 HistoryStore.Summarize(HistoryStore.Overflow(HistoryStore.LoadAll(), limit)))) return;
         if (!Save(Settings.HistoryMax, v => Settings.HistoryMax = v, limit)) return;
         if (reduce) HistoryStore.TrimToMax();
@@ -381,10 +395,10 @@ internal sealed class SettingsWindow : ValuePanel
     {
         bool wanted = !_startup;
         try { StartupRegistration.Set(wanted); _startup = StartupRegistration.IsEnabled; }
-        catch (Exception ex) { Log.Error(ex); LunaPopup.Alert(Handle, "자동 실행 설정을 변경하지 못했어요.", "LunaCapture", warning: true); return; }
+        catch (Exception ex) { Log.Error(ex); LunaPopup.Alert(Handle, T("자동 실행 설정을 변경하지 못했어요.", "Couldn't change the startup setting."), "LunaCapture", warning: true); return; }
         // Windows 설정에서 끈 항목은 앱이 다시 켤 수 없다.
         if (StorePackage.IsPackaged && wanted && !_startup && LunaPopup.Confirm(Handle,
-                "Windows 설정에서 꺼져 있어 앱에서 켤 수 없어요.\n시작 프로그램에서 LunaCapture를 켜 주세요.", "Windows 시작 시 자동 실행", "설정 열기"))
+                T("Windows 설정에서 꺼져 있어 앱에서 켤 수 없어요.\n시작 프로그램에서 LunaCapture를 켜 주세요.", "Startup is turned off in Windows Settings, so the app can't turn it on.\nPlease turn on LunaCapture under Startup apps."), T("Windows 시작 시 자동 실행", "Start with Windows"), T("설정 열기", "Open Settings")))
             StorePackage.OpenStartupApps();
     }
 }

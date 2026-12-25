@@ -10,7 +10,7 @@ internal sealed unsafe partial class EditorWindow
     TailDir _drawingTail = TailDir.None;
     BubbleAnnotation? LegacyBubble => _selected as BubbleAnnotation ?? Editing as BubbleAnnotation;
     TailDir CurrentTail => LegacyBubble?.Dir ?? (ShapeTarget is { } r ? r.Tail?.Side ?? TailDir.None : _drawingTail);
-    const string TailHint = "흰 점을 끌어 꼬리를 옮기고 노란 점으로 폭을 바꾸세요.";
+    static string TailHint => T("흰 점을 끌어 꼬리를 옮기고 노란 점으로 폭을 바꾸세요.", "Drag the white dot to move the tail and the yellow dot to change its width.");
     uint? _shapeStroke, _shapeFill;
     POINT _shapeDown;
     RectAnnotation? ShapeTarget => _selected as RectAnnotation ?? Editing as RectAnnotation;
@@ -120,7 +120,7 @@ internal sealed unsafe partial class EditorWindow
         {
             if (color == 0) color = current & 0xFFFFFF;
             ApplyShapeColor(inside, color);
-        }, () => _options = null, inside ? "도형 채우기 색상" : "도형 테두리 색상");
+        }, () => _options = null, inside ? T("도형 채우기 색상", "Shape fill color") : T("도형 테두리 색상", "Shape outline color"));
     }
 
     void ApplyShapeColor(bool inside, uint color)
@@ -159,7 +159,7 @@ internal sealed unsafe partial class EditorWindow
     }
 
     static readonly ShapeKind[] ShapeKinds = [ShapeKind.Rect, ShapeKind.RoundedRect, ShapeKind.Ellipse, ShapeKind.RoundedRect];
-    static readonly string[] OrderNames = ["맨 앞으로", "앞으로", "뒤로", "맨 뒤로"];
+    static string[] OrderNames => [T("맨 앞으로", "Bring to front"), T("앞으로", "Bring forward"), T("뒤로", "Send backward"), T("맨 뒤로", "Send to back")];
     const int ShapeMenuWidth = 190, ShapeMenuHeight = 54;
     int ShapeIndex => CurrentTail != TailDir.None ? 3 : LegacyBubble != null ? 1 :
         (ShapeTarget?.Shape ?? _shapeKind) switch { ShapeKind.RoundedRect => 1, ShapeKind.Ellipse => 2, _ => 0 };
@@ -191,7 +191,7 @@ internal sealed unsafe partial class EditorWindow
         else _drawingTail = direction;
         if (Editing != null) RenderActive();
         else if (_selected != null) RebuildCommitted();
-        ShowStatus(direction == TailDir.None ? "꼬리 없음" : TailHint);
+        ShowStatus(direction == TailDir.None ? T("꼬리 없음", "No tail") : TailHint);
         Invalidate();
     }
 

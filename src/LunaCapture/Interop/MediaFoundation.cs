@@ -45,7 +45,7 @@ internal static unsafe partial class MF
 
     public static void Check(int hr, string what)
     {
-        if (hr < 0) throw new InvalidOperationException($"{what} 실패 (0x{hr:X8})");
+        if (hr < 0) throw new InvalidOperationException(T($"{what} 실패 (0x{hr:X8})", $"{what} failed (0x{hr:X8})"));
     }
 
     static void* Slot(nint obj, int index) => (*(void***)obj)[index];

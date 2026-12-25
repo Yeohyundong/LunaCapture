@@ -22,13 +22,13 @@ internal static class Stickers
 
     public static string Name(StickerKind k) => k switch
     {
-        StickerKind.Check => "체크",
-        StickerKind.Cross => "엑스",
-        StickerKind.Warning => "주의",
-        StickerKind.Question => "물음표",
-        StickerKind.Heart => "하트",
-        StickerKind.Star => "별",
-        StickerKind.Smile => "웃음",
+        StickerKind.Check => T("체크", "Check"),
+        StickerKind.Cross => T("엑스", "Cross"),
+        StickerKind.Warning => T("주의", "Warning"),
+        StickerKind.Question => T("물음표", "Question"),
+        StickerKind.Heart => T("하트", "Heart"),
+        StickerKind.Star => T("별", "Star"),
+        StickerKind.Smile => T("웃음", "Smile"),
         _ => EmojiCatalog.Name(k),
     };
 

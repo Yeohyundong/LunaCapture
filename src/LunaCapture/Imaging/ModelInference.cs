@@ -4,11 +4,11 @@ using Microsoft.ML.OnnxRuntime.Tensors;
 
 namespace LunaCapture.Imaging;
 
-// Image Lab and the editor use identical preprocessing, inference and alpha recovery.
+// Image Lab uses the same preprocessing, inference and alpha recovery. The editor adds light sharpening.
 internal static class ModelInference
 {
     internal static Pixels Run(string path, Pixels input, int scale, int resolution, Action<int> progress,
-        bool lowMemory=false)
+        bool lowMemory=false, bool precise=false)
     {
         if(scale is not (1 or 2 or 4)) throw new InvalidDataException("잘못된 배율이에요.");
         Pixels.Bytes(input.W*scale,input.H*scale);
@@ -29,7 +29,7 @@ internal static class ModelInference
         }
         using var session=new InferenceSession(path,options);
         progress(8);
-        return scale>1 ? Enhance(session,input,scale,progress) : Cut(session,input,resolution,progress);
+        return scale>1 ? Enhance(session,input,scale,progress,precise) : Cut(session,input,resolution,progress);
     }
 
     static float[] Predict(InferenceSession session,float[] data,int w,int h,int channels,int factor)
@@ -111,10 +111,12 @@ internal static class ModelInference
         return rgb;
     }
 
-    static Pixels Enhance(InferenceSession session, Pixels p,int scale,Action<int> progress)
+    static Pixels Enhance(InferenceSession session, Pixels p,int scale,Action<int> progress,bool precise)
     {
         // All three networks natively produce 4x. Downsample two-by-two for the 2x comparison.
-        const int block=192, pad=28;
+        const int block=192;
+        // 정밀 모델은 더 넓은 주변을 보므로 조각 경계를 겹쳐 이어 붙인다.
+        int pad=precise?32:28, fade=precise?8:0;
         int factor=4/scale, width=p.W*scale;
         byte[] rgb=EdgeColors(p);
         Pixels output=p.Resize(width,p.H*scale);
@@ -133,18 +135,37 @@ internal static class ModelInference
                 for(int c=0;c<3;c++) tensor[c*plane+y*w+x]=rgb[index+2-c]/255f;
             }
             var up=Predict(session,tensor,w,h,3,4);
-            for(int y=top*scale;y<bottom*scale;y++) for(int x=left*scale;x<right*scale;x++)
+            int f=fade*scale;
+            // 앞서 채운 이웃 조각에서 새 조각으로 넘어가는 비율
+            float Ramp(int at,int edge)=>edge==0||at>=edge*scale+f ? 1 : (at-edge*scale+f+.5f)/(2*f);
+            int endX=right==p.W?right*scale:right*scale+f, endY=bottom==p.H?bottom*scale:bottom*scale+f;
+            for(int y=Math.Max(0,top*scale-f);y<endY;y++) for(int x=Math.Max(0,left*scale-f);x<endX;x++)
             {
+                float mix=1;
+                if(f>0)
+                {
+                    float down=Ramp(y,top);
+                    mix=down*Ramp(x,left);
+                    if(down<1 && right<p.W && x>=right*scale-f)
+                    {
+                        // 다음 조각이 같은 자리를 덮어도 위쪽 조각의 몫이 줄지 않게 한다.
+                        float next=Ramp(x,right);
+                        mix=(1-next)*down/(1-next*down);
+                    }
+                }
                 int target=(y*width+x)*4, pos=(y*factor-y0*4)*w*4+x*factor-x0*4;
                 for(int c=0;c<3;c++)
                 {
                     int i=pos+c*plane*16;
                     float val=factor==1 ? up[i] : .25f*(up[i]+up[i+1]+up[i+w*4]+up[i+w*4+1]);
-                    output.Data[target+2-c]=Pixels.Byte(val*255);
+                    val=Math.Clamp(val,0,1)*255;
+                    output.Data[target+2-c]=Pixels.Byte(mix>=1 ? val : output.Data[target+2-c]*(1-mix)+val*mix);
                 }
             }
-            progress(10+89*++done/count);
+            progress(10+88*++done/count);
         }
+        output.Sharpen(scale);
+        progress(99);
         return output;
     }
 }

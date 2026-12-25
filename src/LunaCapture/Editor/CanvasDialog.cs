@@ -7,7 +7,7 @@ namespace LunaCapture.Editor;
 
 internal sealed unsafe partial class CanvasDialog : PanelWindow
 {
-    internal const string MemoryError = "캔버스를 만들 메모리가 부족해요. 크기를 줄여 주세요.";
+    internal static string MemoryError => T("캔버스를 만들 메모리가 부족해요. 크기를 줄여 주세요.", "Not enough memory for this canvas. Try a smaller size.");
     const int W = 676, H = 476;
     const int Wide = 0, High = 1, Left = 2, Right = 3, Top = 4, Bottom = 5, CustomColor = 6;
     readonly int _width, _height;
@@ -74,7 +74,7 @@ internal sealed unsafe partial class CanvasDialog : PanelWindow
 
     void Layout(nint owner)
     {
-        PlacePanel(owner,"캔버스",W,H);
+        PlacePanel(owner,T("캔버스", "Canvas"),W,H);
         Imm32.ImmAssociateContext(Handle,0);
     }
 
@@ -130,12 +130,12 @@ internal sealed unsafe partial class CanvasDialog : PanelWindow
 
     string? Problem()
     {
-        if (_draft == "") return "숫자를 입력하세요.";
+        if (_draft == "") return T("숫자를 입력하세요.", "Enter a number.");
         if (_resize && CanvasSpec.Fits(Values[Wide],Values[High]))
-            return Values[Wide] == _width && Values[High] == _height ? "바꿀 크기를 입력해 주세요." : null;
-        if (!_resize && !_new && (Values[Wide] < _width || Values[High] < _height)) return "사진을 줄이려면 위에서 [크기 변경]을 선택하세요.";
-        if (!CanvasSpec.Fits(Values[Wide], Values[High])) return "한 변은 1~32,767픽셀, 전체는 3,355만 픽셀까지 가능해요.";
-        if (!_new && Values[Wide] == _width && Values[High] == _height) return "늘릴 여백을 정해 주세요.";
+            return Values[Wide] == _width && Values[High] == _height ? T("바꿀 크기를 입력해 주세요.", "Enter the new size.") : null;
+        if (!_resize && !_new && (Values[Wide] < _width || Values[High] < _height)) return T("사진을 줄이려면 위에서 [크기 변경]을 선택하세요.", "To make the picture smaller, choose [Resize] above.");
+        if (!CanvasSpec.Fits(Values[Wide], Values[High])) return T("한 변은 1~32,767픽셀, 전체는 3,355만 픽셀까지 가능해요.", "Up to 32,767 pixels per side and 33.55 million in total.");
+        if (!_new && Values[Wide] == _width && Values[High] == _height) return T("늘릴 여백을 정해 주세요.", "Enter the margins to add.");
         return null;
     }
 
@@ -152,7 +152,7 @@ internal sealed unsafe partial class CanvasDialog : PanelWindow
     {
         FocusField();
         if (ClipboardService.GetImageSize(Handle) is { } image) SetSize(image.Width, image.Height);
-        else _notice = "클립보드에서 그림을 찾지 못했어요.";
+        else _notice = T("클립보드에서 그림을 찾지 못했어요.", "There is no picture on the clipboard.");
     }
 
     void OpenColorPicker()
