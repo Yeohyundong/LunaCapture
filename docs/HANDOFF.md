@@ -1,10 +1,16 @@
 # LunaCapture 인수인계
 
 - 문서 갱신일: 2026-12-25 (한국 시간)
-- 코드 기준 버전: **1.4.16** (`src/LunaCapture/LunaCapture.csproj`)
+- 코드 기준 버전: **1.4.17** (`src/LunaCapture/LunaCapture.csproj`)
 - 1.2.15 공개 릴리스는 1.2.10 이후의 변경 사항을 모은다. 1.2.11~1.2.14의 작업 이력은 아래에 유지하고, 사용자용 CHANGELOG는 1.2.15 한 항목으로 통합했다.
 - 저장소: <https://github.com/Yeohyundong/LunaCapture> / 기본 브랜치 `main`
 - 시작할 때 Git 상태·현재 버전·요청 범위를 다시 확인한다. 아래 배포 결과는 이전 작업에서 확인한 사실이며 실시간 원격 조회 결과가 아니다.
+
+## 1.4.17 의견 보내기를 구글 설문으로 변경
+
+- ‘이거 고쳐주세요!’가 앱 안에서 보내지 않고 구글 설문을 브라우저로 연다. `FeedbackWindow`는 안내와 버튼만 남기고 `FeedbackClient`를 지웠다. 자세한 내용은 아래 "의견 받기"에 있다.
+- 개발용 `--preview-feedback ko|en`으로 의견 창만 띄울 수 있다.
+- [1.4.17 검수 기록](QA-1.4.17.md)에 검사 결과와 확인하지 못한 범위를 정리했다.
 
 ## 1.4.16 좁은 창의 아이콘 버튼, 영어 글자 잘림 수정
 
@@ -130,7 +136,7 @@ Windows x64 화면 캡처·주석 편집·GIF/MP4 녹화 앱이다. .NET 10 C#, 
 | 클립보드 | `Services/ClipboardService.cs` |
 | 설치·업데이트 | `Services/Installer.cs`, `Services/UpdateService.cs`, `Services/UpdateInstaller.cs`, `Services/ReleaseChannel.cs`, `TrayApp.Updates.cs`, `Editor/UpdateFailureWindow.cs`, `src/LunaCapture.Maintenance/` |
 | 업데이트 내역 | `Services/ReleaseNotes.cs`, `Editor/UpdateNotesWindow.cs`, 버전별 카드 목록 `Editor/ReleaseNotesView.cs`(설치 창의 업데이트 화면과 함께 사용), 루트 `CHANGELOG.json` |
-| 앱 내 피드백 | `Editor/FeedbackWindow.cs`, `Services/FeedbackClient.cs`, `Services/ReleaseChannel.cs` |
+| 의견 보내기 | `Editor/FeedbackWindow.cs`, `Services/ErrorReport.cs`, `Services/ReleaseChannel.cs` |
 | 네이티브 API·메모리·그림 | `Interop/`, `Graphics/` |
 
 ## 현재 기능과 보존할 UX
@@ -527,7 +533,7 @@ foreach ($kind in @('history', 'update', 'feedback')) {
 
 - history: `Program.cs`에 `BubbleSelfTest`·`ObjectTransferSelfTest`·`ObjectScaleSelfTest`·`ConnectorSelfTest`를 연결한다. 30개 주석 샘플의 저장·재합성, 테두리·채우기·선택 판정, 번호·설정·파일명·기록 삭제를 확인한다.
 - update: `Services/UpdateSelfTest.cs`. 버전·자산·ZIP 검증, 작업 중 적용 차단, 교체·복구, 누적 변경 내역.
-- feedback: `Services/FeedbackSelfTest.cs`. 입력·성공·실패·빈도 제한·오프라인 처리. 모의 통신을 사용하며 공개 피드백에 시험 요청을 보내지 않는다.
+- feedback: `Services/FeedbackSelfTest.cs`. 설문 주소와 앱 버전 미리 채우기, 오류 기록 가림. 설문을 실제로 열거나 제출하지 않는다.
 
 1.2.10 작업에서 삭제 검증 포함 history를 로컬 배포 실행 파일로 통과했고, GitHub Actions에서 history/update/feedback 모두 통과했다. 당시 빌드에는 ILCompiler 10.0.7의 NU1903 경고가 있었다. 의존성 수정 시 SDK·AOT 컴파일러의 현재 상태를 다시 확인한다. selftest가 실제 클릭·DPI별 시각 검증을 대신하지는 않는다.
 
@@ -547,7 +553,15 @@ foreach ($kind in @('history', 'update', 'feedback')) {
 
 **매 버전마다 이 문서의 기준 버전·갱신일·최근 기능·검증·제약을 같은 변경에서 갱신한다.** 관련 사용자 안내와 구조 변경 시 AGENTS도 갱신한다. 상세 완료 조건은 [AGENTS.md](../AGENTS.md)에 있다. 문서만 수정하면 앱 버전은 올리지 않는다.
 
-## 피드백 서버 운영
+## 의견 받기
+
+- 앱의 ‘이거 고쳐주세요!’는 구글 설문을 브라우저로 연다. 주소와 앱 버전 칸은 `ReleaseChannel.FeedbackUrl`에 있고 앱은 아무 내용도 직접 보내지 않는다. 설문은 Bambada 구글 계정에 있으며 로그인 없이 제출할 수 있다.
+- 설문의 앱 버전 질문을 지우고 새로 만들면 `entry` 번호가 바뀌어 미리 채우기가 끊긴다. 질문을 고칠 때는 문구만 바꾼다.
+- 답변은 1년 보관하고 개발자가 직접 지운다. 실제 내용과 이메일을 문서에 옮기지 않는다.
+
+### 1.4.16 이하 버전이 쓰는 옛 서버
+
+이 버전을 쓰는 사람이 있는 동안 서버를 유지한다.
 
 - 앱의 ‘이거 고쳐주세요!’에서 익명 접수, 답장 이메일 선택. 실패 시 입력 유지, 같은 요청 재전송 중복 방지. 최대 4,000자이며 이미지·로그·설정은 전송하지 않는다.
 - Sites 서버리스 API와 비공개 D1을 사용한다. 공개 피드백 조회 API는 없다. 관리자는 ChatGPT 로그인과 매 요청 서버 권한 검증을 거친다. 메일 알림은 보내지 않는다.

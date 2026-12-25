@@ -1,6 +1,6 @@
 # LunaCapture 개발과 배포
 
-작업 전에 [작업 규칙](../AGENTS.md)과 [인수인계 문서](HANDOFF.md)를 먼저 읽으세요. 피드백 서버는 [서버 안내](../serverless/README.md)를 따릅니다.
+작업 전에 [작업 규칙](../AGENTS.md)과 [인수인계 문서](HANDOFF.md)를 먼저 읽으세요. 1.4.16 이하 버전이 쓰는 옛 피드백 서버는 [서버 안내](../serverless/README.md)를 따릅니다.
 
 ## 빌드와 자동 배포
 

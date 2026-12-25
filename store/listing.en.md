@@ -30,7 +30,7 @@ Also included
 Record PC sound and your microphone together in MP4, join several photos into one image, and pin a picture on top of other windows. Background removal and image enhancement download the files they need the first time you use them, and your photos are processed on your PC.
 
 Privacy
-Your captures and recordings are never sent anywhere, and no usage statistics are collected. Only when you choose to send feedback from the app are your message and optional email address sent.
+Your captures and recordings are never sent anywhere, and no usage statistics are collected. Feedback is sent only when you fill in and submit the Google Form that the app opens.
 
 Uninstalling the app may also delete your capture history and settings. Save the captures you need as files first. Images saved in your Pictures folder stay.
 
