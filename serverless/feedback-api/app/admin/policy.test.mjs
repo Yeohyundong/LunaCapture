@@ -1,13 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { adminAccess, handleDelete, loadInbox, pageNumber } from './policy.mjs';
-const owner = {userId:'trusted-sites-identity',email:'hyundongy@gmail.com'};
-test('administrator requires a signed-in identity and exact owner email',()=>{
-  assert.equal(adminAccess(null),'anonymous');
-  assert.equal(adminAccess({email:owner.email}),'anonymous');
-  assert.equal(adminAccess({userId:'someone',email:'someone@example.com'}),'denied');
-  assert.equal(adminAccess({...owner,email:'hyundongy@gmail.com.attacker.example'}),'denied');
-  assert.equal(adminAccess(owner),'allowed');
+const owner = {userId:'trusted-sites-identity',email:'owner@example.com'};
+const ownerHash = createHash('sha256').update(owner.email).digest('hex');
+test('administrator requires a signed-in identity and exact owner email',async()=>{
+  assert.equal(await adminAccess(null, ownerHash),'anonymous');
+  assert.equal(await adminAccess({email:owner.email}, ownerHash),'anonymous');
+  assert.equal(await adminAccess({userId:'someone',email:'someone@example.com'}, ownerHash),'denied');
+  assert.equal(await adminAccess({...owner,email:'owner@example.com.attacker.example'}, ownerHash),'denied');
+  assert.equal(await adminAccess(owner),'denied');
+  assert.equal(await adminAccess(owner, ownerHash),'allowed');
+  assert.equal(await adminAccess({...owner,email:'Owner@Example.com'}, ownerHash),'allowed');
 });
 test('unauthorized users never reach database queries',async()=>{
   const db = {prepare(){throw Error('must not query');}};
@@ -20,7 +24,7 @@ test('pagination rejects injection and keeps queries bounded',async()=>{
   assert.equal(pageNumber('2'),2);
   const queries = [];
   const db = {prepare(sql) {queries.push(sql);return {async first(){return {total:30};},bind(offset){assert.equal(offset,25);return {async all(){return {results:[{id:'test',content:'<script>alert(1)</script>'}]};}};}};}};
-  const inbox = await loadInbox(owner,db,2);
+  const inbox = await loadInbox(owner,db,2,ownerHash);
   assert.equal(inbox.total,30); assert.equal(inbox.rows.length,1);
   assert.ok(queries[1].includes('ORDER BY created DESC, id DESC LIMIT 25 OFFSET ?'));
 });
@@ -28,7 +32,7 @@ test('delete needs the owner, a same-origin form and a valid id',async()=>{
   const deleted = [];
   const db = {prepare(sql){assert.equal(sql,'DELETE FROM feedback WHERE id = ?');return {bind(id){return {async run(){deleted.push(id);}};}};}};
   const id = 'a'.repeat(32);
-  const send = (user, fields={id}, site='same-origin') => handleDelete(new Request('https://example.com/admin/delete',{method:'POST',headers:site?{'sec-fetch-site':site}:{},body:new URLSearchParams(fields)}),user,db);
+  const send = (user, fields={id}, site='same-origin') => handleDelete(new Request('https://example.com/admin/delete',{method:'POST',headers:site?{'sec-fetch-site':site}:{},body:new URLSearchParams(fields)}),user,db,ownerHash);
   assert.equal((await send(null)).status,403);
   assert.equal((await send({userId:'someone',email:'other@example.com'})).status,403);
   assert.equal((await send(owner,{id},'cross-site')).status,403);

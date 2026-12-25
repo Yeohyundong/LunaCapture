@@ -11,7 +11,7 @@ type Feedback = { id: string; content: string; reply_to: string | null; version:
 
 export default async function Admin({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
   const user = await getChatGPTUser();
-  const access = adminAccess(user);
+  const access = await adminAccess(user);
   const page = pageNumber((await searchParams).page);
   const returnTo = page > 1 ? `/admin?page=${page}` : '/admin';
   if (access !== 'allowed') return <main className="inbox-gate">
