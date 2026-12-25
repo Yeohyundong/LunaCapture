@@ -70,7 +70,7 @@ internal sealed unsafe class RegionSavePanel : ValuePanel
         else if (NameExists(name)) _error = T("같은 이름이 있어요. 다른 이름을 입력하세요.", "That name is already used. Enter another name.");
         else if (!int.TryParse(Read(_width), out int width) || !int.TryParse(Read(_height), out int height)
             || width < 2 || height < 2 || width > _desktop.Width || height > _desktop.Height)
-            _error = T($"가로 2~{_desktop.Width}, 세로 2~{_desktop.Height} 픽셀로 입력하세요.", $"Enter a width of 2 to {_desktop.Width} and a height of 2 to {_desktop.Height} pixels.");
+            _error = T($"가로 2~{_desktop.Width}, 세로 2~{_desktop.Height} 픽셀로 입력하세요.", $"Width must be 2 to {_desktop.Width}, height 2 to {_desktop.Height} px.");
         else
         {
             int x = Math.Min(_area.Left, _desktop.Right - width);

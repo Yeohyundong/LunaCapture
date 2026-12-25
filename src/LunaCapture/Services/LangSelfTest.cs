@@ -23,6 +23,7 @@ internal static class LangSelfTest
             Check(!english.SelectMany(x => x.Changes).Any(HasKorean), "영어 변경 내역에 남은 한국어");
             Check(!EmojiCatalog.Categories.Any(c => HasKorean(c.Name) || c.Items.Any(i => HasKorean(Stickers.Name(i)))), "이모지 이름");
             Toolbar.TestLayout();
+            ColorPaletteWindow.TestMoods();
         }
         finally
         {

@@ -82,7 +82,8 @@ internal sealed unsafe partial class EditorWindow
         }
         string message = _photoMessage = job.Status;
         var font = _barFont!;
-        int w = (int)MathF.Ceiling(g.MeasureWidth(message, font)) + Px(136), h = Px(46);
+        int cancel = Px(Services.Lang.Korean ? 68 : 82), frame = cancel + Px(68);
+        int w = (int)MathF.Ceiling(g.MeasureWidth(message, font)) + frame, h = Px(46);
         int x = (int)MathF.Round(Center(_imgX + box.X * _zoom, box.Width * _zoom, 0, _clientW - PanelWidth, w) - w * .5f);
         int y = (int)MathF.Round(Center(_imgY + box.Y * _zoom, box.Height * _zoom, _toolbar.Height, _clientH, h) - h * .5f);
         g.FillRoundRect(0x44000000, x, y + Px(3), w, h, Px(13));
@@ -90,8 +91,8 @@ internal sealed unsafe partial class EditorWindow
         g.RoundRect(0xFF524D68, _scale, x, y, w, h, Px(13));
         _spinnerRect = new RECT(x + Px(12), y + Px(10), x + Px(38), y + Px(36));
         DrawPhotoSpinner(g);
-        g.CenterText(message, font, 0xFFFFFFFF, x + Px(45), y, w - Px(136), h);
-        _photoCancel = new RECT(x + w - Px(76), y + Px(8), x + w - Px(8), y + h - Px(8));
+        g.CenterText(message, font, 0xFFFFFFFF, x + Px(45), y, w - frame, h);
+        _photoCancel = new RECT(x + w - Px(8) - cancel, y + Px(8), x + w - Px(8), y + h - Px(8));
         g.FillRoundRect(0xFF41404F, _photoCancel.Left, _photoCancel.Top, _photoCancel.Width, _photoCancel.Height, Px(7));
         g.CenterText(T("취소 Esc", "Cancel Esc"), font, 0xFFE8E5FF, _photoCancel.Left, _photoCancel.Top, _photoCancel.Width, _photoCancel.Height);
     }

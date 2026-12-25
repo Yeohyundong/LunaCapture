@@ -31,7 +31,7 @@ internal static class UpdateService
         OperationCanceledException or TimeoutException => T("업데이트 응답 시간이 초과됐어요.", "The update took too long to respond."),
         InvalidDataException or JsonException => T("배포 파일이나 버전 정보를 검증하지 못했어요.", "Couldn't verify the release file or version."),
         IOException => T("업데이트 파일을 읽거나 쓸 수 없어요. 저장 공간과 파일 사용 여부를 확인하세요.", "Couldn't read or write the update files. Check your disk space."),
-        _ => T("업데이트를 완료하지 못했어요. 기존 버전을 계속 사용할 수 있어요.", "The update couldn't be completed. You can keep using the current version.")
+        _ => T("업데이트를 완료하지 못했어요. 기존 버전을 계속 사용할 수 있어요.", "The update didn't finish. You can keep using the current version.")
     };
 
     internal static Version CheckBaseline(Version running, Version? installed) =>

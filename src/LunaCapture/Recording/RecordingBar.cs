@@ -27,7 +27,7 @@ internal sealed class RecordingBar : PanelWindow
         _mono = new GdiFont(UiFonts.Family, 15 * S, true); // 시간: 숫자 폭을 고정해서 그림
         _small = new GdiFont(UiFonts.Family, 13 * S, false);
 
-        int w = Px(recorder.LimitBytes > 0 ? 560 : 400), h = Px(48);
+        int w = Px(recorder.LimitBytes > 0 ? Services.Lang.Korean ? 620 : 650 : 400), h = Px(48);
         var (x, y) = PanelPlacement.Near(region, w, h, Px(10));
         SetBounds(x, y, w, h);
         User32.ShowWindow(Handle, 4 /* SW_SHOWNOACTIVATE */);
@@ -68,7 +68,12 @@ internal sealed class RecordingBar : PanelWindow
             {
                 double perMs = bytes / (double)ms;
                 double remain = (_rec.LimitBytes - bytes) / perMs / 1000;
-                g.TextTabular(T($"약 {Math.Max(0, remain):0}초 남음", $"About {Math.Max(0, remain):0} s left"), _small, TextSub, x, (h - g.LineHeight(_small)) / 2);
+                // 자리가 모자라면 분으로 줄이고, 그래도 넘치면 버튼과 겹치지 않게 생략한다.
+                float room = Width - Px(169) - x;
+                string left = T($"약 {Math.Max(0, remain):0}초 남음", $"About {Math.Max(0, remain):0} s left");
+                if (g.MeasureWidth(left, _small) > room - Px(6)) left = T($"약 {remain / 60:0}분 남음", $"About {remain / 60:0} min left");
+                if (g.MeasureWidth(left, _small) <= room - Px(6))
+                    g.TextTabular(left, _small, TextSub, x, (h - g.LineHeight(_small)) / 2);
             }
         }
         else
